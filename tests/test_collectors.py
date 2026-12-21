@@ -135,3 +135,26 @@ def test_at_auction_filters_by_item_category(settings):
     assert req.params["cond[gds_lclsf_cd::EQ]"] == "12"
     assert req.params["cond[gds_mclsf_cd::EQ]"] == "09"
     assert req.url.endswith("/katRealTime2/trades2")
+
+
+def test_mafra_key_in_path_is_masked_and_paged(settings):
+    from dataclasses import replace
+
+    from farmprice.collectors.mafra import MafraAuctionCollector
+
+    s = replace(settings, mafra_key="MK")
+    c = MafraAuctionCollector(s)
+    req = c.plan(ONION, date(2024, 5, 2), date(2024, 5, 2))[0]
+    assert "MK" not in req.display()
+    assert req.resolved_url().endswith("/openapi/MK/json/Grid_20240625000000000654_1/1/1000")
+    assert req.params == {"SALEDATE": "20240502", "WHSALCD": "110001"}
+
+    grid = "Grid_20240625000000000654_1"
+    session = FakeSession([
+        FakeResponse({grid: {"totalCnt": 1001, "result": {"code": "INFO-000"}, "row": [{"COST": 1}] * 1000}}),
+        FakeResponse({grid: {"totalCnt": 1001, "result": {"code": "INFO-000"}, "row": [{"COST": 2}]}}),
+    ])
+    c.session = session
+    result = c.collect(ONION, date(2024, 5, 2), date(2024, 5, 2))
+    assert len(result.records) == 1001
+    assert session.calls[1][0].endswith("/1001/2000")

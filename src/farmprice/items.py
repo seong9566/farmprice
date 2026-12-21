@@ -26,6 +26,9 @@ class Item:
     # aT 표준코드의 품목 분류 (대/중). 실시간 경매정보 필터에 쓴다.
     at_lclsf: str | None = None
     at_mclsf: str | None = None
+    # 농림축산식품 공공데이터포털 품목 대/중분류 코드. 첫 실제 응답에서 확인해 채운다.
+    mafra_large: str | None = None
+    mafra_mid: str | None = None
     # 주산지 ASOS 지점번호. 생육기 기상을 공급 변수로 쓴다.
     asos_stations: tuple[str, ...] = field(default_factory=tuple)
 

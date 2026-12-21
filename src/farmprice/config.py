@@ -15,6 +15,7 @@ ENV_KEYS = {
     "kamis_key": "KAMIS_CERT_KEY",
     "kamis_id": "KAMIS_CERT_ID",
     "kosis": "KOSIS_API_KEY",
+    "mafra": "MAFRA_API_KEY",
 }
 
 KEY_HELP = {
@@ -22,6 +23,7 @@ KEY_HELP = {
     "KAMIS_CERT_KEY": "KAMIS(kamis.or.kr) Open-API 인증키",
     "KAMIS_CERT_ID": "KAMIS Open-API 신청 시 등록한 요청자 ID",
     "KOSIS_API_KEY": "KOSIS(kosis.kr) Open API 인증키",
+    "MAFRA_API_KEY": "농림축산식품 공공데이터포털(data.mafra.go.kr) 인증키",
 }
 
 
@@ -57,6 +59,7 @@ class Settings:
     kamis_cert_id: str | None
     kosis_key: str | None
     data_dir: Path
+    mafra_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -70,6 +73,7 @@ class Settings:
             kamis_cert_id=get(ENV_KEYS["kamis_id"]),
             kosis_key=get(ENV_KEYS["kosis"]),
             data_dir=Path(get("FARMPRICE_DATA_DIR") or "./data"),
+            mafra_key=get(ENV_KEYS["mafra"]),
         )
 
     def require(self, env_name: str) -> str:
@@ -79,6 +83,7 @@ class Settings:
             "KAMIS_CERT_KEY": self.kamis_cert_key,
             "KAMIS_CERT_ID": self.kamis_cert_id,
             "KOSIS_API_KEY": self.kosis_key,
+            "MAFRA_API_KEY": self.mafra_key,
         }
         value = mapping.get(env_name)
         if not value:

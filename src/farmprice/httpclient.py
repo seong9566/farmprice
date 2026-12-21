@@ -10,12 +10,21 @@ from urllib.parse import urlencode
 import requests
 
 SECRET_PARAMS = {"serviceKey", "p_cert_key", "apiKey"}
+# URL 경로에 키가 들어가는 API(농림축산식품 공공데이터포털)용 자리표시
+KEY_PLACEHOLDER = "{API_KEY}"
 
 
 @dataclass
 class Request:
     url: str
     params: dict[str, Any] = field(default_factory=dict)
+    # 경로에 키가 들어가는 API는 url에 {API_KEY}를 두고 여기에 키를 넣는다.
+    path_key: str | None = None
+
+    def resolved_url(self) -> str:
+        if self.path_key is None:
+            return self.url
+        return self.url.replace(KEY_PLACEHOLDER, self.path_key)
 
     def masked_params(self) -> dict[str, Any]:
         return {k: ("***" if k in SECRET_PARAMS and v else v) for k, v in self.params.items()}
@@ -53,7 +62,7 @@ def fetch_json(
     last_exc: Exception | None = None
     for attempt in range(retries):
         try:
-            resp = s.get(req.url, params=req.params, timeout=timeout)
+            resp = s.get(req.resolved_url(), params=req.params, timeout=timeout)
             if resp.status_code >= 500:
                 raise ApiError(f"{resp.status_code} from {req.display()}")
             if resp.status_code >= 400:

@@ -5,6 +5,7 @@ from farmprice.collectors.at_auction import AtAuctionCollector
 from farmprice.collectors.base import Collector, CollectResult, NotReadyError
 from farmprice.collectors.kamis import KamisRetailCollector, KamisWholesaleCollector
 from farmprice.collectors.kosis import KosisCollector
+from farmprice.collectors.mafra import MafraAuctionCollector
 from farmprice.collectors.pending import (
     AuctionStandardCollector,
     GarakCollector,
@@ -20,6 +21,7 @@ COLLECTORS: dict[str, type[Collector]] = {
         SettlementCollector,
         AuctionStandardCollector,
         GarakCollector,
+        MafraAuctionCollector,
         AsosCollector,
         KosisCollector,
     )
