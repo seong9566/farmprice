@@ -75,6 +75,8 @@ def cmd_collect(args: argparse.Namespace, settings: Settings) -> int:
         collector = COLLECTORS[source](settings)
         for item in items:
             label = f"[{source}/{item.key}]"
+            if args.item == "all" and not collector.supports(item):
+                continue
             try:
                 if args.dry_run:
                     reqs = collector.plan(item, args.start, args.end)

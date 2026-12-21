@@ -41,6 +41,10 @@ class Collector(ABC):
     page_param: str | None = None
     rows_param: str | None = None
     rows_per_page: int = 1000
+    # 받을 수 있는 품목 종류 (Item.kind). 대부분 농산물 전용이다.
+    item_kinds: tuple[str, ...] = ("crop",)
+    # XML로만 응답하는 API면 True
+    xml_response: bool = False
 
     def __init__(self, settings: Settings, session: requests.Session | None = None):
         self.settings = settings
@@ -69,8 +73,16 @@ class Collector(ABC):
         except MissingKeyError:
             return False
 
+    def supports(self, item: Item) -> bool:
+        return item.kind in self.item_kinds
+
+    def _check_item(self, item: Item) -> None:
+        if not self.supports(item):
+            raise NotReadyError(f"{self.source}는 {item.name}({item.kind})을 받지 않습니다")
+
     def plan(self, item: Item, start: date, end: date) -> list[Request]:
         """실제 호출 없이 보낼 요청 목록(첫 페이지)을 만든다. 키가 없어도 된다."""
+        self._check_item(item)
         self._dry_run = True
         try:
             return self.build_requests(item, start, end)
@@ -79,6 +91,7 @@ class Collector(ABC):
 
     def collect(self, item: Item, start: date, end: date) -> CollectResult:
         self._dry_run = False
+        self._check_item(item)
         for env_name in self.required_keys:
             self.settings.require(env_name)
         reqs = self.build_requests(item, start, end)
@@ -94,7 +107,7 @@ class Collector(ABC):
 
     def _iter_pages(self, req: Request) -> Iterator[list[dict]]:
         if not self.page_param:
-            records, _ = self.parse(fetch_json(req, self.session))
+            records, _ = self.parse(fetch_json(req, self.session, xml=self.xml_response))
             yield records
             return
         page = 1
@@ -103,7 +116,9 @@ class Collector(ABC):
             params = {**req.params, self.page_param: page}
             if self.rows_param:
                 params[self.rows_param] = self.rows_per_page
-            records, total = self.parse(fetch_json(Request(req.url, params), self.session))
+            records, total = self.parse(
+                fetch_json(Request(req.url, params, req.path_key), self.session, xml=self.xml_response)
+            )
             yield records
             seen += len(records)
             if not records or total is None or seen >= total:
@@ -132,6 +147,21 @@ def data_go_kr_items(payload: Any) -> tuple[list[dict], int | None]:
         items = [items]
     total = body.get("totalCount")
     return list(items), int(total) if total is not None else None
+
+
+def month_chunks(start: date, end: date, months: int = 12) -> list[tuple[str, str]]:
+    """[start, end]를 최대 months개월씩 (YYYYMM, YYYYMM) 구간으로 쪼갠다."""
+    if start > end:
+        raise ValueError("start가 end보다 늦습니다")
+    first = start.year * 12 + start.month - 1
+    last = end.year * 12 + end.month - 1
+    chunks = []
+    cur = first
+    while cur <= last:
+        stop = min(cur + months - 1, last)
+        chunks.append((f"{cur // 12}{cur % 12 + 1:02d}", f"{stop // 12}{stop % 12 + 1:02d}"))
+        cur = stop + 1
+    return chunks
 
 
 def year_chunks(start: date, end: date) -> list[tuple[date, date]]:

@@ -108,8 +108,6 @@ def test_pending_sources_raise_not_ready(settings):
     for name in ("settlement", "auction_standard", "garak"):
         with pytest.raises(NotReadyError):
             COLLECTORS[name](settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 2))
-    with pytest.raises(NotReadyError):
-        KosisCollector(settings).plan(ONION, date(2015, 1, 1), date(2024, 12, 31))
 
 
 def test_gateway_error_is_not_retried(settings):
@@ -186,3 +184,134 @@ def test_mafra_settlement_uses_its_grid(settings):
     req = MafraSettlementCollector(replace(settings, mafra_key="MK")).plan(
         ONION, date(2020, 1, 6), date(2020, 1, 6))[0]
     assert "/Grid_20240625000000000653_1/1/1000" in req.resolved_url()
+
+
+def test_retail_price_uses_kamis_codes_and_year_chunks(settings):
+    from farmprice.collectors.retail_price import RetailPriceCollector
+
+    reqs = RetailPriceCollector(settings).plan(ONION, date(2023, 6, 1), date(2024, 2, 1))
+    assert len(reqs) == 2
+    assert reqs[0].url.endswith("/B552845/periodRetail/price")
+    assert reqs[0].params["cond[exmn_ymd::GTE]"] == "20230601"
+    assert reqs[1].params["cond[exmn_ymd::LTE]"] == "20240201"
+    assert reqs[0].params["cond[item_cd::EQ]"] == "245"
+    assert reqs[0].params["cond[ctgry_cd::EQ]"] == "200"
+
+
+def test_month_chunks_one_year_max():
+    from farmprice.collectors.base import month_chunks
+
+    assert month_chunks(date(2023, 11, 5), date(2025, 2, 1)) == [
+        ("202311", "202410"), ("202411", "202502"),
+    ]
+
+
+CUSTOMS_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<response><header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
+<body><items>
+<item><year>총계</year><statCd>-</statCd><hsCd>-</hsCd><impWgt>2000</impWgt><impDlr>5100</impDlr></item>
+<item><year>2024.01</year><statCd>CN</statCd><hsCd>0703201000</hsCd><impWgt>1200</impWgt><impDlr>3000</impDlr></item>
+<item><year>2024.02</year><statCd>CN</statCd><hsCd>0703201000</hsCd><impWgt>800</impWgt><impDlr>2100</impDlr></item>
+</items><totalCount>2</totalCount></body></response>"""
+
+
+class TextResponse:
+    status_code = 200
+
+    def __init__(self, text):
+        self.text = text
+
+    def json(self):
+        raise ValueError("not json")
+
+
+def test_customs_trade_parses_xml_and_supports_livestock(settings):
+    from farmprice.collectors.customs_trade import CustomsTradeCollector
+
+    c = CustomsTradeCollector(settings)
+    beef = ITEMS["beef"]
+    reqs = c.plan(beef, date(2020, 1, 1), date(2021, 12, 31))
+    assert [(r.params["hsSgn"], r.params["strtYymm"]) for r in reqs] == [
+        ("0201", "202001"), ("0201", "202101"), ("0202", "202001"), ("0202", "202101"),
+    ]
+    assert "cntyCd" not in reqs[0].params
+
+    empty = "<response><header><resultCode>00</resultCode></header><body><items/></body></response>"
+    c.session = FakeSession([TextResponse(CUSTOMS_XML)] + [TextResponse(empty)] * (len(GARLIC.hs_codes) - 1))
+    result = c.collect(GARLIC, date(2024, 1, 1), date(2024, 2, 28))
+    assert [r["impWgt"] for r in result.records] == ["1200", "800"]
+    assert result.records[0]["_item"] == "garlic"
+
+
+def test_customs_gateway_error_in_xml_is_raised(settings):
+    from farmprice.collectors.customs_trade import CustomsTradeCollector
+    from farmprice.httpclient import ClientError
+
+    err = ("<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</errMsg>"
+           "<returnAuthMsg>등록되지 않은 서비스키</returnAuthMsg></cmmMsgHeader></OpenAPI_ServiceResponse>")
+    c = CustomsTradeCollector(settings, FakeSession([TextResponse(err)]))
+    with pytest.raises(ClientError, match="SERVICE_KEY_IS_NOT_REGISTERED"):
+        c.collect(ONION, date(2024, 1, 1), date(2024, 1, 31))
+
+
+def test_crop_only_collectors_reject_livestock(settings):
+    with pytest.raises(NotReadyError):
+        AtAuctionCollector(settings).plan(ITEMS["pork"], date(2024, 1, 1), date(2024, 1, 1))
+
+
+def test_retail_price_livestock_uses_retail_codes(settings):
+    from farmprice.collectors.retail_price import RetailPriceCollector
+
+    reqs = RetailPriceCollector(settings).plan(ITEMS["beef"], date(2024, 1, 1), date(2024, 12, 31))
+    assert [(r.params["cond[ctgry_cd::EQ]"], r.params["cond[item_cd::EQ]"]) for r in reqs] == [
+        ("500", "4301"), ("500", "4401"),
+    ]
+
+
+def test_kosis_tables_split_old_and_new_livestock_tables(settings):
+    reqs = KosisCollector(settings).plan(ITEMS["pork"], date(2010, 1, 1), date(2026, 12, 31))
+    assert [(r.params["tblId"], r.params["startPrdDe"], r.params["endPrdDe"]) for r in reqs] == [
+        ("DT_1EO099", "201001", "201704"), ("DT_1EO311", "201701", "202604"),
+    ]
+    assert reqs[1].params["objL2"] == "00"
+    onion = KosisCollector(settings).plan(ONION, date(2000, 1, 1), date(2025, 12, 31))[0]
+    assert onion.params["itmId"] == "T76 T78 T80 "
+    assert onion.params["prdSe"] == "Y"
+
+
+def test_ekape_monthly_and_daily_requests(settings):
+    from farmprice.collectors.ekape import (
+        EkapeAuctionCollector,
+        EkapeConsumerPriceCollector,
+        EkapeStockCollector,
+    )
+
+    beef, pork = ITEMS["beef"], ITEMS["pork"]
+    reqs = EkapeConsumerPriceCollector(settings).plan(beef, date(2024, 11, 15), date(2025, 1, 2))
+    assert [r.params["standYm"] for r in reqs] == ["202411", "202412", "202501"]
+    assert reqs[0].params["judgeKind"] == "4301"
+    stock = EkapeStockCollector(settings).plan(pork, date(2024, 12, 1), date(2024, 12, 31))[0]
+    assert (stock.params["standYyyy"], stock.params["standMm"], stock.params["judgeKind"]) == ("2024", "12", "4304")
+    auct = EkapeAuctionCollector(settings).plan(pork, date(2024, 12, 1), date(2024, 12, 2))
+    assert [r.params["startYmd"] for r in auct] == ["20241201", "20241202"]
+    assert auct[0].url.endswith("/auct/pigGrade")
+    with pytest.raises(NotReadyError):
+        EkapeStockCollector(settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 1))
+
+    xml = ("<response><header><resultCode>00</resultCode></header><body><items>"
+           "<item><itemNm>안심</itemNm><ntslPrc>14104</ntslPrc></item></items></body></response>")
+    c = EkapeConsumerPriceCollector(settings, FakeSession([TextResponse(xml)]))
+    rec = c.collect(beef, date(2024, 10, 1), date(2024, 10, 31)).records[0]
+    assert rec["standYm"] == "202410" and rec["ntslPrc"] == "14104"
+
+
+def test_livestock_farms_chunks_and_filters(settings):
+    from farmprice.collectors.livestock_farms import LivestockFarmsCollector
+
+    reqs = LivestockFarmsCollector(settings).plan(ITEMS["beef"], date(1900, 1, 1), date(2001, 6, 30))
+    got = [(r.params["cond[PRMN_LSFBIZ_SPECS::LIKE]"], r.params["cond[LCPMT_YMD::GTE]"],
+            r.params["cond[LCPMT_YMD::LT]"]) for r in reqs]
+    assert got == [
+        ("한우", "19000101", "20000101"), ("한우", "20000101", "20010101"), ("한우", "20010101", "20010701"),
+        ("육우", "19000101", "20000101"), ("육우", "20000101", "20010101"), ("육우", "20010101", "20010701"),
+    ]
