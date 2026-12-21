@@ -38,6 +38,8 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 | `settlement` | 도매시장 정산 가격 정보 ([15140583](https://www.data.go.kr/data/15140583/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 활용신청 후 명세 확인 필요 |
 | `auction_standard` | 도매시장 경락가격 표준데이터 ([15029181](https://www.data.go.kr/data/15029181/standard.do)) | `DATA_GO_KR_SERVICE_KEY` | 활용신청 후 명세 확인 필요 |
 | `garak` | 서울 가락시장 경락가 ([15004517](https://www.data.go.kr/data/15004517/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 활용신청 후 명세 확인 필요 |
+| `mafra_settlement` | 농림축산식품 공공데이터 전국 공영도매시장 정산정보 (서울가락, 2020-01-03~) | `MAFRA_API_KEY` | 구현, 사용자 Mac에서 실제 수집 확인 |
+| `mafra_auction` | 농림축산식품 공공데이터 도매시장 실시간 경락 정보 | `MAFRA_API_KEY` (별도 승인 필요) | 구현, 샘플 키로 형식만 확인 |
 | `asos` | 기상청 ASOS 일자료, 주산지 지점 ([15059093](https://www.data.go.kr/data/15059093/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
 | `kosis_area` | KOSIS 재배면적·생산량 | `KOSIS_API_KEY` | 통계표 ID 확정 필요 |
 
@@ -51,6 +53,16 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 - 품목 분류: 조미채소류 `gds_lclsf_cd=12`, 양파 `gds_mclsf_cd=01`, 마늘 `gds_mclsf_cd=09`.
 - 서버가 자주 연결을 끊고 느립니다. 수집기는 네트워크 오류를 최대 5회 다시 시도합니다.
 - 실제 응답 예시는 `tests/fixtures/`에 있습니다.
+
+### 농림축산식품 공공데이터 (data.mafra.go.kr)
+
+- 주소가 `211.237.50.150:7080`(IP와 포트)이고 등록한 IP에서만 호출됩니다. 클라우드에서는 막혀서 **등록한 Mac에서 수집**합니다.
+- 키는 데이터셋마다 따로 승인됩니다. 지금 키는 정산정보(`Grid_20240625000000000653_1`)용이고, 실시간 경락에는 `INFO-100`이 납니다.
+- 기능별 하루 1,000회 호출 제한이 있습니다. 하루치 하나가 1회라서 2020년부터 전부 받으려면 며칠에 나눠 돌려야 합니다.
+- 정산정보 한 행 = 시장·법인·품목·등급·규격별 하루 집계입니다. `TOTQTY`는 kg, `AVGAMT`는 포장 하나당 가격입니다.
+  kg당 가격은 `TOTAMT 합 ÷ TOTQTY 합`(물량 가중)으로 구하고, `DANQ`를 따로 곱하지 않습니다.
+- 2026-12-14~17 서울가락 kg당 가격: 양파 약 1,300원, 마늘 약 5,300~6,100원.
+  마늘은 품종 차이가 커서(깐마늘 대서 약 6,500원, 마늘쫑(수입) 약 870원) 정제 단계에서 `SMALLNAME`으로 걸러야 합니다.
 
 ## 키를 받은 뒤 할 일
 
