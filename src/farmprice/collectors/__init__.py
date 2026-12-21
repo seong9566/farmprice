@@ -1,5 +1,6 @@
 """소스 이름 → 수집기 클래스."""
 
+from farmprice.collectors.agri_weather import AgriWeatherCollector
 from farmprice.collectors.asos import AsosCollector
 from farmprice.collectors.at_auction import AtAuctionCollector
 from farmprice.collectors.base import Collector, CollectResult, NotReadyError
@@ -11,6 +12,8 @@ from farmprice.collectors.ekape import (
 )
 from farmprice.collectors.kamis import KamisRetailCollector, KamisWholesaleCollector
 from farmprice.collectors.kosis import KosisCollector
+from farmprice.collectors.monthly_price import MonthlyPriceCollector
+from farmprice.collectors.nias_report import NiasReportCollector
 from farmprice.collectors.retail_price import RetailPriceCollector
 from farmprice.collectors.livestock_farms import LivestockFarmsCollector
 from farmprice.collectors.mafra import MafraAuctionCollector, MafraSettlementCollector
@@ -24,6 +27,7 @@ COLLECTORS: dict[str, type[Collector]] = {
     c.source: c
     for c in (
         RetailPriceCollector,
+        MonthlyPriceCollector,
         KamisRetailCollector,
         KamisWholesaleCollector,
         AtAuctionCollector,
@@ -33,12 +37,14 @@ COLLECTORS: dict[str, type[Collector]] = {
         MafraAuctionCollector,
         MafraSettlementCollector,
         AsosCollector,
+        AgriWeatherCollector,
         KosisCollector,
         CustomsTradeCollector,
         EkapeConsumerPriceCollector,
         EkapeStockCollector,
         EkapeAuctionCollector,
         LivestockFarmsCollector,
+        NiasReportCollector,
     )
 }
 
