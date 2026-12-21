@@ -211,6 +211,7 @@ def test_month_chunks_one_year_max():
 CUSTOMS_XML = """<?xml version="1.0" encoding="UTF-8"?>
 <response><header><resultCode>00</resultCode><resultMsg>NORMAL SERVICE.</resultMsg></header>
 <body><items>
+<item><year>총계</year><statCd>-</statCd><hsCd>-</hsCd><impWgt>2000</impWgt><impDlr>5100</impDlr></item>
 <item><year>2024.01</year><statCd>CN</statCd><hsCd>0703201000</hsCd><impWgt>1200</impWgt><impDlr>3000</impDlr></item>
 <item><year>2024.02</year><statCd>CN</statCd><hsCd>0703201000</hsCd><impWgt>800</impWgt><impDlr>2100</impDlr></item>
 </items><totalCount>2</totalCount></body></response>"""
@@ -257,3 +258,12 @@ def test_customs_gateway_error_in_xml_is_raised(settings):
 def test_crop_only_collectors_reject_livestock(settings):
     with pytest.raises(NotReadyError):
         AtAuctionCollector(settings).plan(ITEMS["pork"], date(2024, 1, 1), date(2024, 1, 1))
+
+
+def test_retail_price_livestock_uses_retail_codes(settings):
+    from farmprice.collectors.retail_price import RetailPriceCollector
+
+    reqs = RetailPriceCollector(settings).plan(ITEMS["beef"], date(2024, 1, 1), date(2024, 12, 31))
+    assert [(r.params["cond[ctgry_cd::EQ]"], r.params["cond[item_cd::EQ]"]) for r in reqs] == [
+        ("500", "4301"), ("500", "4401"),
+    ]

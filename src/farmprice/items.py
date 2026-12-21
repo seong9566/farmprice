@@ -27,6 +27,8 @@ class Item:
     kind: str = "crop"
     # 관세청 수출입실적 HS 코드(앞자리). 수입 물량·단가 추적용.
     hs_codes: tuple[str, ...] = field(default_factory=tuple)
+    # aT 소매가격(공공데이터포털 15156065)의 (부류, 품목) 코드. 비우면 kamis 코드를 쓴다.
+    retail_codes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     # aT 표준코드의 품목 분류 (대/중). 실시간 경매정보 필터에 쓴다.
     at_lclsf: str | None = None
     at_mclsf: str | None = None
@@ -76,12 +78,14 @@ ITEMS: dict[str, Item] = {
         name="쇠고기",
         kind="livestock",
         hs_codes=("0201", "0202"),  # 신선·냉장 / 냉동
+        retail_codes=(("500", "4301"), ("500", "4401")),  # 국산 소, 수입 소고기 (2026-12 실제 응답으로 확인)
     ),
     "pork": Item(
         key="pork",
         name="돼지고기",
         kind="livestock",
         hs_codes=("0203",),  # 신선·냉장·냉동
+        retail_codes=(("500", "4304"), ("500", "4402")),  # 국산 돼지, 수입 돼지고기
     ),
 }
 

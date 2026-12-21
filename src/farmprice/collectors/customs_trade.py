@@ -6,9 +6,11 @@ https://www.data.go.kr/data/15100475/openapi.do
 
 - 엔드포인트: https://apis.data.go.kr/1220000/nitemtrade/getNitemtradeList (XML 응답)
 - 파라미터: strtYymm, endYymm (YYYYMM, 한 번에 1년 이내), hsSgn (HS 코드), cntyCd (국가코드)
-- 명세에는 cntyCd가 필수로 적혀 있다. 비우면 전체 국가가 오는지 첫 실수집 때 확인한다.
-  안 되면 COUNTRIES에 주요 수입국을 넣어 국가별로 요청한다.
-- 응답: 기간, 국가, 품목명, HS코드, 수출·수입 중량(kg)과 금액(달러), 무역수지
+- 명세에는 cntyCd가 필수로 적혀 있지만 비우면 전체 국가가 온다 (2026-12 실제 응답으로 확인).
+- HS 4자리(0201)를 넣으면 그 아래 10자리 코드별로 나온다.
+- 응답 필드: year(YYYY.MM), statCd/statCdCntnKor1 국가, hsCd, statKor 품목명,
+  impWgt 수입중량(kg), impDlr 수입금액(달러), expWgt, expDlr, balPayments
+- 응답 첫 행에 year='총계' 합계 행이 붙어 와서 버린다.
 - 개발계정 하루 10,000건. HS 1개 × 1년 = 1건이라 넉넉하다.
 """
 
@@ -56,5 +58,4 @@ class CustomsTradeCollector(Collector):
 
     def parse(self, payload: Any) -> tuple[list[dict], int | None]:
         records, _ = data_go_kr_items(payload)
-        # 결과 맨 끝에 '총계' 행이 붙는 경우가 있어 따로 표시만 하고 남겨 둔다.
-        return records, None
+        return [r for r in records if r.get("year") != "총계"], None

@@ -10,7 +10,10 @@ https://www.data.go.kr/data/15156065/openapi.do
   품종·등급·시군구·시장 필터. 품종·등급은 일부러 걸지 않고 모두 받아 정제 단계에서 고른다.
 - 응답 필드(명세 한글명): 조사일자, 구분, 부류, 품목, 품종, 등급, 시군구, 단위, 단위크기,
   시장, 조사일가격, 조사일kg환산가격. 영문 필드명은 첫 실수집 때 확인한다.
-- 조회 가능한 과거 시작일과 최대 조회기간은 명세에 없다. 연 단위로 나눠 요청한다.
+- 영문 필드(2026-12 실제 응답): exmn_ymd 조사일자, se_nm 구분(소매), ctgry/item/vrty/grd_cd·nm,
+  sgg_cd/nm 지역, mrkt_cd/nm 조사 시장, unit·unit_sz 단위, exmn_dd_prc 가격, exmn_dd_cnvs_prc kg 환산가.
+- 2010-01-04 자료까지 나오는 것을 확인했다. 연 단위로 나눠 요청한다.
+- 축산물은 부류 500: 소 4301, 수입 소고기 4401, 돼지 4304, 수입 돼지고기 4402 (부위가 품종코드).
 """
 
 from __future__ import annotations
@@ -32,10 +35,14 @@ class RetailPriceCollector(Collector):
     required_keys = ("DATA_GO_KR_SERVICE_KEY",)
     page_param = "pageNo"
     rows_param = "numOfRows"
+    item_kinds = ("crop", "livestock")
 
     def build_requests(self, item: Item, start: date, end: date) -> list[Request]:
-        if item.kamis is None:
-            raise NotReadyError(f"{item.name}의 KAMIS 품목코드가 없습니다")
+        codes = item.retail_codes or (
+            ((item.kamis.category, item.kamis.item),) if item.kamis else ()
+        )
+        if not codes:
+            raise NotReadyError(f"{item.name}의 소매가격 품목코드가 없습니다")
         key = self.key("DATA_GO_KR_SERVICE_KEY")
         return [
             Request(
@@ -45,10 +52,11 @@ class RetailPriceCollector(Collector):
                     "returnType": "json",
                     "cond[exmn_ymd::GTE]": s.strftime("%Y%m%d"),
                     "cond[exmn_ymd::LTE]": e.strftime("%Y%m%d"),
-                    "cond[ctgry_cd::EQ]": item.kamis.category,
-                    "cond[item_cd::EQ]": item.kamis.item,
+                    "cond[ctgry_cd::EQ]": ctgry,
+                    "cond[item_cd::EQ]": code,
                 },
             )
+            for ctgry, code in codes
             for s, e in year_chunks(start, end)
         ]
 
