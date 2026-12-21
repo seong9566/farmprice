@@ -45,7 +45,7 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 | `mafra_settlement` | 농림축산식품 공공데이터 전국 공영도매시장 정산정보 (서울가락, 2020-01-03~) | `MAFRA_API_KEY` | 구현, 사용자 Mac에서 실제 수집 확인 |
 | `mafra_auction` | 농림축산식품 공공데이터 도매시장 실시간 경락 정보 | `MAFRA_API_KEY` (별도 승인 필요) | 구현, 샘플 키로 형식만 확인 |
 | `asos` | 기상청 ASOS 일자료, 주산지 지점 ([15059093](https://www.data.go.kr/data/15059093/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
-| `kosis_area` | KOSIS 재배면적·생산량 | `KOSIS_API_KEY` | 통계표 ID 확정 필요 |
+| `kosis_area` | KOSIS 재배면적·생산량(연, 1980~), 한우·돼지 사육두수(분기, 1983~) | `KOSIS_API_KEY` | 구현, 실제 수집 확인 |
 
 ## 실제 수집에서 확인한 것 (2026-12-21)
 

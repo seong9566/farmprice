@@ -108,8 +108,6 @@ def test_pending_sources_raise_not_ready(settings):
     for name in ("settlement", "auction_standard", "garak"):
         with pytest.raises(NotReadyError):
             COLLECTORS[name](settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 2))
-    with pytest.raises(NotReadyError):
-        KosisCollector(settings).plan(ONION, date(2015, 1, 1), date(2024, 12, 31))
 
 
 def test_gateway_error_is_not_retried(settings):
@@ -267,3 +265,14 @@ def test_retail_price_livestock_uses_retail_codes(settings):
     assert [(r.params["cond[ctgry_cd::EQ]"], r.params["cond[item_cd::EQ]"]) for r in reqs] == [
         ("500", "4301"), ("500", "4401"),
     ]
+
+
+def test_kosis_tables_split_old_and_new_livestock_tables(settings):
+    reqs = KosisCollector(settings).plan(ITEMS["pork"], date(2010, 1, 1), date(2026, 12, 31))
+    assert [(r.params["tblId"], r.params["startPrdDe"], r.params["endPrdDe"]) for r in reqs] == [
+        ("DT_1EO099", "201001", "201704"), ("DT_1EO311", "201701", "202604"),
+    ]
+    assert reqs[1].params["objL2"] == "00"
+    onion = KosisCollector(settings).plan(ONION, date(2000, 1, 1), date(2025, 12, 31))[0]
+    assert onion.params["itmId"] == "T76 T78 T80 "
+    assert onion.params["prdSe"] == "Y"
