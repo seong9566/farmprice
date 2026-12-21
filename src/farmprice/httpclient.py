@@ -1,0 +1,60 @@
+"""공통 HTTP 호출. 재시도와 키 마스킹을 담당한다."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import urlencode
+
+import requests
+
+SECRET_PARAMS = {"serviceKey", "p_cert_key", "apiKey"}
+
+
+@dataclass
+class Request:
+    url: str
+    params: dict[str, Any] = field(default_factory=dict)
+
+    def masked_params(self) -> dict[str, Any]:
+        return {k: ("***" if k in SECRET_PARAMS and v else v) for k, v in self.params.items()}
+
+    def display(self) -> str:
+        return f"{self.url}?{urlencode(self.masked_params())}"
+
+
+class ApiError(RuntimeError):
+    pass
+
+
+def fetch_json(
+    req: Request,
+    session: requests.Session | None = None,
+    retries: int = 3,
+    backoff: float = 1.0,
+    timeout: float = 30.0,
+) -> Any:
+    """GET 요청 후 JSON을 돌려준다. 네트워크 오류와 5xx는 지수 백오프로 재시도."""
+    s = session or requests.Session()
+    last_exc: Exception | None = None
+    for attempt in range(retries):
+        try:
+            resp = s.get(req.url, params=req.params, timeout=timeout)
+            if resp.status_code >= 500:
+                raise ApiError(f"{resp.status_code} from {req.display()}")
+            resp.raise_for_status()
+            try:
+                return resp.json()
+            except ValueError as exc:
+                # 공공데이터포털은 키 오류 등을 XML로 돌려주는 경우가 있다.
+                raise ApiError(
+                    f"JSON이 아닌 응답: {resp.text[:300]!r} ({req.display()})"
+                ) from exc
+        except (requests.ConnectionError, requests.Timeout, ApiError) as exc:
+            last_exc = exc
+            if isinstance(exc, ApiError) and "JSON이 아닌" in str(exc):
+                raise
+            if attempt < retries - 1:
+                time.sleep(backoff * (2**attempt))
+    raise ApiError(f"{retries}회 시도 후 실패: {req.display()}") from last_exc

@@ -1,0 +1,112 @@
+from datetime import date
+
+import pytest
+
+from conftest import FakeResponse, FakeSession
+from farmprice.collectors import COLLECTORS, NotReadyError
+from farmprice.collectors.asos import AsosCollector
+from farmprice.collectors.at_auction import AtAuctionCollector
+from farmprice.collectors.base import data_go_kr_items, year_chunks
+from farmprice.collectors.kamis import KamisRetailCollector, KamisWholesaleCollector
+from farmprice.collectors.kosis import KosisCollector
+from farmprice.config import MissingKeyError
+from farmprice.items import ITEMS
+
+ONION = ITEMS["onion"]
+GARLIC = ITEMS["garlic"]
+
+
+def dgk_page(items, total):
+    return {
+        "response": {
+            "header": {"resultCode": "00", "resultMsg": "NORMAL SERVICE."},
+            "body": {"items": {"item": items}, "totalCount": total},
+        }
+    }
+
+
+def test_year_chunks_split_on_year_boundary():
+    assert year_chunks(date(2023, 11, 1), date(2025, 2, 1)) == [
+        (date(2023, 11, 1), date(2023, 12, 31)),
+        (date(2024, 1, 1), date(2024, 12, 31)),
+        (date(2025, 1, 1), date(2025, 2, 1)),
+    ]
+    with pytest.raises(ValueError):
+        year_chunks(date(2025, 1, 2), date(2025, 1, 1))
+
+
+def test_data_go_kr_items_handles_single_item_and_no_data():
+    assert data_go_kr_items(dgk_page({"a": 1}, 1)) == ([{"a": 1}], 1)
+    no_data = {"response": {"header": {"resultCode": "03"}, "body": {}}}
+    assert data_go_kr_items(no_data) == ([], 0)
+    with pytest.raises(RuntimeError):
+        data_go_kr_items({"response": {"header": {"resultCode": "30", "resultMsg": "KEY"}}})
+
+
+def test_plan_works_without_keys(no_key_settings):
+    for cls in (KamisRetailCollector, AtAuctionCollector, AsosCollector):
+        reqs = cls(no_key_settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 3))
+        assert reqs
+
+
+def test_collect_requires_keys(no_key_settings):
+    with pytest.raises(MissingKeyError):
+        KamisRetailCollector(no_key_settings).collect(ONION, date(2024, 1, 1), date(2024, 1, 2))
+
+
+def test_secret_params_are_masked(settings):
+    req = KamisRetailCollector(settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 2))[0]
+    assert "KK" not in req.display()
+    assert "p_cert_key=%2A%2A%2A" in req.display()
+
+
+def test_kamis_retail_vs_wholesale_and_parse(settings):
+    r = KamisRetailCollector(settings).plan(GARLIC, date(2020, 1, 1), date(2021, 6, 30))
+    w = KamisWholesaleCollector(settings).plan(GARLIC, date(2020, 1, 1), date(2021, 6, 30))
+    assert len(r) == 2
+    assert r[0].params["p_productclscode"] == "01"
+    assert w[0].params["p_productclscode"] == "02"
+    assert r[0].params["p_itemcode"] == "258"
+
+    session = FakeSession([
+        FakeResponse({"data": {"error_code": "000", "item": [{"yyyy": "2020", "price": "5,000"}]}}),
+        FakeResponse({"data": ["001"]}),  # 데이터 없음
+    ])
+    result = KamisRetailCollector(settings, session).collect(GARLIC, date(2020, 1, 1), date(2021, 6, 30))
+    assert result.records == [
+        {"_source": "kamis_retail", "_item": "garlic", "yyyy": "2020", "price": "5,000"}
+    ]
+
+
+def test_at_auction_one_request_per_day_and_paging(settings):
+    c = AtAuctionCollector(settings)
+    reqs = c.plan(ONION, date(2025, 1, 30), date(2025, 2, 2))
+    assert [r.params["cond[trd_clcln_ymd::EQ]"] for r in reqs] == [
+        "2025-01-30", "2025-01-31", "2025-02-01", "2025-02-02",
+    ]
+
+    c.rows_per_page = 2
+    session = FakeSession([
+        FakeResponse(dgk_page([{"n": 1}, {"n": 2}], 3)),
+        FakeResponse(dgk_page([{"n": 3}], 3)),
+    ])
+    c.session = session
+    result = c.collect(ONION, date(2025, 1, 30), date(2025, 1, 30))
+    assert [r["n"] for r in result.records] == [1, 2, 3]
+    assert [p["pageNo"] for _, p in session.calls] == [1, 2]
+    assert session.calls[0][1]["serviceKey"] == "DGK"
+
+
+def test_asos_one_request_per_station_and_year(settings):
+    reqs = AsosCollector(settings).plan(ONION, date(2023, 3, 1), date(2024, 6, 30))
+    assert len(reqs) == len(ONION.asos_stations) * 2
+    assert reqs[0].params["startDt"] == "20230301"
+    assert reqs[1].params["endDt"] == "20240630"
+
+
+def test_pending_sources_raise_not_ready(settings):
+    for name in ("settlement", "auction_standard", "garak"):
+        with pytest.raises(NotReadyError):
+            COLLECTORS[name](settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 2))
+    with pytest.raises(NotReadyError):
+        KosisCollector(settings).plan(ONION, date(2015, 1, 1), date(2024, 12, 31))

@@ -1,0 +1,115 @@
+"""명령줄 진입점.
+
+  farmprice sources                       # 소스 목록과 키 설정 상태
+  farmprice collect -s kamis_retail -i onion --start 2015-01-01 --end 2025-12-31
+  farmprice collect -s all -i garlic --start 2024-01-01 --end 2024-12-31 --dry-run
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import date
+
+from farmprice.collectors import COLLECTORS, NotReadyError
+from farmprice.config import MissingKeyError, Settings, load_dotenv
+from farmprice.items import ITEMS, get_item
+from farmprice.storage import raw_path, save_records
+
+
+def _parse_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"날짜 형식은 YYYY-MM-DD: {value}") from None
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="farmprice", description="팜프라이스 데이터 수집")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("sources", help="수집 소스와 인증키 설정 상태 보기")
+
+    c = sub.add_parser("collect", help="데이터 수집")
+    c.add_argument("-s", "--source", required=True, help=f"all 또는 {', '.join(COLLECTORS)}")
+    c.add_argument("-i", "--item", default="all", help=f"all 또는 {', '.join(ITEMS)}")
+    c.add_argument("--start", type=_parse_date, required=True)
+    c.add_argument("--end", type=_parse_date, required=True)
+    c.add_argument("--dry-run", action="store_true", help="호출하지 않고 보낼 요청만 출력")
+    return p
+
+
+def cmd_sources(settings: Settings) -> int:
+    for name, cls in COLLECTORS.items():
+        missing = [k for k in cls.required_keys if not _has_key(settings, k)]
+        status = "키 준비됨" if not missing else f"키 없음: {', '.join(missing)}"
+        print(f"{name:18} {cls.title}  [{status}]\n{'':18} {cls.dataset_url}")
+    return 0
+
+
+def _has_key(settings: Settings, env_name: str) -> bool:
+    try:
+        settings.require(env_name)
+        return True
+    except MissingKeyError:
+        return False
+
+
+def cmd_collect(args: argparse.Namespace, settings: Settings) -> int:
+    if args.start > args.end:
+        print("오류: --start가 --end보다 늦습니다", file=sys.stderr)
+        return 2
+    sources = list(COLLECTORS) if args.source == "all" else [args.source]
+    unknown = [s for s in sources if s not in COLLECTORS]
+    if unknown:
+        print(f"오류: 알 수 없는 소스 {unknown}", file=sys.stderr)
+        return 2
+    try:
+        items = list(ITEMS.values()) if args.item == "all" else [get_item(args.item)]
+    except ValueError as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 2
+
+    failures = 0
+    for source in sources:
+        collector = COLLECTORS[source](settings)
+        for item in items:
+            label = f"[{source}/{item.key}]"
+            try:
+                if args.dry_run:
+                    reqs = collector.plan(item, args.start, args.end)
+                    print(f"{label} 요청 {len(reqs)}건 (첫 페이지 기준)")
+                    for r in reqs[:3]:
+                        print(f"  {r.display()}")
+                    if len(reqs) > 3:
+                        print(f"  ... 외 {len(reqs) - 3}건")
+                    continue
+                result = collector.collect(item, args.start, args.end)
+                path = raw_path(
+                    settings.data_dir, source, item.key,
+                    args.start.isoformat(), args.end.isoformat(),
+                )
+                n = save_records(path, result.records)
+                print(f"{label} {n}건 저장 → {path}")
+            except NotReadyError as exc:
+                print(f"{label} 건너뜀: {exc}")
+            except MissingKeyError as exc:
+                print(f"{label} 건너뜀: {exc}")
+                failures += 1
+            except Exception as exc:  # 한 소스 실패가 전체를 멈추지 않게
+                print(f"{label} 실패: {exc}", file=sys.stderr)
+                failures += 1
+    return 1 if failures else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    args = build_parser().parse_args(argv)
+    settings = Settings.from_env()
+    if args.command == "sources":
+        return cmd_sources(settings)
+    return cmd_collect(args, settings)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
