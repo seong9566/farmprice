@@ -23,9 +23,9 @@ class Item:
     key: str  # 내부 식별자 (onion, garlic)
     name: str  # 한글명
     kamis: KamisCode
-    # aT 표준코드의 품목 분류 (대/중/소). 실시간 경매정보 필터에 쓴다.
-    at_lclsf: str | None = None  # 확인 필요
-    at_mclsf: str | None = None  # 확인 필요
+    # aT 표준코드의 품목 분류 (대/중). 실시간 경매정보 필터에 쓴다.
+    at_lclsf: str | None = None
+    at_mclsf: str | None = None
     # 주산지 ASOS 지점번호. 생육기 기상을 공급 변수로 쓴다.
     asos_stations: tuple[str, ...] = field(default_factory=tuple)
 
@@ -35,6 +35,8 @@ ITEMS: dict[str, Item] = {
         key="onion",
         name="양파",
         kamis=KamisCode(category="200", item="245", kind="00"),  # 확인 필요: kind
+        at_lclsf="12",  # 조미채소류 (2026-12 실제 응답으로 확인)
+        at_mclsf="01",  # 양파
         asos_stations=(
             "165",  # 목포 (무안·신안 인근)
             "261",  # 해남
@@ -46,6 +48,8 @@ ITEMS: dict[str, Item] = {
         key="garlic",
         name="마늘",
         kamis=KamisCode(category="200", item="258", kind="01"),  # 깐마늘(국산), 확인 필요
+        at_lclsf="12",  # 조미채소류
+        at_mclsf="09",  # 마늘
         asos_stations=(
             "278",  # 의성
             "262",  # 고흥

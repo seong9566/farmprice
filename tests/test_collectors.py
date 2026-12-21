@@ -110,3 +110,28 @@ def test_pending_sources_raise_not_ready(settings):
             COLLECTORS[name](settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 2))
     with pytest.raises(NotReadyError):
         KosisCollector(settings).plan(ONION, date(2015, 1, 1), date(2024, 12, 31))
+
+
+def test_gateway_error_is_not_retried(settings):
+    from farmprice.httpclient import ClientError, Request, fetch_json
+
+    err = {"OpenAPI_ServiceResponse": {"cmmMsgHeader": {
+        "errMsg": "SERVICE_KEY_IS_NOT_REGISTERED_ERROR",
+        "returnAuthMsg": "등록되지 않은 서비스키", "returnReasonCode": "30"}}}
+    session = FakeSession([FakeResponse(err, status=401)])
+    with pytest.raises(ClientError, match="SERVICE_KEY_IS_NOT_REGISTERED_ERROR"):
+        fetch_json(Request("https://x", {"serviceKey": "s"}), session)
+    assert len(session.calls) == 1
+
+
+def test_at_auction_result_code_zero_is_ok():
+    payload = {"response": {"header": {"resultCode": "0", "resultMsg": "정상"},
+                            "body": {"items": {"item": [{"scsbd_prc": "26000.000"}]}, "totalCount": 1}}}
+    assert data_go_kr_items(payload) == ([{"scsbd_prc": "26000.000"}], 1)
+
+
+def test_at_auction_filters_by_item_category(settings):
+    req = AtAuctionCollector(settings).plan(GARLIC, date(2026, 12, 18), date(2026, 12, 18))[0]
+    assert req.params["cond[gds_lclsf_cd::EQ]"] == "12"
+    assert req.params["cond[gds_mclsf_cd::EQ]"] == "09"
+    assert req.url.endswith("/katRealTime2/trades2")
