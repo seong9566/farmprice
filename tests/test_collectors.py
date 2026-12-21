@@ -176,3 +176,13 @@ def test_mafra_filters_onion_and_garlic(settings):
     c = MafraAuctionCollector(replace(settings, mafra_key="MK"))
     assert c.plan(ONION, date(2024, 12, 2), date(2024, 12, 2))[0].params["MID"] == "01"
     assert c.plan(GARLIC, date(2024, 12, 2), date(2024, 12, 2))[0].params["LARGE"] == "12"
+
+
+def test_mafra_settlement_uses_its_grid(settings):
+    from dataclasses import replace
+
+    from farmprice.collectors.mafra import MafraSettlementCollector
+
+    req = MafraSettlementCollector(replace(settings, mafra_key="MK")).plan(
+        ONION, date(2020, 1, 6), date(2020, 1, 6))[0]
+    assert "/Grid_20240625000000000653_1/1/1000" in req.resolved_url()

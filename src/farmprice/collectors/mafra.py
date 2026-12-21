@@ -86,3 +86,20 @@ class MafraAuctionCollector(Collector):
             start += PAGE_SIZE
             if not records or total is None or start > total:
                 return
+
+
+class MafraSettlementCollector(MafraAuctionCollector):
+    """전국 공영도매시장 정산정보 (Grid_20240625000000000653_1).
+
+    경매 1건이 아니라 시장·법인·품목·등급·규격별로 하루치를 묶은 값이다.
+    2020-01-01부터 제공된다고 안내돼 있어 과거 이력의 주 소스로 쓴다.
+    응답 필드: SALEDATE, WHSALCD/WHSALNAME, CMPCD/CMPNAME, LARGE/MID/SMALL(+NAME),
+              DANQ 단위수량, DANCD 단위코드, POJCD 포장코드, STD 규격, SIZECD/SIZENAME,
+              LVCD/LVNAME 등급, SANCD/SANNAME 산지,
+              TOTQTY 총물량, TOTAMT 총금액(원), MINAMT/MAXAMT/AVGAMT 최저·최고·평균 경락가
+    """
+
+    source = "mafra_settlement"
+    title = "농림축산식품 공공데이터 전국 공영도매시장 정산정보"
+    dataset_url = "https://data.mafra.go.kr/opendata/data/indexOpenDataDetail.do?data_id=20240625000000002459"
+    grid_id = "Grid_20240625000000000653_1"
