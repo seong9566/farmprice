@@ -50,14 +50,39 @@ def _gateway_error(resp: requests.Response) -> str:
         return resp.text[:300]
 
 
+def xml_to_dict(text: str) -> Any:
+    """XML 응답을 dict로 바꾼다. 같은 이름 자식이 여럿이면 리스트가 된다."""
+    import xml.etree.ElementTree as ET
+
+    def conv(el: "ET.Element") -> Any:
+        children = list(el)
+        if not children:
+            return (el.text or "").strip()
+        out: dict[str, Any] = {}
+        for ch in children:
+            v = conv(ch)
+            if ch.tag in out:
+                if not isinstance(out[ch.tag], list):
+                    out[ch.tag] = [out[ch.tag]]
+                out[ch.tag].append(v)
+            else:
+                out[ch.tag] = v
+        return out
+
+    root = ET.fromstring(text)
+    return {root.tag: conv(root)}
+
+
 def fetch_json(
     req: Request,
     session: requests.Session | None = None,
     retries: int = 5,
     backoff: float = 1.0,
     timeout: float = 60.0,
+    xml: bool = False,
 ) -> Any:
-    """GET 요청 후 JSON을 돌려준다. 네트워크 오류와 5xx는 지수 백오프로 재시도."""
+    """GET 요청 후 JSON(xml=True면 XML을 dict로 바꾼 것)을 돌려준다.
+    네트워크 오류와 5xx는 지수 백오프로 재시도."""
     s = session or requests.Session()
     last_exc: Exception | None = None
     for attempt in range(retries):
@@ -67,6 +92,15 @@ def fetch_json(
                 raise ApiError(f"{resp.status_code} from {req.display()}")
             if resp.status_code >= 400:
                 raise ClientError(f"HTTP {resp.status_code}: {_gateway_error(resp)} ({req.display()})")
+            if xml:
+                try:
+                    payload = xml_to_dict(resp.text)
+                except Exception as exc:
+                    raise ClientError(f"XML이 아닌 응답: {resp.text[:300]!r} ({req.display()})") from exc
+                if "OpenAPI_ServiceResponse" in payload:  # 게이트웨이 오류가 200으로 오는 경우
+                    h = payload["OpenAPI_ServiceResponse"].get("cmmMsgHeader", {})
+                    raise ClientError(f"{h.get('errMsg')} ({h.get('returnAuthMsg')}) ({req.display()})")
+                return payload
             try:
                 return resp.json()
             except ValueError as exc:

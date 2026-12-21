@@ -26,12 +26,16 @@ farmprice collect -s all -i onion --start 2024-01-01 --end 2024-12-31 --dry-run
 farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 ```
 
-`-i`는 `onion`, `garlic`, `all` 중 하나입니다.
+`-i`는 `onion`, `garlic`, `beef`, `pork`, `all` 중 하나입니다. `beef`·`pork`는 지금 `customs_trade`만 받습니다.
+
+수집할 데이터 전체 목록과 신청 체크리스트는 [docs/data-sources.md](docs/data-sources.md)에 있습니다.
 
 ## 데이터 소스
 
 | source | 내용 | 필요한 키 | 상태 |
 |---|---|---|---|
+| `retail_price` | aT 기간별 소매가격 = KAMIS 소매가 ([15156065](https://www.data.go.kr/data/15156065/openapi.do)). KAMIS 가입 없이 공공데이터포털 키로 받음 | `DATA_GO_KR_SERVICE_KEY` (활용신청 필요) | 구현, 경로 확인(`/B552845/periodRetail/price`), 실수집 전 |
+| `customs_trade` | 관세청 품목별 수출입실적, 수입 양파·마늘·쇠고기·돼지고기 월별 물량·금액 ([15100475](https://www.data.go.kr/data/15100475/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` (활용신청 필요) | 구현, 실수집 전 |
 | `kamis_retail` | KAMIS 소매가 (기간별 품목 가격) | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 구현 |
 | `kamis_wholesale` | KAMIS 도매가 | 위와 같음 | 구현 |
 | `at_auction` | aT 공영도매시장 실시간 경매정보 ([15141808](https://www.data.go.kr/data/15141808/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 (최근 약 1~2개월만 조회됨) |
