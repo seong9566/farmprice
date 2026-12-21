@@ -7,6 +7,7 @@
 
 현재 구현: 도매시장 실시간 경락 정보 (Grid_20240625000000000654_1)
   필수 SALEDATE(YYYYMMDD), WHSALCD(도매시장 코드). 선택 LARGE/MID/SMALL.
+  2024-12 이전부터 최근까지 조회된다 (2026-12 샘플 키로 확인).
   응답 필드: SALEDATE, WHSALCD/WHSALNAME, CMPCD/CMPNAME, LARGE/MID/SMALL(+NAME),
             SANCD/SANNAME 산지, COST 경락가, QTY 물량, STD 규격, SBIDTIME 경락일시
 """
@@ -29,12 +30,13 @@ DEFAULT_MARKETS = ("110001",)
 
 def parse_mafra(payload: Any) -> tuple[list[dict], int | None]:
     if not isinstance(payload, dict) or not payload:
-        return [], 0
-    grid = next(iter(payload.values()))
+        raise RuntimeError(f"MAFRA 응답 형식이 예상과 다릅니다: {str(payload)[:200]}")
+    # 키 오류 등은 그리드로 감싸지 않고 {"result": {...}}로 온다.
+    grid = payload if "result" in payload else next(iter(payload.values()))
     if not isinstance(grid, dict):
-        return [], 0
+        raise RuntimeError(f"MAFRA 응답 형식이 예상과 다릅니다: {str(payload)[:200]}")
     result = grid.get("result") or {}
-    code = str(result.get("code", "INFO-000"))
+    code = str(result.get("code", ""))
     if code == "INFO-200":  # 해당하는 데이터가 없음
         return [], 0
     if code != "INFO-000":

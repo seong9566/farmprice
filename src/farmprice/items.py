@@ -26,7 +26,7 @@ class Item:
     # aT 표준코드의 품목 분류 (대/중). 실시간 경매정보 필터에 쓴다.
     at_lclsf: str | None = None
     at_mclsf: str | None = None
-    # 농림축산식품 공공데이터포털 품목 대/중분류 코드. 첫 실제 응답에서 확인해 채운다.
+    # 농림축산식품 공공데이터포털 품목 대/중분류 코드 (2026-12 실제 응답으로 확인)
     mafra_large: str | None = None
     mafra_mid: str | None = None
     # 주산지 ASOS 지점번호. 생육기 기상을 공급 변수로 쓴다.
@@ -40,6 +40,8 @@ ITEMS: dict[str, Item] = {
         kamis=KamisCode(category="200", item="245", kind="00"),  # 확인 필요: kind
         at_lclsf="12",  # 조미채소류 (2026-12 실제 응답으로 확인)
         at_mclsf="01",  # 양파
+        mafra_large="12",
+        mafra_mid="01",
         asos_stations=(
             "165",  # 목포 (무안·신안 인근)
             "261",  # 해남
@@ -53,6 +55,8 @@ ITEMS: dict[str, Item] = {
         kamis=KamisCode(category="200", item="258", kind="01"),  # 깐마늘(국산), 확인 필요
         at_lclsf="12",  # 조미채소류
         at_mclsf="09",  # 마늘
+        mafra_large="12",
+        mafra_mid="09",
         asos_stations=(
             "278",  # 의성
             "262",  # 고흥

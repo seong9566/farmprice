@@ -147,7 +147,7 @@ def test_mafra_key_in_path_is_masked_and_paged(settings):
     req = c.plan(ONION, date(2024, 5, 2), date(2024, 5, 2))[0]
     assert "MK" not in req.display()
     assert req.resolved_url().endswith("/openapi/MK/json/Grid_20240625000000000654_1/1/1000")
-    assert req.params == {"SALEDATE": "20240502", "WHSALCD": "110001"}
+    assert req.params == {"SALEDATE": "20240502", "WHSALCD": "110001", "LARGE": "12", "MID": "01"}
 
     grid = "Grid_20240625000000000654_1"
     session = FakeSession([
@@ -158,3 +158,21 @@ def test_mafra_key_in_path_is_masked_and_paged(settings):
     result = c.collect(ONION, date(2024, 5, 2), date(2024, 5, 2))
     assert len(result.records) == 1001
     assert session.calls[1][0].endswith("/1001/2000")
+
+
+def test_mafra_key_error_is_not_silent():
+    from farmprice.collectors.mafra import parse_mafra
+
+    with pytest.raises(RuntimeError, match="INFO-100"):
+        parse_mafra({"result": {"code": "INFO-100", "message": "인증키가 유효하지 않습니다."}})
+    assert parse_mafra({"Grid_x": {"result": {"code": "INFO-200"}}}) == ([], 0)
+
+
+def test_mafra_filters_onion_and_garlic(settings):
+    from dataclasses import replace
+
+    from farmprice.collectors.mafra import MafraAuctionCollector
+
+    c = MafraAuctionCollector(replace(settings, mafra_key="MK"))
+    assert c.plan(ONION, date(2024, 12, 2), date(2024, 12, 2))[0].params["MID"] == "01"
+    assert c.plan(GARLIC, date(2024, 12, 2), date(2024, 12, 2))[0].params["LARGE"] == "12"
