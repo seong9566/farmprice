@@ -7,7 +7,7 @@ https://www.data.go.kr/data/15155089/openapi.do
 - 필터: cond[PRMN_LSFBIZ_SPECS::LIKE] 주사육업종(한우·육우·돼지 등),
         cond[LCPMT_YMD::GTE] / cond[LCPMT_YMD::LT] 인허가일자(YYYYMMDD)
 - numOfRows 최대 100. 한우 약 15만 건, 돼지 약 1.4만 건.
-- 하루 호출 한도가 있다(2026-12-21에 약 1,500회 부근에서 429 코드 22). 깊은 페이지는 자주 끊기므로
+- 하루 호출 한도가 있다(2026-12-21 수집 중 HTTP 429, 코드 22로 막힘). 깊은 페이지는 자주 끊기므로
   --start/--end(인허가일자)를 월 단위로 잘게 나눠 돌리는 편이 안전하다.
 - 주요 필드: MNG_NO 관리번호, FRMHS_UNQ_NO 농장식별번호, PRMN_LSFBIZ_SPECS 업종,
   LCPMT_YMD 인허가일, CLSBIZ_YMD 폐업일, TCBIZ_BGNG_YMD/END_YMD 휴업 기간, LCPMT_RTRCN_YMD 취소일,
