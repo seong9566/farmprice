@@ -26,7 +26,7 @@ farmprice collect -s all -i onion --start 2024-01-01 --end 2024-12-31 --dry-run
 farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 ```
 
-`-i`는 `onion`, `garlic`, `beef`, `pork`, `all` 중 하나입니다. `beef`·`pork`는 지금 `retail_price`, `customs_trade`만 받습니다.
+`-i`는 `onion`, `garlic`, `beef`, `pork`, `all` 중 하나입니다. `beef`·`pork`는 `retail_price`, `customs_trade`, `kosis_area`, `ekape_*`, `livestock_farms`에서 받습니다.
 
 수집할 데이터 전체 목록과 신청 체크리스트는 [docs/data-sources.md](docs/data-sources.md)에 있습니다.
 
@@ -36,6 +36,10 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 |---|---|---|---|
 | `retail_price` | aT 기간별 소매가격 = KAMIS 소매가 ([15156065](https://www.data.go.kr/data/15156065/openapi.do)). KAMIS 가입 없이 공공데이터포털 키로 받음 | `DATA_GO_KR_SERVICE_KEY` (활용신청 필요) | 구현, 실제 수집 확인 (2010~, 축산 포함) |
 | `customs_trade` | 관세청 품목별 수출입실적, 수입 양파·마늘·쇠고기·돼지고기 월별 물량·금액 ([15100475](https://www.data.go.kr/data/15100475/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
+| `ekape_consumer` | 축평원 부위·등급별 월 소비자가격 ([15000577](https://www.data.go.kr/data/15000577/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
+| `ekape_stock` | 축평원 부위별 월 재고동향 (15000577) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
+| `ekape_auction` | 축평원 소·돼지 도체 경락가격, 일별 ([15058822](https://www.data.go.kr/data/15058822/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 활용신청 대기 |
+| `livestock_farms` | 행안부 가축사육업 인허가, 농장 신규·폐업 ([15155089](https://www.data.go.kr/data/15155089/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 |
 | `kamis_retail` | KAMIS 소매가 (기간별 품목 가격) | `KAMIS_CERT_KEY`, `KAMIS_CERT_ID` | 구현 |
 | `kamis_wholesale` | KAMIS 도매가 | 위와 같음 | 구현 |
 | `at_auction` | aT 공영도매시장 실시간 경매정보 ([15141808](https://www.data.go.kr/data/15141808/openapi.do)) | `DATA_GO_KR_SERVICE_KEY` | 구현, 실제 수집 확인 (최근 약 1~2개월만 조회됨) |

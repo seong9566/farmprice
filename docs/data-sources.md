@@ -8,7 +8,7 @@
 
 ## 1. 지금 해야 할 일 (체크리스트)
 
-> 2026-12-21: A·B·C 모두 완료. 소매가·수입실적·KOSIS 수집을 클라우드에서 마쳤고 결과는 프로젝트 파일 `data/raw/`에 있습니다.
+> 2026-12-21: A·B·C 모두 완료. **추가로 [15058822 축산물품질평가원_축산물등급판정정보](https://www.data.go.kr/data/15058822/openapi.do) 활용신청이 필요합니다** (소·돼지 전국 경락가는 15057912가 아니라 여기에 있음). 소매가·수입실적·KOSIS 수집을 클라우드에서 마쳤고 결과는 프로젝트 파일 `data/raw/`에 있습니다.
 
 ### A. 공공데이터포털 활용신청 (각 1분, 같은 키 사용)
 각 링크에서 **[활용신청]** → 활용목적 "개인 연구/개발" → 신청. 자동승인이면 바로, 아니면 1~2일 걸립니다.
@@ -40,7 +40,7 @@
 | C5 | 기상 (주산지 일별) | [15059093 기상청 ASOS 일자료](https://www.data.go.kr/data/15059093/openapi.do) | API | 완료 | 가능 | P1 | 구현·실수집 확인, `asos` |
 | C6 | 농업기상 (농진청 관측소) | [15078057 농업기상 기본 관측데이터](https://www.data.go.kr/data/15078057/openapi.do) | API | 활용신청 | 가능 | P3 | 미구현. ASOS로 부족할 때 |
 | C7 | **재배면적·10a당 생산량·생산량** (연) | KOSIS 통계청 「농작물생산조사」 채소(양파·마늘) | API (또는 KOSIS 화면에서 CSV 내려받기) | KOSIS 키 | 가능 | P1 | **구현·실수집**, `kosis_area`. DT_1ET0291 채소생산량(조미채소), 1980~, 시도별 |
-| C8 | **수입 양파·마늘** 물량·금액 (월, 국가별) | [15100475 관세청 품목별 수출입실적](https://www.data.go.kr/data/15100475/openapi.do) HS 0703.10 / 0703.20 | API | 활용신청 | 가능 | P1 | **구현·실수집**, `customs_trade`. 국가 지정 없이 전체 국가가 옴. 마늘은 냉동·건조(0710·0712) 수입이 많아 HS 추가 검토 |
+| C8 | **수입 양파·마늘** 물량·금액 (월, 국가별) | [15100475 관세청 품목별 수출입실적](https://www.data.go.kr/data/15100475/openapi.do) HS 0703.10 / 0703.20 | API | 활용신청 | 가능 | P1 | **구현·실수집**, `customs_trade`. 신선·냉동·건조·초산조제 모두 (마늘 2024년 냉동 4만 톤 vs 신선 460톤) |
 | C9 | 재배의향면적·저장량·관측 전망 (월) | [KREI 농업관측센터](https://aglook.krei.re.kr) 양파·마늘 관측월보 | PDF/HWP, 수작업 표 | 불필요 | 불가 (수작업) | P2 | 월보 숫자를 표로 옮김. 모델 비교 기준선으로도 씀 |
 | C10 | 정부 수매·비축·방출 | 농식품부·aT 보도자료 ([정책브리핑](https://www.korea.kr)) | 수작업 이벤트 표 | 불필요 | 불가 | P2 | 날짜·품목·물량·종류(수매/방출/할당관세) |
 
@@ -50,9 +50,9 @@
 |---|---|---|---|---|---|---|---|
 | L1 | **한·육우, 돼지 사육두수·농가수** (분기) | KOSIS 통계청 「가축동향조사」 | API | KOSIS 키 | 가능 | P1 | **구현·실수집**, `kosis_area -i beef/pork`. DT_1EO099(1983~2017) + DT_1EO200 한육우(2014~) / DT_1EO311 돼지(2017~) |
 | L2 | 시군별 사육규모 (연, 2018~) | 공공데이터포털 파일 가축위생방역지원본부 [15147317](https://www.data.go.kr/data/15147317/fileData.do) 외 축종별 | CSV 파일 | 로그인 다운로드 | 불가 (`www.data.go.kr`) | P3 | 지역 분석용 |
-| L3 | **농장 폐업률·지속운영률** | [15155089 행안부 가축사육업 조회서비스](https://www.data.go.kr/data/15155089/openapi.do) (인허가일·영업상태·폐업) | API | 활용신청 | 가능 (확인 필요) | P2 | 미구현. 연도별 신규·폐업 수 ÷ 영업 중 수로 계산. L1 농가수 변화로 교차 확인 |
-| L4 | **소·돼지 경락가** (일, 등급별) | [15057912 축평원 축산물경락가격정보](https://www.data.go.kr/data/15057912/openapi.do) | API | 활용신청 | `data.ekape.or.kr` 허용 필요 | P1 | 미구현. 명세에 보이는 기능이 제주돼지·부분육뿐이라 전국 기능 확인 필요 |
-| L5 | **축산물 소비자가격·재고동향** (일·월) | [15000577 축평원 축산물유통정보](https://www.data.go.kr/data/15000577/openapi.do) | API | 활용신청 | `data.ekape.or.kr` 허용 필요 | P1 | 미구현. 재고동향(`LPStock`)에 수입육 재고 포함 |
+| L3 | **농장 폐업률·지속운영률** | [15155089 행안부 가축사육업 조회서비스](https://www.data.go.kr/data/15155089/openapi.do) (인허가일·영업상태·폐업) | API | 완료 | 가능 | P2 | **구현·실수집**, `livestock_farms` (`/1741000/livestock_farming_v2/info_v2`, 한우·육우·돼지). 인허가일·폐업일로 연도별 폐업률 계산 |
+| L4 | **소·돼지 경락가** (일, 등급별) | [15057912 축평원 축산물경락가격정보](https://www.data.go.kr/data/15057912/openapi.do) | API | **[15058822 축산물등급판정정보](https://www.data.go.kr/data/15058822/openapi.do) 활용신청 필요** | 가능 | P1 | **구현**, `ekape_auction` (소 `auct/cattle`, 돼지 `auct/pigGrade`, 하루씩). 전국 경락가는 15057912가 아니라 15058822에 있음 |
+| L5 | **축산물 소비자가격·재고동향** (일·월) | [15000577 축평원 축산물유통정보](https://www.data.go.kr/data/15000577/openapi.do) | API | 완료 | 가능 | P1 | **구현·실수집**, `ekape_consumer`(부위·등급별 월 소비자가격, 평년가), `ekape_stock`(부위별 월 재고) |
 | L6 | 한우·돼지·**수입 소고기** 소매가 | C3와 같은 API, 축산물 부류(500) | API | C3와 같음 | 가능 | P1 | **구현·실수집**, `retail_price -i beef/pork`. 소 4301, 수입 소고기 4401, 돼지 4304, 수입 돼지고기 4402 (부위별) |
 | L7 | **수입 쇠고기·돼지고기** 물량·금액 (월, 국가별) | [15100475 관세청](https://www.data.go.kr/data/15100475/openapi.do) HS 0201·0202 / 0203 | API | 활용신청 | 가능 | P1 | **구현·실수집**, `customs_trade -i beef/pork`. 금액÷중량 = 수입단가 |
 | L8 | 국내 가축질병 (구제역·ASF·럼피스킨·AI) | [KAHIS](https://home.kahis.go.kr) 발생현황, 농식품부 보도자료 | 수작업 이벤트 표 | 불필요 | 불가 | P2 | 공공데이터포털 15167336은 합성데이터라 쓰지 않음 |
@@ -62,15 +62,15 @@
 
 ## 4. 이벤트 표 (수작업) 형식
 
-질병·정책·비축은 API가 없어 한 표에 모읍니다. `data/events/events.csv`
+질병·정책·비축은 API가 없어 한 표에 모읍니다. `data/events/events.csv` (프로젝트 파일에 12건 초안. `verified`가 N이나 부분인 행은 날짜·출처 확인 필요)
 
 ```
-date,end_date,domain,item,country,type,magnitude,unit,source_url,note
-2019-09-17,,livestock,pork,KR,disease_ASF,,,https://...,국내 첫 ASF
-2024-05-01,2024-06-30,crop,onion,KR,stock_release,10000,ton,https://...,정부비축 양파 방출
+date,end_date,domain,item,country,type,magnitude,unit,source_url,verified,note
+2019-09-17,,livestock,pork,KR,disease_ASF,,,https://...,Y,국내 첫 ASF
+2024-07-30,,crop,onion,KR,stock_purchase,3000,ton,https://...,Y,정부수매 1차
 ```
 
-`type` 예: `disease_ASF`, `disease_FMD`, `disease_BSE`, `disease_LSD`, `stock_purchase`, `stock_release`, `tariff_quota`, `subsidy`.
+`type` 예: `disease_ASF`, `disease_FMD`, `disease_BSE`, `disease_LSD`, `stock_purchase`, `stock_release`, `tariff_quota`, `subsidy`, `import_ban`.
 
 ## 5. 12/27까지 순서 제안
 

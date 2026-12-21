@@ -29,6 +29,10 @@ class Item:
     hs_codes: tuple[str, ...] = field(default_factory=tuple)
     # aT 소매가격(공공데이터포털 15156065)의 (부류, 품목) 코드. 비우면 kamis 코드를 쓴다.
     retail_codes: tuple[tuple[str, str], ...] = field(default_factory=tuple)
+    # 축산물품질평가원 축종코드 (소 4301, 돼지 4304)
+    ekape_kind: str | None = None
+    # 행안부 가축사육업 인허가의 주사육업종(PRMN_LSFBIZ_SPECS) 값
+    farm_specs: tuple[str, ...] = field(default_factory=tuple)
     # aT 표준코드의 품목 분류 (대/중). 실시간 경매정보 필터에 쓴다.
     at_lclsf: str | None = None
     at_mclsf: str | None = None
@@ -44,7 +48,8 @@ ITEMS: dict[str, Item] = {
         key="onion",
         name="양파",
         kamis=KamisCode(category="200", item="245", kind="00"),  # 확인 필요: kind
-        hs_codes=("070310",),  # 양파(신선·냉장)
+        # 신선 070310, 냉동 0710801000, 건조 071220, 초산조제 2001909070 (2024년 냉동 수입이 신선의 약 1/6)
+        hs_codes=("070310", "0710801000", "071220", "2001909070"),
         at_lclsf="12",  # 조미채소류 (2026-12 실제 응답으로 확인)
         at_mclsf="01",  # 양파
         mafra_large="12",
@@ -60,7 +65,9 @@ ITEMS: dict[str, Item] = {
         key="garlic",
         name="마늘",
         kamis=KamisCode(category="200", item="258", kind="01"),  # 깐마늘(국산), 확인 필요
-        hs_codes=("070320",),  # 마늘(신선·냉장)  # 확인 필요: 냉동·건조 마늘(0710.80, 0712.90) 추가 여부
+        # 신선 070320, 냉동 0710802000, 일시저장 0711901000, 건조 0712901000, 초산조제 2001909060
+        # 2024년 수입량: 냉동 4만 톤 vs 신선 460톤. 마늘 수입은 냉동이 대부분이다.
+        hs_codes=("070320", "0710802000", "0711901000", "0712901000", "2001909060"),
         at_lclsf="12",  # 조미채소류
         at_mclsf="09",  # 마늘
         mafra_large="12",
@@ -78,6 +85,8 @@ ITEMS: dict[str, Item] = {
         name="쇠고기",
         kind="livestock",
         hs_codes=("0201", "0202"),  # 신선·냉장 / 냉동
+        ekape_kind="4301",
+        farm_specs=("한우", "육우"),
         retail_codes=(("500", "4301"), ("500", "4401")),  # 국산 소, 수입 소고기 (2026-12 실제 응답으로 확인)
     ),
     "pork": Item(
@@ -85,6 +94,8 @@ ITEMS: dict[str, Item] = {
         name="돼지고기",
         kind="livestock",
         hs_codes=("0203",),  # 신선·냉장·냉동
+        ekape_kind="4304",
+        farm_specs=("돼지",),
         retail_codes=(("500", "4304"), ("500", "4402")),  # 국산 돼지, 수입 돼지고기
     ),
 }

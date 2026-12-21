@@ -236,7 +236,8 @@ def test_customs_trade_parses_xml_and_supports_livestock(settings):
     ]
     assert "cntyCd" not in reqs[0].params
 
-    c.session = FakeSession([TextResponse(CUSTOMS_XML)])
+    empty = "<response><header><resultCode>00</resultCode></header><body><items/></body></response>"
+    c.session = FakeSession([TextResponse(CUSTOMS_XML)] + [TextResponse(empty)] * (len(GARLIC.hs_codes) - 1))
     result = c.collect(GARLIC, date(2024, 1, 1), date(2024, 2, 28))
     assert [r["impWgt"] for r in result.records] == ["1200", "800"]
     assert result.records[0]["_item"] == "garlic"
@@ -276,3 +277,41 @@ def test_kosis_tables_split_old_and_new_livestock_tables(settings):
     onion = KosisCollector(settings).plan(ONION, date(2000, 1, 1), date(2025, 12, 31))[0]
     assert onion.params["itmId"] == "T76 T78 T80 "
     assert onion.params["prdSe"] == "Y"
+
+
+def test_ekape_monthly_and_daily_requests(settings):
+    from farmprice.collectors.ekape import (
+        EkapeAuctionCollector,
+        EkapeConsumerPriceCollector,
+        EkapeStockCollector,
+    )
+
+    beef, pork = ITEMS["beef"], ITEMS["pork"]
+    reqs = EkapeConsumerPriceCollector(settings).plan(beef, date(2024, 11, 15), date(2025, 1, 2))
+    assert [r.params["standYm"] for r in reqs] == ["202411", "202412", "202501"]
+    assert reqs[0].params["judgeKind"] == "4301"
+    stock = EkapeStockCollector(settings).plan(pork, date(2024, 12, 1), date(2024, 12, 31))[0]
+    assert (stock.params["standYyyy"], stock.params["standMm"], stock.params["judgeKind"]) == ("2024", "12", "4304")
+    auct = EkapeAuctionCollector(settings).plan(pork, date(2024, 12, 1), date(2024, 12, 2))
+    assert [r.params["startYmd"] for r in auct] == ["20241201", "20241202"]
+    assert auct[0].url.endswith("/auct/pigGrade")
+    with pytest.raises(NotReadyError):
+        EkapeStockCollector(settings).plan(ONION, date(2024, 1, 1), date(2024, 1, 1))
+
+    xml = ("<response><header><resultCode>00</resultCode></header><body><items>"
+           "<item><itemNm>안심</itemNm><ntslPrc>14104</ntslPrc></item></items></body></response>")
+    c = EkapeConsumerPriceCollector(settings, FakeSession([TextResponse(xml)]))
+    rec = c.collect(beef, date(2024, 10, 1), date(2024, 10, 31)).records[0]
+    assert rec["standYm"] == "202410" and rec["ntslPrc"] == "14104"
+
+
+def test_livestock_farms_chunks_and_filters(settings):
+    from farmprice.collectors.livestock_farms import LivestockFarmsCollector
+
+    reqs = LivestockFarmsCollector(settings).plan(ITEMS["beef"], date(1900, 1, 1), date(2001, 6, 30))
+    got = [(r.params["cond[PRMN_LSFBIZ_SPECS::LIKE]"], r.params["cond[LCPMT_YMD::GTE]"],
+            r.params["cond[LCPMT_YMD::LT]"]) for r in reqs]
+    assert got == [
+        ("한우", "19000101", "20000101"), ("한우", "20000101", "20010101"), ("한우", "20010101", "20010701"),
+        ("육우", "19000101", "20000101"), ("육우", "20000101", "20010101"), ("육우", "20010101", "20010701"),
+    ]
