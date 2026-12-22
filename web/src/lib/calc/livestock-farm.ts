@@ -51,7 +51,7 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
         F("w", "지금 도체 무게", "kg", "486", "cw"),
         F("g", "한 달에 느는 무게", "kg", "4.6", "cg"),
         cowCost,
-        F("s", "지금 경락가", "원/kg", fmt(now), "kn"),
+        F("s", "지금 경락가", "원/kg", fmt(now), "an"),
       ],
       calc: (v) => {
         const k = v.s / now,
@@ -73,7 +73,7 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
           ],
           last: ["더 키웠을 때 차이", sign(d)],
           note:
-            "전망 범위에서는 " +
+            "예측 범위에서는 " +
             sign(at(p.lo)) +
             "에서 " +
             sign(at(p.hi)) +
@@ -266,7 +266,7 @@ function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
         F("g", "하루에 느는 무게", "kg", "0.81", "pg"),
         F("y", "도체로 남는 비율", "%", "76.7", "py"),
         F("c", "한 마리 하루 사육비", "원", "2,480", "pc"),
-        F("s", "지금 경락가", "원/kg", fmt(now), "qn"),
+        F("s", "지금 경락가", "원/kg", fmt(now), "an"),
       ],
       calc: (v) => {
         const k = v.s / now,
@@ -289,7 +289,7 @@ function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
           ],
           last: ["더 키웠을 때 차이", sign(d)],
           note:
-            "전망 범위에서는 " +
+            "예측 범위에서는 " +
             sign(at(p.lo)) +
             "에서 " +
             sign(at(p.hi)) +

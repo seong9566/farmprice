@@ -35,7 +35,7 @@ export function Kpis({ market }: { market: Market }) {
   ];
   if (hold) {
     items.push({
-      label: "내년 평균 전망",
+      label: "앞으로 12달 평균 예측",
       value: "예측 보류",
       unit: "",
       note: "소식을 먼저 확인해 주세요",
@@ -45,14 +45,7 @@ export function Kpis({ market }: { market: Market }) {
   } else if (crop) {
     items.push(highestMonth(market));
   } else {
-    items.push({
-      label: `${yearOf(now.month) + 1}년 평균 전망`,
-      value: fmt(market.nextYearAverage ?? 0),
-      unit: "원/kg",
-      note: LIVE_TEXT[item].averageNote,
-      change: LIVE_TEXT[item].averageUp ? 1 : 0,
-      next: true,
-    });
+    items.push(nextAverage(market));
   }
   return (
     <dl className="flex gap-9">
@@ -72,6 +65,21 @@ export function Kpis({ market }: { market: Market }) {
       ))}
     </dl>
   );
+}
+
+/** 앞으로 열두 달의 평균 도매가. 지난 열두 달 평균과 견준다. */
+function nextAverage(market: Market) {
+  const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
+  const next = market.future.slice(0, 12).map((p) => p.wholesale.mid);
+  const change = mean(next) / mean(market.past.slice(-12).map((p) => p.wholesale)) - 1;
+  return {
+    label: `앞으로 ${next.length}달 평균 예측`,
+    value: fmt(mean(next)),
+    unit: "원/kg",
+    note: `지난 12달보다 ${pct(change)}`,
+    change: Math.abs(change) < 0.0005 ? 0 : change,
+    next: true,
+  };
 }
 
 /** 도매가가 가장 높은 달. 같은 값이 이어지면 "1~5월"로 묶고, 해를 넘기면 나중 해만 적는다. */
@@ -106,7 +114,7 @@ export function Report({ market }: { market: Market }) {
       ]
         .filter(Boolean)
         .join(" ")
-    : "KREI 축산관측 2026년 12월호의 전망이에요. 직접 만든 축산 예측과 소매가 예측은 아직 없어요. 단위는 원/kg이에요.";
+    : `${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격에 계절마다의 흐름을 더해 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요. 도매가는 원/kg, 소매가(${LIVE_TEXT[item].cut})는 원/100g이에요.`;
   return (
     <Card className="mb-6">
       <CardTitle>{INFO[item].name} 시세 예측 리포트</CardTitle>
@@ -235,24 +243,22 @@ export function CutPrices({ item }: { item: LiveItem }) {
 export function FeastPrices({ item, market }: { item: LiveItem; market: Market }) {
   const points = [
     ...market.past.map((p) => ({ month: p.month, wholesale: p.wholesale, retail: p.retail as number | null })),
-    ...market.future.map((p) => ({ month: p.month, wholesale: p.wholesale.mid, retail: null })),
+    ...market.future.map((p) => ({ month: p.month, wholesale: p.wholesale.mid, retail: p.retail?.mid ?? null })),
   ];
   const rows = FEASTS.flatMap((feast) => {
     const i = points.findIndex((p) => p.month === feast.month);
     const next = points[i + 1];
     const isFuture = i >= market.past.length;
-    // 돼지는 3월부터 연평균 전망뿐이라 추석 흐름을 말할 수 없다.
-    const onlyAverage = item === "pork" && i + 1 > market.past.length + 2;
-    if (i < 1 || !next || (isFuture && (market.hold || (onlyAverage && feast.name === "추석")))) return [];
+    if (i < 1 || !next || (isFuture && market.hold)) return [];
     const change = points[i].wholesale - points[i - 1].wholesale;
     return [
       {
-        label: feast.label + (isFuture ? " 전망" : ""),
+        label: feast.label + (isFuture ? " 예측" : ""),
         before: fmt(points[i - 1].wholesale),
         during: fmt(points[i].wholesale),
         change,
-        changeText: item === "beef" && isFuture ? "분기 전망" : pct(points[i].wholesale / points[i - 1].wholesale - 1),
-        after: onlyAverage && isFuture ? "준비 중" : fmt(next.wholesale),
+        changeText: pct(points[i].wholesale / points[i - 1].wholesale - 1),
+        after: fmt(next.wholesale),
         retail: points[i].retail === null ? "준비 중" : won(points[i].retail!),
       },
     ];
@@ -298,7 +304,7 @@ export function ReasonsAndNews({ market }: { market: Market }) {
     ? "재고와 수입량은 과거 자료로 시험했을 때 예측에 도움이 되지 않아, 이유로만 보여 드려요."
     : market.hold
       ? ""
-      : "앞으로의 값은 KREI 전망을 그대로 옮긴 것이고, 이 이유로 따로 고치지 않았어요.";
+      : "과거 자료로 시험했을 때 예측에 도움이 되지 않아, 이유로만 보여 드려요.";
   return (
     <div className="grid grid-cols-2 gap-6">
       <Card>

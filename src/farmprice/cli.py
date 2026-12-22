@@ -50,7 +50,6 @@ def build_parser() -> argparse.ArgumentParser:
     a = sub.add_parser("livestock", help="한우·돼지의 한 해 월별 시세 예측")
     a.add_argument("--year", type=int, required=True, help="예측할 해")
     a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
-    a.add_argument("--pig-outbreak", metavar="YYYY-MM", help="돼지 전염병이 마지막으로 난 달. 뒤 4개월 범위를 넓힌다")
     r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
     r.add_argument("--published", type=Path, required=True, help="공개된 예측 폴더 (web/data/crops)")
     r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
@@ -78,12 +77,11 @@ def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
         cut = fc.first_cut(args.year)
         if args.as_of:
             cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
-        outbreak = fc.pd.Period(args.pig_outbreak, freq="M") if args.pig_outbreak else None
         panel = ls.build_panel(settings.data_dir)
         tested = ls.backtest(panel)
         accuracy = ls.accuracy(tested)
-        tables = {"livestock_panel": panel.round(0),
-                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut, outbreak),
+        tables = {"livestock_panel": panel.round({"wholesale": 0, "retail": 0}),
+                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut),
                   f"livestock_accuracy_{args.year}": accuracy}
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)

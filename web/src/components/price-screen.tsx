@@ -35,7 +35,7 @@ export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
                 {crop ? "농산물" : "축산물"} · {info.unit}
               </span>
               <span className="rounded bg-accent px-2 py-[3px] font-semibold text-accent-foreground">
-                {crop ? "시험 중인 예측" : hold ? "예측 보류" : "KREI 전망"}
+                {!crop && hold ? "예측 보류" : "시험 중인 예측"}
               </span>
             </div>
             <h1 className="text-[32px] leading-10 font-bold tracking-[-0.7px] text-[#111111]">{info.name} 시세 예측</h1>

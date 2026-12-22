@@ -24,8 +24,6 @@ MIN_MONTHS = 36  # 계절 변화를 구하는 데 필요한 최소 달 수
 MIN_ERRORS = 24  # 범위를 구하는 데 필요한 최소 시험 수
 INTERVAL = 0.8
 FIRST_YEAR = 2017  # 예측할 달이 이 해부터인 시험만 정확도와 범위에 쓴다
-OUTBREAK_MONTHS = 4  # 돼지 전염병(ASF, 구제역)이 난 뒤 이만큼은 평소 범위를 자주 벗어났다
-OUTBREAK_WIDTH = 1.26
 LEADS = ((3, "1-3"), (6, "4-6"), (99, "7+"))
 
 
@@ -130,12 +128,8 @@ def accuracy(tested: pd.DataFrame) -> pd.DataFrame:
     return g[list(METHODS)].mean().round(1).assign(n=g.size()).reset_index()
 
 
-def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Period,
-             pig_outbreak: pd.Period | None = None) -> pd.DataFrame:
-    """중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g.
-
-    pig_outbreak는 돼지 전염병이 마지막으로 난 달이다. 가운데 값은 그대로 두고 범위만 넓힌다.
-    """
+def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Period) -> pd.DataFrame:
+    """중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g."""
     frames = []
     for item in ITEMS:
         for market in MARKETS:
@@ -146,9 +140,6 @@ def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Perio
             width = df.h.map(lead).map(error.quantile(INTERVAL)[lambda q: q.index.isin(enough)])
             if width.isna().any():
                 raise ValueError(f"{item} {market}: 예측 범위를 구할 과거 시험이 {MIN_ERRORS}개가 안 됩니다")
-            if item == "pork" and pig_outbreak is not None:
-                near = (df.month > pig_outbreak) & (df.month <= pig_outbreak + OUTBREAK_MONTHS)
-                width = width.where(~near, width * OUTBREAK_WIDTH)
             unit = 10 if market == "wholesale" else 1
             for name, shift in (("mid", 0), ("low", -width), ("high", width)):
                 df[name] = (np.exp(df.log_price + shift) / unit).round().astype(int) * unit

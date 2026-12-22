@@ -1,6 +1,19 @@
-import { SEASONS, type CropItem, type FuturePoint, type Market, type Range, type Reason, type Season } from "./types";
+import {
+  SEASONS,
+  type CropItem,
+  type FuturePoint,
+  type Item,
+  type LiveItem,
+  type Market,
+  type PastPoint,
+  type Range,
+  type Reason,
+  type Season,
+} from "./types";
 
-export type CropFiles = { history: string; forecast: string; reasons: string; accuracy: string };
+type PriceFiles = { history: string; forecast: string; accuracy: string };
+export type CropFiles = PriceFiles & { reasons: string };
+export type LiveFiles = PriceFiles;
 
 type Row = Record<string, string>;
 
@@ -57,7 +70,10 @@ function toReason(row: Row): Reason {
   };
 }
 
-export function parseCrop(item: CropItem, files: CropFiles): Market {
+type Prices = { past: PastPoint[]; future: FuturePoint[]; errorPct: number };
+
+/** 지난 가격, 예측, 도매가 평균 오차를 읽는다. total은 accuracy.csv에서 전체 평균을 고르는 칸이다. */
+function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): Prices {
   const mine = (rows: Row[]) => rows.filter((row) => row.item === item);
 
   const past = mine(parseCsv(files.history, "history.csv", ["month", "item", "wholesale", "retail"]))
@@ -69,18 +85,26 @@ export function parseCrop(item: CropItem, files: CropFiles): Market {
     .sort((a, b) => a.month.localeCompare(b.month));
 
   const rows = mine(
-    parseCsv(files.forecast, "forecast.csv", ["item", "market", "month", "season", "mid", "low", "high"]),
+    parseCsv(files.forecast, "forecast.csv", [
+      "item",
+      "market",
+      "month",
+      ...(total === "season" ? ["season"] : []),
+      "mid",
+      "low",
+      "high",
+    ]),
   );
   const byMarket = (market: string) =>
     new Map(
       rows
         .filter((row) => row.market === market)
-        .map((row): [string, { range: Range; season: Season }] => {
+        .map((row): [string, { range: Range; season: Season | null }] => {
           const where = `forecast.csv ${item} ${row.month}`;
           const range = { mid: price(row.mid, where), lo: price(row.low, where), hi: price(row.high, where) };
           if (range.lo > range.mid || range.mid > range.hi) throw new Error(`${where}: 범위가 뒤집혔어요`);
-          const season = SEASONS.find((s) => s === row.season);
-          if (!season) throw new Error(`${where}: 모르는 철이에요 (${row.season})`);
+          const season = SEASONS.find((s) => s === row.season) ?? null;
+          if (total === "season" && !season) throw new Error(`${where}: 모르는 철이에요 (${row.season})`);
           return [row.month, { range, season }];
         }),
     );
@@ -98,20 +122,25 @@ export function parseCrop(item: CropItem, files: CropFiles): Market {
     item,
   );
 
-  const accuracy = parseCsv(files.accuracy, "accuracy.csv", ["item", "market", "season", "model"]).find(
-    (row) => row.item === item && row.market === "wholesale" && row.season === "all",
+  const accuracy = parseCsv(files.accuracy, "accuracy.csv", ["item", "market", total, "model"]).find(
+    (row) => row.item === item && row.market === "wholesale" && row[total] === "all",
   );
   if (!accuracy) throw new Error(`accuracy.csv: ${item} 도매가 오차가 없어요`);
 
+  return { past, future, errorPct: price(accuracy.model, "accuracy.csv") && Number(accuracy.model) };
+}
+
+export function parseCrop(item: CropItem, files: CropFiles): Market {
   return {
     item,
-    past,
-    future,
+    ...parsePrices(item, files, "season"),
     hold: false,
-    reasons: mine(
-      parseCsv(files.reasons, "reasons.csv", ["item", "reason", "change_pct", "direction", "in_price"]),
-    ).map(toReason),
-    errorPct: price(accuracy.model, "accuracy.csv") && Number(accuracy.model),
-    nextYearAverage: null,
+    reasons: parseCsv(files.reasons, "reasons.csv", ["item", "reason", "change_pct", "direction", "in_price"])
+      .filter((row) => row.item === item)
+      .map(toReason),
   };
+}
+
+export function parseLive(item: LiveItem, files: LiveFiles, hold: boolean, reasons: Reason[]): Market {
+  return { item, ...parsePrices(item, files, "lead"), hold, reasons };
 }

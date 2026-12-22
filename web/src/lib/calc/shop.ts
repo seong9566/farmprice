@@ -103,7 +103,7 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
           d = b(p.mid) - a,
           r = a ? d / a : 0;
         return {
-          label: "경락가 전망 " + won(now) + "에서 " + won(p.mid) + "으로",
+          label: "경락가 예측 " + won(now) + "에서 " + won(p.mid) + "으로",
           head: !v.p
             ? "매입가를 적어 주세요"
             : Math.abs(r) < 0.02

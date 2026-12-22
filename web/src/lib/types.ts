@@ -26,10 +26,8 @@ export type Market = {
   /** 큰 가축 질병 등으로 예측을 멈춘 상태 */
   hold: boolean;
   reasons: Reason[];
-  /** 과거 검증의 평균 오차(%). 양파·마늘만 있다. */
-  errorPct: number | null;
-  /** 내년 평균 전망. 한우·돼지만 있다. */
-  nextYearAverage: number | null;
+  /** 과거 검증의 도매가 평균 오차(%) */
+  errorPct: number;
 };
 
 export const yearOf = (month: string) => Number(month.slice(0, 4));
