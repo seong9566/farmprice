@@ -1,3 +1,4 @@
+import { toScorecard } from "./scorecard";
 import {
   SEASONS,
   type CropItem,
@@ -12,7 +13,7 @@ import {
 } from "./types";
 
 type PriceFiles = { history: string; forecast: string; accuracy: string };
-export type CropFiles = PriceFiles & { reasons: string };
+export type CropFiles = PriceFiles & { reasons: string; backtest: string };
 export type LiveFiles = PriceFiles;
 
 type Row = Record<string, string>;
@@ -131,16 +132,31 @@ function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): P
 }
 
 export function parseCrop(item: CropItem, files: CropFiles): Market {
+  const mine = (rows: Row[]) => rows.filter((row) => row.item === item);
   return {
     item,
     ...parsePrices(item, files, "season"),
     hold: false,
-    reasons: parseCsv(files.reasons, "reasons.csv", ["item", "reason", "change_pct", "direction", "in_price"])
-      .filter((row) => row.item === item)
-      .map(toReason),
+    reasons: mine(
+      parseCsv(files.reasons, "reasons.csv", ["item", "reason", "change_pct", "direction", "in_price"]),
+    ).map(toReason),
+    scorecard: toScorecard(
+      mine(parseCsv(files.backtest, "backtest.csv", ["item", "target_year", "month", "h", "actual", "model"])).map(
+        (row) => {
+          const where = `backtest.csv ${item} ${row.month}`;
+          return {
+            year: price(row.target_year, where),
+            month: row.month,
+            ahead: price(row.h, where),
+            actual: price(row.actual, where),
+            model: price(row.model, where),
+          };
+        },
+      ),
+    ),
   };
 }
 
 export function parseLive(item: LiveItem, files: LiveFiles, hold: boolean, reasons: Reason[]): Market {
-  return { item, ...parsePrices(item, files, "lead"), hold, reasons };
+  return { item, ...parsePrices(item, files, "lead"), hold, reasons, scorecard: null };
 }

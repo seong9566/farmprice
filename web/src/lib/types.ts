@@ -19,6 +19,20 @@ export type FuturePoint = { month: string; wholesale: Range; retail: Range | nul
 
 export type Reason = { kind: "오를 이유" | "내릴 이유" | "비슷"; text: string; detail: string };
 
+/** 한 해의 도매가를 미리 예측했다고 치고 실제 값과 비교한 것 */
+export type ScoreYear = {
+  year: number;
+  /** 비교한 달 수와 마지막 달 */
+  months: number;
+  lastMonth: number;
+  actual: number;
+  predicted: number;
+  /** 달마다 빗나간 정도의 평균(%) */
+  errorPct: number;
+};
+/** madeIn은 예측한 때(몇 월 초), years는 최근 해부터 */
+export type Scorecard = { madeIn: number; years: ScoreYear[] };
+
 export type Market = {
   item: Item;
   past: PastPoint[];
@@ -28,6 +42,8 @@ export type Market = {
   reasons: Reason[];
   /** 과거 검증의 도매가 평균 오차(%) */
   errorPct: number;
+  /** 해마다의 예측 성적. 양파·마늘만 있다. */
+  scorecard: Scorecard | null;
 };
 
 export const yearOf = (month: string) => Number(month.slice(0, 4));

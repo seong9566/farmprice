@@ -8,12 +8,14 @@ export const KREI_PIG = `${KREI}/OVR0000000017/download/8795/ORGTEXT_FILE`;
 const KREI_VEG = `${KREI}/OVR0000000036/download/8727/ORGTEXT_FILE`;
 const MAFRA = "https://www.mafra.go.kr/bbs/home";
 
-type News = { title: string; date: string; url: string };
+export type News = { title: string; date: string; url: string };
 export type Info = {
   name: string;
   unit: string;
   tag: string;
   notice: string;
+  /** 알림에 나온 일이 있던 달("2026-12"). 두 달이 지나면 알림을 숨긴다. */
+  noticeMonth: string;
   reasonSource: string;
   news: News[];
 };
@@ -21,9 +23,10 @@ export type Info = {
 export const INFO: Record<Item, Info> = {
   onion: {
     name: "양파",
-    unit: "상품 1kg",
+    unit: "좋은 등급(상품) 1kg",
     tag: "정책 · 수급",
     notice: "정부가 중만생종 양파 2만 톤을 사들여 비축했어요 (2026년 6월)",
+    noticeMonth: "2026-06",
     reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
     news: [
       {
@@ -48,6 +51,7 @@ export const INFO: Record<Item, Info> = {
     unit: "깐마늘 1kg",
     tag: "정책 · 수급",
     notice: "2027년산 마늘 심는 땅이 올해보다 1.1% 늘 것으로 조사됐어요 (2026년 12월)",
+    noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
     news: [
       { title: "2027년산 마늘 재배의향 조사 결과 23,082ha", date: "2026.08", url: KREI_VEG },
@@ -65,9 +69,10 @@ export const INFO: Record<Item, Info> = {
   },
   beef: {
     name: "한우",
-    unit: "거세우 도체 1kg",
+    unit: "거세한 수소, 잡은 뒤 무게(도체) 1kg",
     tag: "시세 전망",
-    notice: "KREI는 2027년 한우 도매가가 올해보다 4.3% 안팎 오른다고 전망했어요 (2026년 12월)",
+    notice: "농촌경제연구원은 2027년 한우 도매가가 올해보다 4.3% 안팎 오른다고 전망했어요 (2026년 12월)",
+    noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호, 국가데이터처",
     news: [
       { title: "2027년 한우 도축 줄고 도매가 오를 전망", date: "2026.12.02", url: KREI_COW },
@@ -85,9 +90,10 @@ export const INFO: Record<Item, Info> = {
   },
   pork: {
     name: "돼지",
-    unit: "도체 1kg (탕박)",
+    unit: "껍질째 잡은 뒤 무게(도체) 1kg",
     tag: "시세 전망",
-    notice: "KREI는 2027년 돼지 도매가를 올해와 비슷한 5,750~5,950원으로 전망했어요 (2026년 12월)",
+    notice: "농촌경제연구원은 2027년 돼지 도매가를 올해와 비슷한 5,750~5,950원으로 전망했어요 (2026년 12월)",
+    noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호",
     news: [
       { title: "2027년 돼지 도매가 올해 수준 전망, 2월은 약세", date: "2026.12.02", url: KREI_PIG },
@@ -126,16 +132,16 @@ export const LIVE_TEXT: Record<
 > = {
   beef: {
     cut: "등심 1등급",
-    basis: "거세우 평균 경락가",
+    basis: "거세한 수소가 경매에서 낙찰된 값(경락가)의 평균이에요",
     method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요.",
-    outlook: { year: 2027, text: "KREI는 2027년 평균을 24,500원 안팎으로 전망했어요 (2026년 12월)." },
+    outlook: { year: 2027, text: "농촌경제연구원은 2027년 평균을 24,500원 안팎으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번의 추석에는 모두 전 달보다 도매가가 올랐고, 설에는 거의 그대로였어요.",
   },
   pork: {
     cut: "삼겹살",
-    basis: "제주와 등외를 뺀 평균 경락가",
+    basis: "경매에서 낙찰된 값(경락가)의 평균이고, 제주와 등급 밖은 뺐어요",
     method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요. 도매가는 공개된 시계열 AI의 예측을 반씩 섞었어요.",
-    outlook: { year: 2027, text: "KREI는 2027년 평균을 5,750~5,950원으로 전망했어요 (2026년 12월)." },
+    outlook: { year: 2027, text: "농촌경제연구원은 2027년 평균을 5,750~5,950원으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번 가운데 추석에는 두 번 올랐고, 설에는 두 번 내렸어요.",
   },
 };
@@ -170,3 +176,9 @@ export const FEASTS = [
   { month: "2027-02", name: "설", label: "2027 설 (2/7)" },
   { month: "2027-09", name: "추석", label: "2027 추석 (9/15)" },
 ];
+
+const monthIndex = (text: string) => Number(text.slice(0, 4)) * 12 + Number(text.slice(5, 7));
+/** 소식이 나온 지 몇 달 지났는지. 날짜는 "2026.06.04"나 "2026-06" 꼴 */
+export const monthsSince = (date: string, today: string) => monthIndex(today) - monthIndex(date);
+/** 여섯 달이 지난 소식은 '지난 소식'으로 내린다. */
+export const isOldNews = (date: string, today: string) => monthsSince(date, today) >= 6;

@@ -17,7 +17,11 @@ let live: LiveFiles | undefined;
 /** 빌드할 때 한 번 읽는다. 파일이 잘못되면 빌드가 멈춰서 틀린 화면이 나가지 않는다. */
 export function getMarket(item: Item): Market {
   if (isCrop(item)) {
-    crops ??= { ...readPrices("crops"), reasons: read("crops", "reasons.csv") };
+    crops ??= {
+      ...readPrices("crops"),
+      reasons: read("crops", "reasons.csv"),
+      backtest: read("crops", "backtest.csv"),
+    };
     return parseCrop(item, crops);
   }
   live ??= readPrices("livestock");

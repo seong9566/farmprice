@@ -52,6 +52,21 @@ function save(folder, files) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(target, name), text);
 }
 
+// 예측 성적표: 도매가를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
+const [testHead, ...tests] = read(`backtest_${year}.csv`).trim().split(/\r?\n/);
+const testColumns = testHead.split(",");
+const scoreKeep = ["item", "target_year", "month", "h", "actual", "model"];
+const scoreIndex = [...scoreKeep, "market"].map((name) => {
+  const index = testColumns.indexOf(name);
+  if (index < 0) throw new Error(`backtest_${year}.csv에 ${name} 칸이 없어요.`);
+  return index;
+});
+const scores = tests
+  .map((row) => scoreIndex.map((index) => row.split(",")[index]))
+  .filter((cells) => cells.at(-1) === "wholesale")
+  .map((cells) => cells.slice(0, -1).join(","));
+files["backtest.csv"] = [scoreKeep.join(","), ...scores].join("\n") + "\n";
+
 files["history.csv"] = pastPrices("monthly_panel.csv", files["forecast.csv"]);
 save("crops", files);
 console.log(`${year}년 예측을 옮겼어요. 첫 예측 달 ${firstMonth(files["forecast.csv"])}`);
