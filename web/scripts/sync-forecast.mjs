@@ -1,6 +1,7 @@
-// `farmprice forecast`가 만든 결과를 웹이 읽는 data/crops/와 data/livestock/으로 옮긴다.
+// `farmprice forecast`와 `farmprice livestock`이 만든 결과를 웹이 읽는
+// data/crops/와 data/livestock/으로 옮긴다. 있는 것만 옮긴다.
 // 사용법: npm run data:sync -- <결과 폴더> [연도]
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [source, yearArg] = process.argv.slice(2);
@@ -9,22 +10,13 @@ if (!source) {
   process.exit(1);
 }
 
-const years = readdirSync(source)
-  .map((name) => name.match(/^forecast_(\d{4})\.csv$/)?.[1])
-  .filter(Boolean)
-  .sort();
-const year = yearArg ?? years.at(-1);
-if (!year) {
-  console.error(`${source}에 forecast_YYYY.csv가 없어요.`);
-  process.exit(1);
-}
-
+const latest = (prefix) =>
+  readdirSync(source)
+    .map((name) => name.match(new RegExp(`^${prefix}_(\\d{4})\\.csv$`))?.[1])
+    .filter((year) => year && (!yearArg || year === yearArg))
+    .sort()
+    .at(-1);
 const read = (name) => readFileSync(join(source, name), "utf8").replace(/^\uFEFF/, "");
-const files = {
-  "forecast.csv": read(`forecast_${year}.csv`),
-  "reasons.csv": read(`reasons_${year}.csv`),
-  "accuracy.csv": read(`accuracy_${year}.csv`),
-};
 
 // 저장소가 공개라 화면에 쓰는 칸만 옮긴다.
 const firstMonth = (forecast) => {
@@ -52,32 +44,46 @@ function save(folder, files) {
   for (const [name, text] of Object.entries(files)) writeFileSync(join(target, name), text);
 }
 
-// 예측 성적표: 도매가를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
-const [testHead, ...tests] = read(`backtest_${year}.csv`).trim().split(/\r?\n/);
-const testColumns = testHead.split(",");
-const scoreKeep = ["item", "target_year", "month", "h", "actual", "model"];
-const scoreIndex = [...scoreKeep, "market"].map((name) => {
-  const index = testColumns.indexOf(name);
-  if (index < 0) throw new Error(`backtest_${year}.csv에 ${name} 칸이 없어요.`);
-  return index;
-});
-const scores = tests
-  .map((row) => scoreIndex.map((index) => row.split(",")[index]))
-  .filter((cells) => cells.at(-1) === "wholesale")
-  .map((cells) => cells.slice(0, -1).join(","));
-files["backtest.csv"] = [scoreKeep.join(","), ...scores].join("\n") + "\n";
+const year = latest("forecast");
+if (year) {
+  const files = {
+    "forecast.csv": read(`forecast_${year}.csv`),
+    "reasons.csv": read(`reasons_${year}.csv`),
+    "accuracy.csv": read(`accuracy_${year}.csv`),
+  };
 
-files["history.csv"] = pastPrices("monthly_panel.csv", files["forecast.csv"]);
-save("crops", files);
-console.log(`${year}년 예측을 옮겼어요. 첫 예측 달 ${firstMonth(files["forecast.csv"])}`);
+  // 예측 성적표: 도매가를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
+  const [testHead, ...tests] = read(`backtest_${year}.csv`).trim().split(/\r?\n/);
+  const testColumns = testHead.split(",");
+  const scoreKeep = ["item", "target_year", "month", "h", "actual", "model"];
+  const scoreIndex = [...scoreKeep, "market"].map((name) => {
+    const index = testColumns.indexOf(name);
+    if (index < 0) throw new Error(`backtest_${year}.csv에 ${name} 칸이 없어요.`);
+    return index;
+  });
+  const scores = tests
+    .map((row) => scoreIndex.map((index) => row.split(",")[index]))
+    .filter((cells) => cells.at(-1) === "wholesale")
+    .map((cells) => cells.slice(0, -1).join(","));
+  files["backtest.csv"] = [scoreKeep.join(","), ...scores].join("\n") + "\n";
 
-// 한우·돼지는 `farmprice livestock`을 돌렸을 때만 있다.
-if (existsSync(join(source, `livestock_forecast_${year}.csv`))) {
-  const forecast = read(`livestock_forecast_${year}.csv`);
+  files["history.csv"] = pastPrices("monthly_panel.csv", files["forecast.csv"]);
+  save("crops", files);
+  console.log(`${year}년 양파·마늘 예측을 옮겼어요. 첫 예측 달 ${firstMonth(files["forecast.csv"])}`);
+}
+
+const liveYear = latest("livestock_forecast");
+if (liveYear) {
+  const forecast = read(`livestock_forecast_${liveYear}.csv`);
   save("livestock", {
     "forecast.csv": forecast,
-    "accuracy.csv": read(`livestock_accuracy_${year}.csv`),
+    "accuracy.csv": read(`livestock_accuracy_${liveYear}.csv`),
     "history.csv": pastPrices("livestock_panel.csv", forecast),
   });
-  console.log(`한우·돼지 ${year}년 예측을 옮겼어요. 첫 예측 달 ${firstMonth(forecast)}`);
+  console.log(`한우·돼지 예측을 옮겼어요. 첫 예측 달 ${firstMonth(forecast)}`);
+}
+
+if (!year && !liveYear) {
+  console.error(`${source}에 forecast_YYYY.csv나 livestock_forecast_YYYY.csv가 없어요.`);
+  process.exit(1);
 }

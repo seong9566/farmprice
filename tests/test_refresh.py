@@ -104,3 +104,48 @@ def test_collect_ranges_end_with_last_month(tmp_path, monkeypatch):
         "kosis_area": (date(2010, 1, 1), date(2026, 12, 31)),
         "retail_price": (date(2026, 11, 1), date(2027, 1, 5)),
     }
+
+
+def _fake_livestock(monkeypatch, skip=()):
+    """달마다 한 행을 돌려주고, 받은 해를 기록한다."""
+    calls = []
+
+    def fake(self, item, start, end):
+        calls.append((self.source, item.key, start.year))
+        field = refresh.LIVESTOCK_MONTH[self.source]
+        months = [m.strftime("%Y%m") for m in pd.period_range(start, end, freq="M")]
+        rows = [{field: m} for m in months if m not in skip]
+        return CollectResult(self.source, item.key, rows, [])
+
+    for source in refresh.LIVESTOCK_STARTS:
+        monkeypatch.setattr(cli.COLLECTORS[source], "collect", fake)
+    return calls
+
+
+def test_livestock_reuses_old_years_and_refetches_the_last_two(tmp_path, monkeypatch):
+    calls = _fake_livestock(monkeypatch)
+    settings = cli.Settings(None, None, None, None, tmp_path)
+    refresh.collect_livestock(settings, date(2027, 1, 5))
+    assert min(y for s, _, y in calls if s == "ekape_auction_month") == 2005
+    calls.clear()
+    refresh.collect_livestock(settings, date(2027, 1, 6))
+    assert sorted({y for *_, y in calls}) == [2025, 2026]
+
+
+def test_livestock_allows_only_the_last_month_to_be_missing(tmp_path, monkeypatch):
+    settings = cli.Settings(None, None, None, None, tmp_path)
+    _fake_livestock(monkeypatch, skip=("202612",))
+    refresh.collect_livestock(settings, date(2027, 1, 5))
+    _fake_livestock(monkeypatch, skip=("202611",))
+    with pytest.raises(refresh.RefreshError, match="2026-11"):
+        refresh.collect_livestock(settings, date(2027, 1, 5))
+
+
+def test_livestock_stops_on_a_gap():
+    panel = pd.concat([pd.DataFrame({"item": item, "month": pd.period_range("2020-01", "2026-11", freq="M"),
+                                     "wholesale": 5000.0, "retail": 2500.0}) for item in ("beef", "pork")],
+                      ignore_index=True)
+    refresh.check_no_gap(panel, ym("2026-11"))
+    panel.loc[(panel["item"] == "pork") & (panel.month == ym("2023-05")), "retail"] = np.nan
+    with pytest.raises(refresh.RefreshError, match="빈 달"):
+        refresh.check_no_gap(panel, ym("2026-11"))
