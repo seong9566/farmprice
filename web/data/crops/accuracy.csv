@@ -1,0 +1,15 @@
+item,market,season,model,same_month_last_year,five_year_mean,current_price
+garlic,retail,all,9.0,15.9,14.4,11.6
+garlic,retail,main,10.5,15.7,13.2,15.0
+garlic,retail,old,6.9,16.1,15.9,6.9
+garlic,wholesale,all,8.3,18.4,17.9,11.0
+garlic,wholesale,main,11.5,18.4,17.1,16.2
+garlic,wholesale,old,3.9,18.4,19.0,3.9
+onion,retail,all,10.8,19.4,15.5,17.3
+onion,retail,early,12.0,16.0,13.9,17.1
+onion,retail,main,8.6,17.9,15.9,19.2
+onion,retail,old,14.0,25.7,16.3,14.0
+onion,wholesale,all,21.3,36.1,28.4,29.0
+onion,wholesale,early,25.4,30.5,26.4,34.5
+onion,wholesale,main,18.7,29.4,26.1,29.6
+onion,wholesale,old,22.2,55.0,34.8,22.2
