@@ -48,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--year", type=int, required=True, help="예측할 해")
     f.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
     a = sub.add_parser("livestock", help="한우·돼지의 한 해 월별 시세 예측")
+    a.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더 (기본: amazon/chronos-2)")
     a.add_argument("--year", type=int, required=True, help="예측할 해")
     a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
     r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
@@ -70,18 +71,19 @@ def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
     try:
         from farmprice.model import forecast as fc
         from farmprice.model import livestock as ls
+        ai = ls.load_ai(args.ai_model or ls.AI_MODEL)
     except ModuleNotFoundError as exc:
-        print(f'오류: {exc.name}이 없습니다. pip install -e ".[model]"', file=sys.stderr)
+        print(f'오류: {exc.name}이 없습니다. pip install -e ".[ai]"', file=sys.stderr)
         return 2
     try:
         cut = fc.first_cut(args.year)
         if args.as_of:
             cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
         panel = ls.build_panel(settings.data_dir)
-        tested = ls.backtest(panel)
+        tested = ls.backtest(panel, ai)
         accuracy = ls.accuracy(tested)
         tables = {"livestock_panel": panel.round({"wholesale": 0, "retail": 0}),
-                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut),
+                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut, ai),
                   f"livestock_accuracy_{args.year}": accuracy}
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)

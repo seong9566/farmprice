@@ -122,17 +122,19 @@ export const HOLD: Record<LiveItem, boolean> = { beef: false, pork: false };
 /** 한우·돼지 화면에만 있는 말. outlook은 견줘 볼 농업관측센터 전망이다. */
 export const LIVE_TEXT: Record<
   LiveItem,
-  { cut: string; basis: string; outlook: { year: number; text: string }; feastNote: string }
+  { cut: string; basis: string; method: string; outlook: { year: number; text: string }; feastNote: string }
 > = {
   beef: {
     cut: "등심 1등급",
     basis: "거세우 평균 경락가",
+    method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요.",
     outlook: { year: 2027, text: "KREI는 2027년 평균을 24,500원 안팎으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번의 추석에는 모두 전 달보다 도매가가 올랐고, 설에는 거의 그대로였어요.",
   },
   pork: {
     cut: "삼겹살",
     basis: "제주와 등외를 뺀 평균 경락가",
+    method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요. 도매가는 공개된 시계열 AI의 예측을 반씩 섞었어요.",
     outlook: { year: 2027, text: "KREI는 2027년 평균을 5,750~5,950원으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번 가운데 추석에는 두 번 올랐고, 설에는 두 번 내렸어요.",
   },

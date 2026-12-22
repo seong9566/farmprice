@@ -1,7 +1,8 @@
 """한우·돼지의 월별 도매가(경락가)·소매가 예측.
 
 현재 가격에 계절 변화를 더한다. 계절 변화는 최근 5년 동안 달마다 앞뒤 12개월 평균보다 얼마나 높거나
-낮았는지다. 한우는 해마다 계절 모양이 달라 절반만 반영한다. 근거는 docs/algorithm-design.md에 있다.
+낮았는지다. 한우는 해마다 계절 모양이 달라 절반만 반영한다. 돼지 도매가만 이 값과 공개 시계열 AI 모델
+(Chronos-2)의 예측을 반씩 섞는다. 근거는 docs/method-comparison.md에 있다.
 
 - 도매가: 축산물품질평가원 월평균 경락가(등외 제외), 원/kg. 한우는 거세우, 돼지는 제주를 뺀 탕박
 - 소매가: 한우 등심 1등급, 돼지 삼겹살, 원/100g
@@ -9,6 +10,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +21,9 @@ from farmprice.model.panel import load_raw
 ITEMS = ("beef", "pork")
 MARKETS = ("wholesale", "retail")
 RETAIL_CUT = {"beef": ("등심", "1등급"), "pork": ("삼겹살", "00")}
+AI_BLEND = (("pork", "wholesale"),)  # 시험을 통과한 가격만 AI 모델과 섞는다
+AI_MODEL = "amazon/chronos-2"
+HORIZON = 13
 SEASON_WEIGHT = {"beef": 0.5, "pork": 1.0}
 MIN_MONTHS = 36  # 계절 변화를 구하는 데 필요한 최소 달 수
 MIN_ERRORS = 24  # 범위를 구하는 데 필요한 최소 시험 수
@@ -97,21 +102,54 @@ def predict(prices: pd.Series, item: str, cut: pd.Period, last: pd.Period) -> pd
                          "log_last_year": [known.get(m - 12, known.iloc[-1]) for m in months]})
 
 
+# 과거 가격 여러 묶음과 달 수를 받아 달마다의 예측 가격을 돌려준다.
+PriceModel = Callable[[list[np.ndarray], int], np.ndarray]
+
+
+def load_ai(model: str = AI_MODEL) -> PriceModel:
+    from chronos import BaseChronosPipeline
+
+    pipe = BaseChronosPipeline.from_pretrained(model, device_map="cpu")
+
+    def run(histories: list[np.ndarray], steps: int) -> np.ndarray:
+        out = []
+        for i in range(0, len(histories), 100):
+            batch = [{"target": h.astype(np.float32)} for h in histories[i:i + 100]]
+            # cross_learning을 켜면 한 묶음의 다른 시점(미래 가격)을 서로 본다.
+            q, _ = pipe.predict_quantiles(batch, prediction_length=steps, cross_learning=False, quantile_levels=[0.5])
+            out += [np.asarray(x)[0, :, 0] for x in q]
+        return np.stack(out)
+
+    return run
+
+
+def blend_ai(df: pd.DataFrame, prices: pd.Series, ai: PriceModel) -> pd.DataFrame:
+    """cut마다 그달까지의 가격만 AI 모델에 주고, 받은 예측과 log_price를 반씩 섞는다."""
+    cuts = list(df.cut.unique())
+    predicted = np.log(ai([np.exp(prices[prices.index <= c]).to_numpy() for c in cuts], int(df.h.max())))
+    row = df.cut.map({c: i for i, c in enumerate(cuts)}).to_numpy(int)
+    return df.assign(log_price=(df.log_price + predicted[row, df.h.to_numpy() - 1]) / 2)
+
+
 METHODS = {"model": "log_price", "current_price": "log_current", "same_month_last_year": "log_last_year"}
 
 
-def backtest(panel: pd.DataFrame, horizon: int = 13) -> pd.DataFrame:
+def backtest(panel: pd.DataFrame, ai: PriceModel, horizon: int = HORIZON) -> pd.DataFrame:
     """과거의 매달에 예측했다고 치고 실제 가격과 비교한다."""
     first = pd.Period(f"{FIRST_YEAR - 1}-12", freq="M")
     frames = []
     for item in ITEMS:
         for market in MARKETS:
             prices = log_prices(panel, item, market)
+            mine = []
             for cut in prices.index[MIN_MONTHS - 1:-1]:
                 if cut + horizon <= first:
                     continue
                 df = predict(prices, item, cut, min(cut + horizon, prices.index[-1]))
-                frames.append(df.assign(item=item, market=market, cut=cut, actual=df.month.map(prices)))
+                mine.append(df.assign(item=item, market=market, cut=cut, actual=df.month.map(prices)))
+            if mine:
+                df = pd.concat(mine, ignore_index=True)
+                frames.append(blend_ai(df, prices, ai) if (item, market) in AI_BLEND else df)
     out = pd.concat(frames, ignore_index=True)
     out = out[out.month > first].reset_index(drop=True)
     out["lead"] = out.h.map(lead)
@@ -128,12 +166,16 @@ def accuracy(tested: pd.DataFrame) -> pd.DataFrame:
     return g[list(METHODS)].mean().round(1).assign(n=g.size()).reset_index()
 
 
-def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Period) -> pd.DataFrame:
+def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Period,
+             ai: PriceModel) -> pd.DataFrame:
     """중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g."""
     frames = []
     for item in ITEMS:
         for market in MARKETS:
-            df = predict(log_prices(panel, item, market), item, cut, pd.Period(f"{year}-12", freq="M"))
+            prices = log_prices(panel, item, market)
+            df = predict(prices, item, cut, pd.Period(f"{year}-12", freq="M")).assign(cut=cut)
+            if (item, market) in AI_BLEND:
+                df = blend_ai(df, prices, ai)
             past = tested[(tested["item"] == item) & (tested.market == market)]
             error = (past.actual - past.log_price).abs().groupby(past.lead)
             enough = error.size()[lambda n: n >= MIN_ERRORS].index

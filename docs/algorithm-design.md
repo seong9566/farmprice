@@ -1,14 +1,14 @@
 # 예측 알고리즘 설계와 시험
 
 예측 규칙과 그 규칙을 과거 자료로 시험한 방법입니다. 양파·마늘은 `farmprice forecast`에 들어가 있고
-([forecast.md](forecast.md)), 한우·돼지와 보관 판단은 아직 이 시험 스크립트에만 있습니다.
+([forecast.md](forecast.md)), 한우·돼지는 `farmprice livestock`에 들어가 있습니다. 보관 판단은 아직 이 시험 스크립트에만 있습니다.
 
 ```bash
 pip install -e ".[model]"
 python scripts/validate_algorithm.py --data-dir data --out data/processed/algorithm
 ```
 
-약 1분 걸립니다. `ekape_auction`, `ekape_consumer`, `customs_trade`, `kosis_area`의 beef·pork 원본도 필요합니다.
+약 1분 걸립니다. `ekape_auction_month`, `ekape_consumer`, `customs_trade`, `kosis_area`의 beef·pork 원본도 필요합니다.
 
 ## 규칙
 
@@ -19,7 +19,7 @@ python scripts/validate_algorithm.py --data-dir data --out data/processed/algori
 | 양파, 이듬해 저장분 | 10월까지의 예측은 현재 가격과 계산값의 로그 평균, 그 뒤는 현재 가격 |
 | 마늘, 8월 예측부터 | 현재 가격 유지 |
 | 한우 | 현재 가격 + 계절 변동의 절반 |
-| 돼지 | 현재 가격 + 계절 변동. 6개월 이상 앞은 수입량 1년 변화로 보정(아직 `design` 값에는 넣지 않음) |
+| 돼지 | 현재 가격 + 계절 변동. 도매가는 이 값과 공개 시계열 AI(Chronos-2)의 예측을 반씩 섞음 |
 
 - 생산량은 7월 말 발표 뒤(8월 초 예측)부터 실제 값을 씁니다. 그 전에는 농업관측센터 12월호 면적 × 5년 평균 단수입니다.
 - 4월 통계 재배면적은 쓰지 않습니다(`with_april_area`가 더 나빴음).
@@ -60,5 +60,5 @@ python scripts/compare_weekly.py --data-dir data --out data/processed/comparison
 
 ## 다시 돌릴 때
 
-소·돼지 경락가 수집이 끝나면 도매가 시험 기간이 늘고, 지금 비어 있는 도매가 요인 시험도 채워집니다.
-사건 목록은 스크립트의 `EVENTS`에 있습니다.
+이 스크립트의 돼지 도매가 `design`은 AI를 섞기 전 값입니다. 섞은 방식의 점수는
+[method-comparison.md](method-comparison.md)의 `blend_design_ai`입니다. 사건 목록은 스크립트의 `EVENTS`에 있습니다.

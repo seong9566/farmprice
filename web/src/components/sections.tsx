@@ -114,7 +114,7 @@ export function Report({ market }: { market: Market }) {
       ]
         .filter(Boolean)
         .join(" ")
-    : `${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격에 계절마다의 흐름을 더해 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요. 도매가는 원/kg, 소매가(${LIVE_TEXT[item].cut})는 원/100g이에요.`;
+    : `${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 ${LIVE_TEXT[item].method} 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요. 도매가는 원/kg, 소매가(${LIVE_TEXT[item].cut})는 원/100g이에요.`;
   return (
     <Card className="mb-6">
       <CardTitle>{INFO[item].name} 시세 예측 리포트</CardTitle>

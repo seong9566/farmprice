@@ -32,7 +32,7 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 
 ## 시세 예측
 
-`farmprice forecast --year 2027`로 양파·마늘의 월별 도매가·소매가를, `farmprice livestock --year 2027`로 한우·돼지를 예측합니다. 계산 방법, 정확도, 한계는 [docs/forecast.md](docs/forecast.md)에 있습니다.
+`farmprice forecast --year 2027`로 양파·마늘의 월별 도매가·소매가를, `farmprice livestock --year 2027`(`pip install -e ".[ai]"` 필요)로 한우·돼지를 예측합니다. 계산 방법, 정확도, 한계는 [docs/forecast.md](docs/forecast.md)에 있습니다.
 
 ## 웹사이트
 
