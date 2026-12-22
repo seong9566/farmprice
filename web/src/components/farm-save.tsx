@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import type { Scope } from "@/lib/farm-inputs";
 import type { Role } from "@/lib/types";
@@ -30,7 +31,10 @@ export function FarmSave({ scope, role }: { scope: Scope; role: Role }) {
       {account.status === "signedOut" ? (
         <>
           <CardDescription>
-            로그인하면 위에 적은 값을 저장해 두고 다음에 다시 불러와요. 저장한 값은 본인만 볼 수 있어요.
+            로그인하면 위에 적은 값을 저장해 두고 다음에 다시 불러와요. 저장한 값은 본인만 볼 수 있어요.{" "}
+            <Link href="/privacy" className="underline underline-offset-2">
+              개인정보 처리방침
+            </Link>
           </CardDescription>
           <KakaoButton scope={scope} />
         </>

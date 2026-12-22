@@ -15,6 +15,8 @@ type State = {
   loginError: string;
   signIn: (scope: Scope) => Promise<void>;
   signOut: () => Promise<void>;
+  /** 회원 탈퇴. 계정과 저장한 정보를 모두 지운다. */
+  deleteAccount: () => Promise<boolean>;
   /** 데이터베이스에 저장해 둔 화면들 */
   stored: Set<Scope>;
   saveFarm: (scope: Scope) => Promise<boolean>;
@@ -159,16 +161,24 @@ export function AppState({ children }: { children: React.ReactNode }) {
     if (error) setLoginError(LOGIN_FAILED);
   }, []);
 
+  /** 이 기기에서만 로그아웃하고, 같은 컴퓨터를 쓰는 다음 사람에게 농장 정보가 남지 않게 지운다. */
   const signOut = useCallback(async () => {
     const supabase = await getSupabase();
-    // 이 기기에서만 로그아웃한다.
     await supabase.auth.signOut({ scope: "local" });
-    // 같은 컴퓨터를 쓰는 다음 사람에게 농장 정보가 남지 않게 지운다.
     setInputs(START_INPUTS);
     setStored(new Set());
     setResults([]);
     writeStorage(localStorage, RESULTS_KEY, []);
   }, []);
+
+  const deleteAccount = useCallback(async () => {
+    const supabase = await getSupabase();
+    const { error } = await supabase.rpc("delete_my_account");
+    if (error) return false;
+    // 계정은 이미 지워졌으니, 뒷정리가 실패해도 탈퇴는 끝난 것이다.
+    await signOut().catch(() => {});
+    return true;
+  }, [signOut]);
 
   const saveFarm = useCallback(async (scope: Scope) => {
     const supabase = await getSupabase();
@@ -208,6 +218,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
       loginError,
       signIn,
       signOut,
+      deleteAccount,
       stored,
       saveFarm,
       deleteFarm,
@@ -222,6 +233,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
       loginError,
       signIn,
       signOut,
+      deleteAccount,
       stored,
       saveFarm,
       deleteFarm,

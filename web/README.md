@@ -42,7 +42,7 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 로그인은 농장 정보를 저장할 때만 필요합니다. 계산은 브라우저에서 하고, "내 농장 정보 저장"을 눌렀을 때만 적은 값이 서버로 갑니다.
 
 1. Supabase 프로젝트를 만듭니다. 지역은 "Need a specific region?"을 눌러 서울을 고릅니다. `Enable Data API`는 켜고, `Grant API access to new tables automatically`는 끄고, `Enable RLS on new tables automatically`는 켭니다. GitHub 연결은 필요 없습니다.
-   그다음 SQL Editor에서 `supabase/migrations/`의 파일을 실행합니다. 로그인한 사용자에게 필요한 권한(GRANT)과 본인 정보만 보고 고칠 수 있는 접근 규칙(RLS)이 함께 들어 있습니다.
+   그다음 SQL Editor에서 `supabase/migrations/`의 파일을 이름 순서대로 한 번씩 실행합니다. 로그인한 사용자에게 필요한 권한(GRANT)과 본인 정보만 보고 고칠 수 있는 접근 규칙(RLS)이 함께 들어 있습니다.
    표를 새로 더할 때도 GRANT와 RLS 정책을 마이그레이션에 같이 적어야 합니다. GRANT가 없으면 `42501` 오류가 납니다.
 2. 카카오디벨로퍼스에서 앱을 만들고 비즈 앱으로 바꿉니다(사업자가 아니면 "개인 개발자 비즈 앱").
    Supabase가 카카오에 이메일 동의를 항상 요청해서, 비즈 앱이 아니면 `KOE205` 오류가 납니다
@@ -50,6 +50,7 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 3. 카카오 로그인을 켜고 동의항목에서 닉네임, 프로필 사진, 카카오계정(이메일)을 설정합니다.
    Redirect URI에는 Supabase의 Kakao 설정 화면에 나오는 주소를 넣습니다.
 4. Supabase의 Authentication > Sign In / Providers > Kakao에 REST API 키와 Client Secret을 넣습니다.
+   Authentication > Audit Logs에서 "Write audit logs to the database"는 끕니다. 켜 두면 탈퇴한 회원의 기록이 데이터베이스에 남아 처리방침과 어긋납니다.
 5. Supabase의 Authentication > URL Configuration에 사이트 주소를 넣습니다. 개발할 때는 `http://localhost:3000/**`도 더합니다.
 6. `.env.example`을 `.env.local`로 복사해 주소와 publishable 키를 넣습니다. Vercel에서는 환경 변수로 넣습니다.
 
@@ -57,4 +58,14 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 
 ## 배포
 
-Vercel에서 저장소를 연결하고 Root Directory를 `web`으로 정합니다.
+저장소를 연결해 Deploy를 누르면 바로 인터넷에 공개됩니다. 그 뒤로는 `main`에 병합할 때마다 공개 화면이 바뀝니다.
+
+1. `src/lib/site.ts`에 운영자 이름, 연락처, 데이터베이스 위치, 처리방침 시행일을 적습니다. 비어 있으면 공개 배포의 빌드가 멈춥니다.
+2. Supabase SQL Editor에서 `supabase/migrations/20261222010000_delete_my_account.sql`(회원 탈퇴)까지 실행했는지 확인합니다.
+3. [vercel.com](https://vercel.com)에 GitHub 계정으로 가입하고 Hobby(무료)를 고릅니다. 무료 요금제는 [개인적·비상업적 용도](https://vercel.com/legal/terms)에만 쓸 수 있습니다.
+4. New Project에서 `farmprice` 저장소를 Import하고, Root Directory를 `web`으로 바꿉니다.
+5. Environment Variables에 `.env.local`과 같은 두 값(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)을 넣고 Deploy를 누릅니다.
+6. 나온 주소를 Supabase의 Authentication > URL Configuration에 넣습니다. Site URL에는 `https://주소`, Redirect URLs에는 `https://주소/**`를 넣습니다. 이 단계를 빼면 로그인 뒤 사이트로 돌아오지 못합니다.
+7. 공개 주소에서 로그인, 저장, 새로 고침, 회원 탈퇴를 확인합니다.
+
+다루는 개인정보나 맡긴 회사가 바뀌면 `src/app/privacy/page.tsx`도 함께 고칩니다.
