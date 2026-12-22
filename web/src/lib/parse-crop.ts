@@ -1,6 +1,7 @@
+import { toScorecard } from "./scorecard";
 import { SEASONS, type CropItem, type FuturePoint, type Market, type Range, type Reason, type Season } from "./types";
 
-export type CropFiles = { history: string; forecast: string; reasons: string; accuracy: string };
+export type CropFiles = { history: string; forecast: string; reasons: string; accuracy: string; backtest: string };
 
 type Row = Record<string, string>;
 
@@ -112,6 +113,20 @@ export function parseCrop(item: CropItem, files: CropFiles): Market {
       parseCsv(files.reasons, "reasons.csv", ["item", "reason", "change_pct", "direction", "in_price"]),
     ).map(toReason),
     errorPct: price(accuracy.model, "accuracy.csv") && Number(accuracy.model),
+    scorecard: toScorecard(
+      mine(parseCsv(files.backtest, "backtest.csv", ["item", "target_year", "month", "h", "actual", "model"])).map(
+        (row) => {
+          const where = `backtest.csv ${item} ${row.month}`;
+          return {
+            year: price(row.target_year, where),
+            month: row.month,
+            ahead: price(row.h, where),
+            actual: price(row.actual, where),
+            model: price(row.model, where),
+          };
+        },
+      ),
+    ),
     nextYearAverage: null,
   };
 }

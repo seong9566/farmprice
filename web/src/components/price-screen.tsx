@@ -10,9 +10,11 @@ import type { Markets } from "@/lib/ask/types";
 import { useAppState } from "./app-state";
 import { AskPanel } from "./ask-panel";
 import { Calculator } from "./calculator";
+import { FieldOffer } from "./field-offer";
 import { OutbreakCard } from "./outbreak-card";
 import { PriceChart } from "./price-chart";
 import { CutPrices, FarmOverview, FeastPrices, Kpis, Months, ReasonsAndNews, Report } from "./sections";
+import { ScorecardCard } from "./scorecard-card";
 import { SiteHeader } from "./site-header";
 
 type ScreenProps = { item: Item; role: Role; markets: Markets; ai: boolean };
@@ -73,7 +75,9 @@ function CropBody({ item, market, ask }: { item: CropItem; market: Market; ask: 
         <>
           {ask}
           <PriceChart market={market} />
+          <FieldOffer item={item} market={market} input={inputs[scope]} onEdit={edit} />
           {months && <Months {...months} onPick={(key) => edit("sel", String(key))} />}
+          <ScorecardCard market={market} />
           <ReasonsAndNews market={market} />
         </>
       }

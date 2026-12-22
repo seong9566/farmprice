@@ -138,7 +138,7 @@ function Fields({ fields, onEdit }: { fields: FieldView[]; onEdit: Props["onEdit
 
 const BOX = "h-[42px] w-full min-w-0 rounded bg-muted text-[15px] font-semibold";
 
-function Field({ field, onEdit }: { field: FieldView; onEdit: (text: string) => void }) {
+export function Field({ field, onEdit }: { field: FieldView; onEdit: (text: string) => void }) {
   const id = useId();
   const noteId = `${id}-note`;
   const hasNote = Boolean(field.source || field.hint);

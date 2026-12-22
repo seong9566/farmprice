@@ -17,6 +17,7 @@ export function getMarket(item: Item): Market {
       forecast: read("forecast.csv"),
       reasons: read("reasons.csv"),
       accuracy: read("accuracy.csv"),
+      backtest: read("backtest.csv"),
     };
     return parseCrop(item, files);
   }
@@ -37,6 +38,7 @@ export function getMarket(item: Item): Market {
     hold: data.hold,
     reasons: LIVE_REASONS[item],
     errorPct: null,
+    scorecard: null,
     nextYearAverage: data.nextYearAverage,
   };
 }
