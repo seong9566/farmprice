@@ -575,7 +575,7 @@ def main() -> None:
     run = sub.add_parser("run")
     run.add_argument("group", choices=["rules", "stats", "ml", "chronos", "tuned"])
     run.add_argument("--model", help="Chronos-2 폴더")
-    run.add_argument("--steps", type=int, default=100, help="tuned: 해마다 추가 학습하는 횟수")
+    run.add_argument("--steps", type=int, default=60, help="tuned: 해마다 추가 학습하는 횟수")
     sub.add_parser("score")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
