@@ -17,6 +17,9 @@ export type CropInput = {
   rent: string;
   rentArea: string;
   loss: string;
+  /** 밭떼기로 부른 값(평당)과, 직접 캐서 팔 때 드는 돈(kg당) */
+  offer: string;
+  offerCost: string;
   sel: number | null;
 };
 
@@ -35,6 +38,8 @@ export const CROP_START: Record<CropItem, CropInput> = {
     rent: "",
     rentArea: "",
     loss: "",
+    offer: "",
+    offerCost: "",
     sel: null,
   },
   garlic: {
@@ -51,17 +56,19 @@ export const CROP_START: Record<CropItem, CropInput> = {
     rent: "",
     rentArea: "",
     loss: "",
+    offer: "",
+    offerCost: "",
     sel: null,
   },
 };
 
 /** 10a당 생산량은 2023~2025년 전국 평균(kg), 손실은 한 달에 줄어드는 비율(%) */
-const FACTS: Record<CropItem, { yield: number; loss: number; harvestMonths: number[] }> = {
+export const FACTS: Record<CropItem, { yield: number; loss: number; harvestMonths: number[] }> = {
   onion: { yield: 6594.9, loss: 2.8, harvestMonths: [4, 5, 6, 7] },
   garlic: { yield: 1287.6, loss: 1.7, harvestMonths: [6, 7] },
 };
 /** 10a = 302.5평 */
-const PYEONG_PER_10A = 302.5;
+export const PYEONG_PER_10A = 302.5;
 /** 10a에 보통 심는 양 [적게, 많이] */
 const SEED_PER_10A = {
   plant: { range: [33000, 33000], unit: "주" },
@@ -384,7 +391,18 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
   };
 }
 
-const NUMBER_KEYS = ["area", "seed", "yield", "qty", "price", "cost", "rent", "rentArea"] as const;
+const NUMBER_KEYS = [
+  "area",
+  "seed",
+  "yield",
+  "qty",
+  "price",
+  "cost",
+  "rent",
+  "rentArea",
+  "offer",
+  "offerCost",
+] as const;
 
 export function editCrop(input: CropInput, key: string, text: string): CropInput {
   if ((NUMBER_KEYS as readonly string[]).includes(key)) return { ...input, [key]: cleanNumber(text) };

@@ -170,7 +170,7 @@ function Badge({ children }: { children: React.ReactNode }) {
 
 const BOX = "h-12 w-full min-w-0 rounded bg-muted text-base font-semibold";
 
-function Field({ field, onEdit }: { field: FieldView; onEdit: (text: string) => void }) {
+export function Field({ field, onEdit }: { field: FieldView; onEdit: (text: string) => void }) {
   const id = useId();
   const noteId = `${id}-note`;
   const missing = field.missing || undefined;

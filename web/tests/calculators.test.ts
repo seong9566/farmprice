@@ -21,6 +21,7 @@ const cropFiles = (() => {
     forecast: ["item,market,month,season,mid,low,high", ...forecast].join("\n"),
     reasons: "item,reason,change_pct,direction,in_price\nonion,예상 생산량(최근 5년 평균 대비),-10.9,오를 이유,True",
     accuracy: "item,market,season,model\nonion,wholesale,all,21.3",
+    backtest: "item,target_year,month,h,actual,model\nonion,2026,2026-01,2,1000,900",
   };
 })();
 const onion = parseCrop("onion", cropFiles);
@@ -37,6 +38,7 @@ const live = (item: LiveItem, price: number): Market => ({
   hold: false,
   reasons: [],
   errorPct: null,
+  scorecard: null,
   nextYearAverage: price,
 });
 
