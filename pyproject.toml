@@ -11,6 +11,7 @@ dependencies = ["requests>=2.31"]
 
 [project.optional-dependencies]
 model = ["pandas>=2.2", "numpy>=1.26"]
+compare = ["farmprice[model]", "scikit-learn>=1.5", "lightgbm>=4", "statsmodels>=0.14", "joblib", "chronos-forecasting>=2"]
 dev = ["pytest>=8", "farmprice[model]"]
 
 [project.scripts]

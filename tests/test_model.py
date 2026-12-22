@@ -69,18 +69,35 @@ def panel():
 
 
 def test_elasticity_is_recovered(panel):
-    prices = fc._log_prices(panel, "onion", "wholesale")
-    supply = fc.Supply.from_panel(panel, "onion")
-    assert fc._elasticity(prices, supply, "onion", "main", 2027) == pytest.approx(ELASTICITY)
+    model = fc.CropModel(panel, "onion", "wholesale")
+    assert model.elasticity(model.prices, "main", 2027) == pytest.approx(ELASTICITY)
 
 
-def test_prediction_ignores_everything_after_november(panel):
-    before = fc.predict_year(panel, "onion", "wholesale", 2024)
+@pytest.mark.parametrize("item", ["onion", "garlic"])
+@pytest.mark.parametrize("cut", ["2023-11", "2024-02", "2024-05", "2024-07", "2024-11"])
+def test_prediction_ignores_the_future(panel, item, cut):
+    cut = pd.Period(cut, freq="M")
     changed = panel.copy()
-    late = changed.month > pd.Period("2023-11")
-    changed.loc[late, ["wholesale", "retail"]] *= 50
-    changed.loc[changed.year >= 2024, "production_t"] *= 50
-    pd.testing.assert_frame_equal(before, fc.predict_year(changed, "onion", "wholesale", 2024))
+    changed.loc[changed.month > cut, ["wholesale", "retail"]] *= 50
+    # 그해 생산량은 7월 말에 발표되므로 7월 가격까지 아는 예측부터만 쓸 수 있다
+    hidden = changed.year >= (2025 if cut >= pd.Period("2024-07") else 2024)
+    changed.loc[hidden, "production_t"] *= 50
+    a, b = (fc.CropModel(p, item, "wholesale").predict(2024, cut) for p in (panel, changed))
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_current_price_gap_fades_month_by_month(panel):
+    raised = panel.copy()
+    raised.loc[raised.month == pd.Period("2024-06"), "wholesale"] *= 1.5
+    a, b = (fc.CropModel(p, "onion", "wholesale").predict(2024, pd.Period("2024-06"))
+            for p in (panel, raised))
+    lift = (b.log_price - a.log_price).to_numpy()
+    assert lift[:3] == pytest.approx(np.log(1.5) * 0.8 ** np.arange(1, 4))
+
+
+def test_cut_outside_the_crop_year_is_rejected():
+    with pytest.raises(ValueError):
+        fc.check_cut(2027, pd.Period("2026-10", freq="M"))
 
 
 def test_forecast_covers_december_to_december_with_ordered_range(panel):
@@ -92,7 +109,7 @@ def test_forecast_covers_december_to_december_with_ordered_range(panel):
 
 def test_missing_outlook_is_an_error_not_a_guess(panel):
     with pytest.raises(ValueError):
-        fc.predict_year(panel, "onion", "wholesale", 2028)
+        fc.CropModel(panel, "onion", "wholesale").predict(2028, pd.Period("2026-11", freq="M"))
 
 
 def test_krei_table_has_one_row_per_item_and_year():
