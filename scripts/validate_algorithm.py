@@ -3,7 +3,7 @@
     python scripts/validate_algorithm.py --data-dir data --out data/processed/algorithm
 
 각 예측은 그 시점까지 나온 가격과 발표만 쓴다. 결과로 crop_accuracy, crop_factors,
-livestock_accuracy, livestock_factors, livestock_events, storage_rule, storage_yearly, storage_june csv를 만든다.
+livestock_accuracy, livestock_factors, livestock_events, livestock_outlook, storage_rule, storage_yearly, storage_june csv를 만든다.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
 from farmprice.model.forecast import ym
 from farmprice.model.panel import build_panel, krei_december, load_raw
 
@@ -237,10 +238,8 @@ def storage_june(panel: pd.DataFrame) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- 한우·돼지
 
-RETAIL_CUT = {"beef": ("등심", "1등급"), "pork": ("삼겹살", "00")}
 HEAD_ITEMS = {"beef": ("한우:마리수", "한우:마릿수", "한우:가구수", "한우:농장수"),
               "pork": ("돼지:마리수", "마릿수", "돼지:가구수", "농장수")}
-SEASON_WEIGHT = {"beef": 0.5, "pork": 1.0}
 HORIZONS = (1, 3, 6, 12)
 
 
@@ -260,16 +259,8 @@ def quarterly(raw: pd.DataFrame, old_name: str, new_name: str) -> pd.Series:
 
 
 def livestock(data_dir: Path, item: str) -> dict[str, pd.Series]:
-    a = load_raw(data_dir, "ekape_auction", item)
-    a = a[a.gradeNm == "등외제외"].assign(p=number(a.CTotAmt), n=number(a.CTotCnt), m=a.auctYmd.str[:6])
-    a = a[(a.p > 0) & (a.n > 0)]
-    a = a.assign(v=a.p * a.n).groupby("m")[["v", "n"]].sum()
-    wholesale = a.v / a.n
-    wholesale.index = pd.PeriodIndex(wholesale.index, freq="M")
-    c = load_raw(data_dir, "ekape_consumer", item)
-    cut, grade = RETAIL_CUT[item]
-    c = c[(c.itemNm == cut) & (c.grdNm == grade)]
-    retail = pd.Series(number(c.ntslPrc).values, index=pd.PeriodIndex(c.standYm, freq="M")).sort_index()
+    wholesale = ls.wholesale_prices(load_raw(data_dir, "ekape_auction_month", item), item)
+    retail = ls.retail_prices(load_raw(data_dir, "ekape_consumer", item), item)
     k = load_raw(data_dir, "kosis_area", item)
     old_head, new_head, old_farm, new_farm = HEAD_ITEMS[item]
     t = load_raw(data_dir, "customs_trade", item)
@@ -279,19 +270,11 @@ def livestock(data_dir: Path, item: str) -> dict[str, pd.Series]:
             "farms": quarterly(k, old_farm, new_farm), "volume": np.log(t.kg), "unit": np.log(t.usd / t.kg)}
 
 
-def seasonal(known: pd.Series) -> pd.Series:
-    """최근 약 5년 동안 달마다 12개월 평균보다 얼마나 높거나 낮았는지(로그)."""
-    level = known.rolling(12).mean().shift(-6)
-    d = (known - level).dropna().iloc[-60:]
-    s = d.groupby(d.index.month).mean()
-    return s - s.mean()
-
-
 def livestock_backtest(data: dict, item: str, market: str) -> pd.DataFrame:
     prices, rows = data[market], []
     for cut in prices.index[35:]:
         known = prices[prices.index <= cut]
-        s, last = seasonal(known), known.iloc[-1]
+        s, last = ls.seasonal(known), known.iloc[-1]
         # 분기 통계는 분기가 끝나고 한두 달 뒤 발표, 수입 통계는 다음 달 중순 발표
         x = {}
         for key, label in (("head", "마릿수"), ("farms", "농장 수")):
@@ -305,7 +288,7 @@ def livestock_backtest(data: dict, item: str, market: str) -> pd.DataFrame:
             m = cut + h
             move = s[m.month] - s[cut.month]
             rows.append({"cut": cut, "h": h, "month": m, "year": m.year, "actual": prices.get(m, np.nan),
-                         "design": last + SEASON_WEIGHT[item] * move, "current_price": last,
+                         "design": last + ls.SEASON_WEIGHT[item] * move, "current_price": last,
                          "last_year": known.get(m - 12, np.nan), "five_year_mean": fc._normal_price(known, m)} | x)
     return pd.DataFrame(rows).dropna(subset=["actual"]).assign(item=item, market=market)
 
@@ -349,6 +332,27 @@ def livestock_events(tested: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).round(1)
 
 
+# 농업전망(매년 1월)의 그해 평균 도매가 전망이 우리 도매가와 기준이 같은 해
+OUTLOOK_YEARS = {"beef": range(2023, 2027), "pork": range(2020, 2027)}
+
+
+def outlook_check(panel: pd.DataFrame, outlook: pd.DataFrame) -> pd.DataFrame:
+    """전년 11월 가격까지 아는 우리 예측의 그해 평균을 농업관측센터 1월 전망과 비교한다. 2026년은 11월까지 평균."""
+    rows = []
+    outlook = outlook[(outlook.metric == "wholesale_price") & outlook.source.str.startswith("농업전망")]
+    for item, years in OUTLOOK_YEARS.items():
+        prices = ls.log_prices(panel, item, "wholesale")
+        for year in years:
+            ours = ls.predict(prices, item, ym(year - 1, 11), ym(year, 12)).set_index("month").log_price
+            real = np.exp(prices[prices.index.year == year])
+            krei = outlook[(outlook["item"] == item) & (outlook.target_year == str(year))].iloc[0]
+            row = {"item": item, "year": year, "actual": real.mean(), "ours": np.exp(ours[real.index]).mean(),
+                   "krei": (krei.value_low + krei.value_high) / 2,
+                   "november": np.exp(prices[ym(year - 1, 11)])}
+            rows.append(row | {f"{k}_error": abs(row[k] / row["actual"] - 1) * 100 for k in ("ours", "krei", "november")})
+    return pd.DataFrame(rows).round(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
@@ -365,7 +369,9 @@ def main() -> None:
     methods = ["design", "current_price", "last_year", "five_year_mean"]
     errors = animals[["item", "market", "h"]].join(
         animals[methods].apply(lambda s: pct_error(s, animals.actual)))
+    outlook = pd.read_csv(args.data_dir / "events" / "krei_livestock_outlook.csv", dtype={"target_year": str})
     results = {
+        "livestock_outlook": outlook_check(ls.build_panel(args.data_dir), outlook),
         "crop_accuracy": crop_accuracy(crops), "crop_factors": crop_factors(panel, crops),
         "storage_rule": rule, "storage_yearly": yearly,
         "storage_june": storage_june(panel),

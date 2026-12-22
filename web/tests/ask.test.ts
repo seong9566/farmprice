@@ -24,7 +24,6 @@ const makeMarket = (item: Item): Market => ({
   reasons: [{ kind: "오를 이유", text: "예상 생산량이 적어요", detail: "" }],
   errorPct: 20,
   scorecard: null,
-  nextYearAverage: null,
 });
 const markets = Object.fromEntries(ITEMS.map((item) => [item, makeMarket(item)])) as Record<Item, Market>;
 const TODAY = new Date(2026, 11, 22);

@@ -71,7 +71,7 @@ export const INFO: Record<Item, Info> = {
     name: "한우",
     unit: "거세한 수소, 잡은 뒤 무게(도체) 1kg",
     tag: "시세 전망",
-    notice: "2027년 한우 도매가는 올해보다 4.3% 안팎 오를 전망이에요 (2026년 12월)",
+    notice: "농촌경제연구원은 2027년 한우 도매가가 올해보다 4.3% 안팎 오른다고 전망했어요 (2026년 12월)",
     noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호, 국가데이터처",
     news: [
@@ -92,7 +92,7 @@ export const INFO: Record<Item, Info> = {
     name: "돼지",
     unit: "껍질째 잡은 뒤 무게(도체) 1kg",
     tag: "시세 전망",
-    notice: "2027년 돼지 도매가는 올해와 비슷한 5,750~5,950원 전망이에요 (2026년 12월)",
+    notice: "농촌경제연구원은 2027년 돼지 도매가를 올해와 비슷한 5,750~5,950원으로 전망했어요 (2026년 12월)",
     noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호",
     news: [
@@ -122,25 +122,26 @@ export const LIVE_REASONS: Record<LiveItem, Reason[]> = {
   ],
 };
 
-/** 한우·돼지 화면에만 있는 말 */
+/** 큰 가축 질병으로 예측을 멈출 때 true로 바꾼다. */
+export const HOLD: Record<LiveItem, boolean> = { beef: false, pork: false };
+
+/** 한우·돼지 화면에만 있는 말. outlook은 견줘 볼 농업관측센터 전망이다. */
 export const LIVE_TEXT: Record<
   LiveItem,
-  { cut: string; averageNote: string; averageUp: boolean; chartNote: string; feastNote: string }
+  { cut: string; basis: string; method: string; outlook: { year: number; text: string }; feastNote: string }
 > = {
   beef: {
     cut: "등심 1등급",
-    averageNote: "올해보다 +4.3%",
-    averageUp: true,
-    chartNote:
-      "도매가는 거세한 수소가 경매에서 낙찰된 값(경락가)의 평균이에요. 2024년부터 2026년 9월까지는 농촌경제연구원 그래프에서 읽은 값이라 100원 안팎 차이가 날 수 있어요. 앞으로의 값은 농촌경제연구원의 분기 전망이에요.",
+    basis: "거세한 수소가 경매에서 낙찰된 값(경락가)의 평균이에요",
+    method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요.",
+    outlook: { year: 2027, text: "농촌경제연구원은 2027년 평균을 24,500원 안팎으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번의 추석에는 모두 전 달보다 도매가가 올랐고, 설에는 거의 그대로였어요.",
   },
   pork: {
     cut: "삼겹살",
-    averageNote: "올해와 비슷",
-    averageUp: false,
-    chartNote:
-      "도매가는 경매에서 낙찰된 값(경락가)의 평균이고, 제주와 등급 밖은 뺐어요. 2026년 10월까지는 농촌경제연구원 그래프에서 읽은 값이라 100원 안팎 차이가 날 수 있어요. 앞으로의 값은 농촌경제연구원 전망이고, 3월부터는 달마다의 전망이 없어 연평균으로 그렸어요.",
+    basis: "경매에서 낙찰된 값(경락가)의 평균이고, 제주와 등급 밖은 뺐어요",
+    method: "가격에 계절마다의 흐름을 더해 직접 만든 예측이에요. 도매가는 공개된 시계열 AI의 예측을 반씩 섞었어요.",
+    outlook: { year: 2027, text: "농촌경제연구원은 2027년 평균을 5,750~5,950원으로 전망했어요 (2026년 12월)." },
     feastNote: "최근 세 번 가운데 추석에는 두 번 올랐고, 설에는 두 번 내렸어요.",
   },
 };

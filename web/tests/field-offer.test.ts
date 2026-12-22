@@ -18,7 +18,6 @@ const market: Market = {
   reasons: [],
   errorPct: 20,
   scorecard: null,
-  nextYearAverage: null,
 };
 // 100평에서 2,000kg. 평당 10,000원이면 kg당 500원이다.
 const input = { ...CROP_START.onion, area: "100", yield: "2,000", offer: "10,000" };

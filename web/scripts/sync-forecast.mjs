@@ -1,6 +1,6 @@
-// `farmprice forecast`가 만든 결과를 웹이 읽는 data/crops/로 옮긴다.
+// `farmprice forecast`가 만든 결과를 웹이 읽는 data/crops/와 data/livestock/으로 옮긴다.
 // 사용법: npm run data:sync -- <결과 폴더> [연도]
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [source, yearArg] = process.argv.slice(2);
@@ -27,24 +27,30 @@ const files = {
 };
 
 // 저장소가 공개라 화면에 쓰는 칸만 옮긴다.
-const [header, ...rows] = read("monthly_panel.csv").trim().split(/\r?\n/);
-const columns = header.split(",");
-const keep = ["month", "item", "wholesale", "retail"].map((name) => {
-  const index = columns.indexOf(name);
-  if (index < 0) throw new Error(`monthly_panel.csv에 ${name} 칸이 없어요.`);
-  return index;
-});
-const firstForecastMonth = files["forecast.csv"]
-  .trim()
-  .split(/\r?\n/)
-  .slice(1)
-  .map((row) => row.split(",")[2])
-  .sort()[0];
-const history = rows
-  .map((row) => keep.map((index) => row.split(",")[index]))
-  .filter(([month, , wholesale, retail]) => month >= "2024-01" && month < firstForecastMonth && wholesale && retail);
-files["history.csv"] =
-  [["month", "item", "wholesale", "retail"], ...history].map((row) => row.join(",")).join("\n") + "\n";
+const firstMonth = (forecast) => {
+  const [head, ...rows] = forecast.trim().split(/\r?\n/);
+  const index = head.split(",").indexOf("month");
+  return rows.map((row) => row.split(",")[index]).sort()[0];
+};
+function pastPrices(name, forecast) {
+  const [header, ...rows] = read(name).trim().split(/\r?\n/);
+  const columns = header.split(",");
+  const keep = ["month", "item", "wholesale", "retail"].map((column) => {
+    const index = columns.indexOf(column);
+    if (index < 0) throw new Error(`${name}에 ${column} 칸이 없어요.`);
+    return index;
+  });
+  const first = firstMonth(forecast);
+  const past = rows
+    .map((row) => keep.map((index) => row.split(",")[index]))
+    .filter(([month, , wholesale, retail]) => month >= "2024-01" && month < first && wholesale && retail);
+  return [["month", "item", "wholesale", "retail"], ...past].map((row) => row.join(",")).join("\n") + "\n";
+}
+function save(folder, files) {
+  const target = join(import.meta.dirname, "..", "data", folder);
+  mkdirSync(target, { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(target, name), text);
+}
 
 // 예측 성적표: 도매가를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
 const [testHead, ...tests] = read(`backtest_${year}.csv`).trim().split(/\r?\n/);
@@ -61,7 +67,17 @@ const scores = tests
   .map((cells) => cells.slice(0, -1).join(","));
 files["backtest.csv"] = [scoreKeep.join(","), ...scores].join("\n") + "\n";
 
-const target = join(import.meta.dirname, "..", "data", "crops");
-mkdirSync(target, { recursive: true });
-for (const [name, text] of Object.entries(files)) writeFileSync(join(target, name), text);
-console.log(`${year}년 예측을 옮겼어요. 지난 가격 ${history.length}행, 첫 예측 달 ${firstForecastMonth}`);
+files["history.csv"] = pastPrices("monthly_panel.csv", files["forecast.csv"]);
+save("crops", files);
+console.log(`${year}년 예측을 옮겼어요. 첫 예측 달 ${firstMonth(files["forecast.csv"])}`);
+
+// 한우·돼지는 `farmprice livestock`을 돌렸을 때만 있다.
+if (existsSync(join(source, `livestock_forecast_${year}.csv`))) {
+  const forecast = read(`livestock_forecast_${year}.csv`);
+  save("livestock", {
+    "forecast.csv": forecast,
+    "accuracy.csv": read(`livestock_accuracy_${year}.csv`),
+    "history.csv": pastPrices("livestock_panel.csv", forecast),
+  });
+  console.log(`한우·돼지 ${year}년 예측을 옮겼어요. 첫 예측 달 ${firstMonth(forecast)}`);
+}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CROP_START, cropView, editCrop } from "@/lib/calc/crop";
 import { editCurrent, editLive, EMPTY_LIVE, liveChoices, liveView } from "@/lib/calc/view";
 import { restoreInput, START_INPUTS } from "@/lib/farm-inputs";
-import { parseCrop } from "@/lib/parse-crop";
+import { parseCrop, parseLive } from "@/lib/parse-crop";
 import type { LiveItem, Market, Role } from "@/lib/types";
 
 // 실제 예측이 바뀌어도 깨지지 않도록 시험용 가격을 따로 만든다.
@@ -37,9 +37,8 @@ const live = (item: LiveItem, price: number): Market => ({
   })),
   hold: false,
   reasons: [],
-  errorPct: null,
+  errorPct: 8,
   scorecard: null,
-  nextYearAverage: price,
 });
 
 function answer(market: Market, role: Role, pick: string, edits: Record<string, string>) {
@@ -53,6 +52,26 @@ function answer(market: Market, role: Role, pick: string, edits: Record<string, 
 }
 
 describe("예측 파일 읽기", () => {
+  it("한우·돼지 파일은 철 구분 없이 읽는다", () => {
+    const files = {
+      history: [
+        "month,item,wholesale,retail",
+        ...Array.from({ length: 23 }, (_, i) => `${month(i)},beef,24000,11900`),
+      ].join("\n"),
+      forecast:
+        "item,market,month,mid,low,high\nbeef,wholesale,2026-12,24000,22800,25200\nbeef,retail,2026-12,11800,11300,12400",
+      accuracy: "item,market,lead,model\nbeef,wholesale,1-3,3.2\nbeef,wholesale,all,6.3",
+    };
+    const market = parseLive("beef", files, false, []);
+    expect(market.errorPct).toBe(6.3);
+    expect(market.future[0]).toEqual({
+      month: "2026-12",
+      wholesale: { mid: 24000, lo: 22800, hi: 25200 },
+      retail: { mid: 11800, lo: 11300, hi: 12400 },
+      season: null,
+    });
+  });
+
   it("이유와 오차를 화면 글로 바꾼다", () => {
     expect(onion.reasons[0]).toEqual({
       kind: "오를 이유",

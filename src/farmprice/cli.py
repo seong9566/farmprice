@@ -5,6 +5,7 @@
   farmprice collect -s all -i garlic --start 2024-01-01 --end 2024-12-31 --dry-run
   farmprice panel                         # 원본을 월별 표로 합치기 (양파·마늘)
   farmprice forecast --year 2027          # 다음 해 월별 도매가·소매가 예측
+  farmprice livestock --year 2027         # 한우·돼지의 다음 해 월별 도매가·소매가 예측
   farmprice refresh --published web/data/crops   # 새로 받아 가장 최근 달 기준으로 다시 예측
 """
 
@@ -46,12 +47,51 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("forecast", help="한 해의 월별 시세 예측")
     f.add_argument("--year", type=int, required=True, help="예측할 해")
     f.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
+    a = sub.add_parser("livestock", help="한우·돼지의 한 해 월별 시세 예측")
+    a.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더 (기본: amazon/chronos-2)")
+    a.add_argument("--year", type=int, required=True, help="예측할 해")
+    a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
     r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
     r.add_argument("--published", type=Path, required=True, help="공개된 예측 폴더 (web/data/crops)")
     r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
     r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
     r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
     return p
+
+
+def save_tables(tables: dict, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        path = out_dir / f"{name}.csv"
+        table.to_csv(path, index=False)
+        print(f"{len(table)}행 저장 → {path}")
+
+
+def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        from farmprice.model import forecast as fc
+        from farmprice.model import livestock as ls
+        ai = ls.load_ai(args.ai_model or ls.AI_MODEL)
+    except ModuleNotFoundError as exc:
+        print(f'오류: {exc.name}이 없습니다. pip install -e ".[ai]"', file=sys.stderr)
+        return 2
+    try:
+        cut = fc.first_cut(args.year)
+        if args.as_of:
+            cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
+        panel = ls.build_panel(settings.data_dir)
+        tested = ls.backtest(panel, ai)
+        accuracy = ls.accuracy(tested)
+        tables = {"livestock_panel": panel.round({"wholesale": 0, "retail": 0}),
+                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut, ai),
+                  f"livestock_accuracy_{args.year}": accuracy}
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    print("평균 오차율(%)")
+    print(accuracy.to_string(index=False))
+    save_tables(tables, settings.data_dir / "processed")
+    return 0
 
 
 def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
@@ -88,11 +128,7 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 1
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        path = out_dir / f"{name}.csv"
-        table.to_csv(path, index=False)
-        print(f"{len(table)}행 저장 → {path}")
+    save_tables(tables, out_dir)
     return 0
 
 
@@ -191,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sources(settings)
     if args.command in ("panel", "forecast", "refresh"):
         return cmd_model(args, settings)
+    if args.command == "livestock":
+        return cmd_livestock(args, settings)
     return cmd_collect(args, settings)
 
 

@@ -7,6 +7,7 @@ from farmprice.collectors.base import Collector, CollectResult, NotReadyError
 from farmprice.collectors.customs_trade import CustomsTradeCollector
 from farmprice.collectors.ekape import (
     EkapeAuctionCollector,
+    EkapeAuctionMonthCollector,
     EkapeConsumerPriceCollector,
     EkapeStockCollector,
 )
@@ -43,6 +44,7 @@ COLLECTORS: dict[str, type[Collector]] = {
         EkapeConsumerPriceCollector,
         EkapeStockCollector,
         EkapeAuctionCollector,
+        EkapeAuctionMonthCollector,
         LivestockFarmsCollector,
         NiasReportCollector,
     )

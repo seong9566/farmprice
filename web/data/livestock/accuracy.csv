@@ -1,0 +1,17 @@
+item,market,lead,model,current_price,same_month_last_year,n
+beef,retail,1-3,2.8,3.0,7.1,357
+beef,retail,4-6,4.5,5.0,7.1,357
+beef,retail,7+,6.5,6.7,7.2,833
+beef,retail,all,5.2,5.5,7.1,1547
+beef,wholesale,1-3,3.2,3.6,8.4,357
+beef,wholesale,4-6,5.7,6.5,8.4,357
+beef,wholesale,7+,7.9,8.2,8.5,833
+beef,wholesale,all,6.3,6.8,8.5,1547
+pork,retail,1-3,4.7,6.0,7.2,357
+pork,retail,4-6,6.0,10.9,7.2,357
+pork,retail,7+,7.3,9.1,7.3,833
+pork,retail,all,6.4,8.8,7.3,1547
+pork,wholesale,1-3,6.4,10.5,8.7,357
+pork,wholesale,4-6,7.5,16.9,8.7,357
+pork,wholesale,7+,8.7,13.0,9.0,833
+pork,wholesale,all,7.9,13.4,8.9,1547

@@ -23,6 +23,7 @@ import pandas as pd
 import validate_algorithm as va
 
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
 from farmprice.model.forecast import ym
 from farmprice.model.panel import build_panel, load_raw
 
@@ -99,12 +100,12 @@ def pairs(data: Data, item: str, market: str) -> pd.DataFrame:
         else:
             if cut < prices.index[0] + 35:
                 continue
-            s = va.seasonal(prices[prices.index <= cut])
+            s = ls.seasonal(prices[prices.index <= cut])
             df = pd.DataFrame({"h": range(1, 13)})
             df["month"] = [cut + h for h in df.h]
             df["season"] = "all"
             df["season_move"] = [s[m.month] - s[cut.month] for m in df.month]
-            df["design"] = prices[cut] + va.SEASON_WEIGHT[item] * df.season_move
+            df["design"] = prices[cut] + ls.SEASON_WEIGHT[item] * df.season_move
         rows.append(df.assign(cut=cut))
     df = pd.concat(rows, ignore_index=True)
     return df.assign(item=item, market=market, actual=df.month.map(prices).astype(float),
@@ -217,7 +218,7 @@ def run_rules(data: Data, args) -> pd.DataFrame:
     for item, market in SERIES:
         df = add_simple(data, item, market, pairs(data, item, market))
         prices = data.prices[item, market]
-        seasons = {c: va.seasonal(prices[prices.index <= c]) for c in df.cut.unique()}
+        seasons = {c: ls.seasonal(prices[prices.index <= c]) for c in df.cut.unique()}
         move = np.array([seasons[c].get(m.month, np.nan) - seasons[c].get(c.month, np.nan)
                          for m, c in zip(df.month, df.cut)])
         df["season_full"], df["season_half"] = df.current + move, df.current + move / 2
@@ -249,7 +250,8 @@ def run_rules(data: Data, args) -> pd.DataFrame:
     keep = ["h", "season", "year", "actual", "current", "last_year", "five_year_mean", "season_full", "season_half",
             "last_year_trend", "mean_now_5y", "supply_calc", "first_model", "design", "design_2021", "design_late",
             "design_factor"]
-    return pd.concat(out, ignore_index=True)[KEYS + keep]
+    out = pd.concat(out, ignore_index=True)
+    return out[[c for c in KEYS + keep if c in out]]
 
 
 def with_factor(data: Data, item: str, df: pd.DataFrame) -> pd.Series:
@@ -454,7 +456,8 @@ def run_chronos(data: Data, args) -> pd.DataFrame:
     if args.group != "tuned":
         # 농산물과 축산은 함께 넣는 자료가 달라 따로 예측한다.
         parts = [[x for m, x in zip(meta, rich) if (m[0] in fc.ITEMS) == crop] for crop in (True, False)]
-        result = {args.group: predict(pipe, plain), f"{args.group}_all": np.concatenate([predict(pipe, p) for p in parts])}
+        rich_parts = [predict(pipe, p) for p in parts if p]
+        result = {args.group: predict(pipe, plain), f"{args.group}_all": np.concatenate(rich_parts)}
     else:
         tuned = np.full((len(meta), steps, 3), np.nan)
         for year in range(FIRST_CUT.year, 2027):  # 해마다 전년 말까지의 가격으로 다시 학습
@@ -560,8 +563,11 @@ def against_design(by_year: pd.DataFrame, base: str = "design") -> pd.DataFrame:
 def choose(total: pd.DataFrame, by_year: pd.DataFrame) -> pd.DataFrame:
     """고르는 기간 1등을 도전자로 정하고, 확인 기간에서 바꿀 만큼 좋은지 본다."""
     rows = []
-    for item in ("onion", "garlic", "beef", "pork"):
-        markets = ["wholesale", "retail"] if item in fc.ITEMS else ["retail"]
+    groups = [(i, ["wholesale", "retail"]) for i in fc.ITEMS] + [
+        (i, [m]) for i in ("beef", "pork") for m in ("retail", "wholesale")]
+    for item, markets in groups:
+        if not ((total["item"] == item) & total.market.isin(markets)).any():
+            continue
         d = total[(total["item"] == item) & total.market.isin(markets)]
         s = d.groupby("method")[["select", "confirm"]].mean()
         best = s["select"].idxmin()
@@ -569,7 +575,8 @@ def choose(total: pd.DataFrame, by_year: pd.DataFrame) -> pd.DataFrame:
         y = y.groupby(["method", "year"]).error.mean().unstack("method")
         wins = int((y[best] < y["design"]).sum())
         gain = s.confirm["design"] - s.confirm[best]
-        rows.append({"item": item, "challenger": best, "select": s["select"][best], "select_design": s["select"]["design"],
+        rows.append({"item": item, "market": "+".join(markets), "challenger": best,
+                     "select": s["select"][best], "select_design": s["select"]["design"],
                      "confirm": s.confirm[best], "confirm_design": s.confirm["design"], "better_years": wins,
                      "years": len(y), "adopt": bool(gain >= 0.3 and wins >= 4),
                      "confirm_best": s.confirm.idxmin(), "confirm_best_error": s.confirm.min()})
@@ -581,6 +588,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--series", nargs="+", metavar="ITEM:MARKET", help="예: beef:wholesale (기본: 모두)")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
     run.add_argument("group", choices=["rules", "stats", "ml", "chronos", "chronos3", "tuned"])
@@ -593,6 +601,8 @@ def main() -> None:
         score(args.out)
         return
     data = Data(args.data_dir)
+    if args.series:
+        SERIES[:] = [tuple(s.split(":")) for s in args.series]
     runner = {"rules": run_rules, "stats": run_stats, "ml": run_ml, "chronos": run_chronos,
               "chronos3": run_chronos, "tuned": run_chronos}[args.group]
     runner(data, args).to_pickle(args.out / f"{args.group}.pkl")
