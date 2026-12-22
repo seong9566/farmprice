@@ -3,7 +3,7 @@
 현재 가격에 계절 변화를 더한다. 계절 변화는 최근 5년 동안 달마다 앞뒤 12개월 평균보다 얼마나 높거나
 낮았는지다. 한우는 해마다 계절 모양이 달라 절반만 반영한다. 근거는 docs/algorithm-design.md에 있다.
 
-- 도매가: 축산물품질평가원 경락가의 등외 제외 평균을 마릿수로 가중평균한 값, 원/kg
+- 도매가: 축산물품질평가원 월평균 경락가(등외 제외), 원/kg. 한우는 거세우, 돼지는 제주를 뺀 탕박
 - 소매가: 한우 등심 1등급, 돼지 삼겹살, 원/100g
 """
 
@@ -23,6 +23,7 @@ SEASON_WEIGHT = {"beef": 0.5, "pork": 1.0}
 MIN_MONTHS = 36  # 계절 변화를 구하는 데 필요한 최소 달 수
 MIN_ERRORS = 24  # 범위를 구하는 데 필요한 최소 시험 수
 INTERVAL = 0.8
+FIRST_YEAR = 2017  # 예측할 달이 이 해부터인 시험만 정확도와 범위에 쓴다
 OUTBREAK_MONTHS = 4  # 돼지 전염병(ASF, 구제역)이 난 뒤 이만큼은 평소 범위를 자주 벗어났다
 OUTBREAK_WIDTH = 1.26
 LEADS = ((3, "1-3"), (6, "4-6"), (99, "7+"))
@@ -36,13 +37,18 @@ def lead(h: int) -> str:
     return next(name for last, name in LEADS if h <= last)
 
 
-def wholesale_prices(raw: pd.DataFrame) -> pd.Series:
-    """일별 경락가 원본을 월평균(원/kg)으로 만든다."""
+def wholesale_prices(raw: pd.DataFrame, item: str) -> pd.Series:
+    """월별 경락가 원본에서 농업관측센터와 같은 기준의 도매가(원/kg)를 고른다."""
     a = raw[raw.gradeNm == "등외제외"]
-    a = a.assign(p=_num(a.CTotAmt), n=_num(a.CTotCnt), m=pd.PeriodIndex(a.auctYmd.str[:6], freq="M"))
-    a = a[(a.p > 0) & (a.n > 0)]
-    total = a.assign(v=a.p * a.n).groupby("m")[["v", "n"]].sum()
-    return (total.v / total.n).rename("wholesale")
+    if item == "beef":
+        a = a[(a.judgeBreedNm == "한우") & (a.judgeSexNm == "거세")]
+        price = a.CTotAmt
+    else:
+        a = a[a.skinNm == "탕박"]
+        price = a.c_1101eTotAmt  # 제주를 뺀 전국. 제주는 값이 따로 움직인다
+    s = pd.Series(_num(price).to_numpy(), index=pd.PeriodIndex(a.reqStartYmd.str[:6], freq="M"), name="wholesale")
+    s = s[s > 0]
+    return s[~s.index.duplicated(keep="last")].sort_index()  # 다시 받은 달은 나중 값
 
 
 def retail_prices(raw: pd.DataFrame, item: str) -> pd.Series:
@@ -55,7 +61,7 @@ def retail_prices(raw: pd.DataFrame, item: str) -> pd.Series:
 def build_panel(data_dir: Path) -> pd.DataFrame:
     frames = []
     for item in ITEMS:
-        both = pd.concat([wholesale_prices(load_raw(data_dir, "ekape_auction", item)),
+        both = pd.concat([wholesale_prices(load_raw(data_dir, "ekape_auction_month", item), item),
                           retail_prices(load_raw(data_dir, "ekape_consumer", item), item)], axis=1)
         frames.append(both.sort_index().rename_axis("month").reset_index().assign(item=item))
     return pd.concat(frames, ignore_index=True)[["month", "item", *MARKETS]]
@@ -98,14 +104,18 @@ METHODS = {"model": "log_price", "current_price": "log_current", "same_month_las
 
 def backtest(panel: pd.DataFrame, horizon: int = 13) -> pd.DataFrame:
     """과거의 매달에 예측했다고 치고 실제 가격과 비교한다."""
+    first = pd.Period(f"{FIRST_YEAR - 1}-12", freq="M")
     frames = []
     for item in ITEMS:
         for market in MARKETS:
             prices = log_prices(panel, item, market)
             for cut in prices.index[MIN_MONTHS - 1:-1]:
+                if cut + horizon <= first:
+                    continue
                 df = predict(prices, item, cut, min(cut + horizon, prices.index[-1]))
                 frames.append(df.assign(item=item, market=market, cut=cut, actual=df.month.map(prices)))
     out = pd.concat(frames, ignore_index=True)
+    out = out[out.month > first].reset_index(drop=True)
     out["lead"] = out.h.map(lead)
     return out
 

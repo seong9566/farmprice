@@ -3,7 +3,7 @@
     python scripts/validate_algorithm.py --data-dir data --out data/processed/algorithm
 
 각 예측은 그 시점까지 나온 가격과 발표만 쓴다. 결과로 crop_accuracy, crop_factors,
-livestock_accuracy, livestock_factors, livestock_events, storage_rule, storage_yearly, storage_june csv를 만든다.
+livestock_accuracy, livestock_factors, livestock_events, livestock_outlook, storage_rule, storage_yearly, storage_june csv를 만든다.
 """
 
 from __future__ import annotations
@@ -259,7 +259,7 @@ def quarterly(raw: pd.DataFrame, old_name: str, new_name: str) -> pd.Series:
 
 
 def livestock(data_dir: Path, item: str) -> dict[str, pd.Series]:
-    wholesale = ls.wholesale_prices(load_raw(data_dir, "ekape_auction", item))
+    wholesale = ls.wholesale_prices(load_raw(data_dir, "ekape_auction_month", item), item)
     retail = ls.retail_prices(load_raw(data_dir, "ekape_consumer", item), item)
     k = load_raw(data_dir, "kosis_area", item)
     old_head, new_head, old_farm, new_farm = HEAD_ITEMS[item]
@@ -332,6 +332,27 @@ def livestock_events(tested: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).round(1)
 
 
+# 농업전망(매년 1월)의 그해 평균 도매가 전망이 우리 도매가와 기준이 같은 해
+OUTLOOK_YEARS = {"beef": range(2023, 2027), "pork": range(2020, 2027)}
+
+
+def outlook_check(panel: pd.DataFrame, outlook: pd.DataFrame) -> pd.DataFrame:
+    """전년 11월 가격까지 아는 우리 예측의 그해 평균을 농업관측센터 1월 전망과 비교한다. 2026년은 11월까지 평균."""
+    rows = []
+    outlook = outlook[(outlook.metric == "wholesale_price") & outlook.source.str.startswith("농업전망")]
+    for item, years in OUTLOOK_YEARS.items():
+        prices = ls.log_prices(panel, item, "wholesale")
+        for year in years:
+            ours = ls.predict(prices, item, ym(year - 1, 11), ym(year, 12)).set_index("month").log_price
+            real = np.exp(prices[prices.index.year == year])
+            krei = outlook[(outlook["item"] == item) & (outlook.target_year == str(year))].iloc[0]
+            row = {"item": item, "year": year, "actual": real.mean(), "ours": np.exp(ours[real.index]).mean(),
+                   "krei": (krei.value_low + krei.value_high) / 2,
+                   "november": np.exp(prices[ym(year - 1, 11)])}
+            rows.append(row | {f"{k}_error": abs(row[k] / row["actual"] - 1) * 100 for k in ("ours", "krei", "november")})
+    return pd.DataFrame(rows).round(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
@@ -348,7 +369,9 @@ def main() -> None:
     methods = ["design", "current_price", "last_year", "five_year_mean"]
     errors = animals[["item", "market", "h"]].join(
         animals[methods].apply(lambda s: pct_error(s, animals.actual)))
+    outlook = pd.read_csv(args.data_dir / "events" / "krei_livestock_outlook.csv", dtype={"target_year": str})
     results = {
+        "livestock_outlook": outlook_check(ls.build_panel(args.data_dir), outlook),
         "crop_accuracy": crop_accuracy(crops), "crop_factors": crop_factors(panel, crops),
         "storage_rule": rule, "storage_yearly": yearly,
         "storage_june": storage_june(panel),

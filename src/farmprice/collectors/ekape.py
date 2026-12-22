@@ -10,11 +10,12 @@ resultCode 99 = 그 데이터셋에 활용신청이 안 된 키.
 2) 축산물등급판정정보 (15058822) https://www.data.go.kr/data/15058822/openapi.do
    - grade/auct/cattle: 도매시장 소도체 등급별 경락가격 (startYmd, endYmd, breedCd, sexCd ...)
    - grade/auct/pigGrade: 돼지도체 등급별 경락가격 (startYmd, endYmd, skinYn, sexCd ...)
-   기간을 길게 주면 합산값이 와서 하루씩 요청한다.
+   기간을 길게 주면 그 기간의 평균 하나가 온다. 일별은 하루씩, 월별은 한 달씩 요청한다.
 """
 
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import date, timedelta
 from typing import Any
 
@@ -98,3 +99,28 @@ class EkapeAuctionCollector(_EkapeCollector):
     def _iter_pages(self, req: Request):
         for page in super()._iter_pages(req):
             yield [{"auctYmd": req.params["startYmd"], **r} for r in page]
+
+
+class EkapeAuctionMonthCollector(EkapeAuctionCollector):
+    """한 달을 한 번에 받는다. 응답은 그달 전체를 중량으로 평균한 값이다(일별을 마릿수로 평균한 값과 0.4% 이내).
+
+    농업관측센터가 쓰는 기준에 맞춰 한우는 거세우, 돼지는 탕박만 받는다.
+    """
+
+    source = "ekape_auction_month"
+    title = "축평원 한우 거세·돼지 탕박 경락가격 (월)"
+    CONDITIONS = {"4301": {"breedCd": "024001", "sexCd": "025003"}, "4304": {"skinYn": "Y"}}
+
+    def build_requests(self, item: Item, start: date, end: date) -> list[Request]:
+        kind, key = self.kind(item), self.key("DATA_GO_KR_SERVICE_KEY")
+        path = "auct/cattle" if kind == "4301" else "auct/pigGrade"
+        return [
+            Request(f"{BASE}/{path}",
+                    {"serviceKey": key, "startYmd": f"{y}{m:02d}01",
+                     "endYmd": f"{y}{m:02d}{monthrange(y, m)[1]}", **self.CONDITIONS[kind]})
+            for y, m in _months(start, end)
+        ]
+
+    def _iter_pages(self, req: Request):
+        for page in Collector._iter_pages(self, req):
+            yield [{"reqStartYmd": req.params["startYmd"], "reqEndYmd": req.params["endYmd"], **r} for r in page]

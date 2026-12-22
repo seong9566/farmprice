@@ -561,8 +561,11 @@ def against_design(by_year: pd.DataFrame, base: str = "design") -> pd.DataFrame:
 def choose(total: pd.DataFrame, by_year: pd.DataFrame) -> pd.DataFrame:
     """고르는 기간 1등을 도전자로 정하고, 확인 기간에서 바꿀 만큼 좋은지 본다."""
     rows = []
-    for item in ("onion", "garlic", "beef", "pork"):
-        markets = ["wholesale", "retail"] if item in fc.ITEMS else ["retail"]
+    groups = [(i, ["wholesale", "retail"]) for i in fc.ITEMS] + [
+        (i, [m]) for i in ("beef", "pork") for m in ("retail", "wholesale")]
+    for item, markets in groups:
+        if not ((total["item"] == item) & total.market.isin(markets)).any():
+            continue
         d = total[(total["item"] == item) & total.market.isin(markets)]
         s = d.groupby("method")[["select", "confirm"]].mean()
         best = s["select"].idxmin()
@@ -570,7 +573,7 @@ def choose(total: pd.DataFrame, by_year: pd.DataFrame) -> pd.DataFrame:
         y = y.groupby(["method", "year"]).error.mean().unstack("method")
         wins = int((y[best] < y["design"]).sum())
         gain = s.confirm["design"] - s.confirm[best]
-        rows.append({"item": item, "challenger": best, "select": s["select"][best], "select_design": s["select"]["design"],
+        rows.append({"item": item, "market": "+".join(markets), "challenger": best, "select": s["select"][best], "select_design": s["select"]["design"],
                      "confirm": s.confirm[best], "confirm_design": s.confirm["design"], "better_years": wins,
                      "years": len(y), "adopt": bool(gain >= 0.3 and wins >= 4),
                      "confirm_best": s.confirm.idxmin(), "confirm_best_error": s.confirm.min()})
@@ -582,6 +585,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--series", nargs="+", metavar="ITEM:MARKET", help="예: beef:wholesale (기본: 모두)")
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
     run.add_argument("group", choices=["rules", "stats", "ml", "chronos", "chronos3", "tuned"])
@@ -594,6 +598,8 @@ def main() -> None:
         score(args.out)
         return
     data = Data(args.data_dir)
+    if args.series:
+        SERIES[:] = [tuple(s.split(":")) for s in args.series]
     runner = {"rules": run_rules, "stats": run_stats, "ml": run_ml, "chronos": run_chronos,
               "chronos3": run_chronos, "tuned": run_chronos}[args.group]
     runner(data, args).to_pickle(args.out / f"{args.group}.pkl")

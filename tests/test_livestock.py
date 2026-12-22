@@ -14,10 +14,14 @@ def panel(months=120):
     return pd.concat(frames, ignore_index=True)
 
 
-def test_wholesale_is_weighted_by_head_and_skips_off_grade():
-    raw = pd.DataFrame({"auctYmd": ["20200101", "20200102", "20200102"], "CTotAmt": ["100", "200", "999"],
-                        "CTotCnt": ["1", "3", "50"], "gradeNm": ["등외제외", "등외제외", "평균"]})
-    assert ls.wholesale_prices(raw).to_dict() == {pd.Period("2020-01", freq="M"): 175.0}
+def test_wholesale_uses_the_same_basis_as_krei():
+    beef = pd.DataFrame({"reqStartYmd": "20200101", "gradeNm": ["등외제외", "등외제외", "평균"],
+                         "judgeBreedNm": ["한우", "전체", "한우"], "judgeSexNm": ["거세", "전체", "거세"],
+                         "CTotAmt": ["200", "150", "190"]})
+    assert ls.wholesale_prices(beef, "beef").to_dict() == {pd.Period("2020-01", freq="M"): 200}
+    pork = pd.DataFrame({"reqStartYmd": ["20200101"] * 3, "gradeNm": "등외제외", "skinNm": ["전체", "탕박", "탕박"],
+                         "CTotAmt": "60", "c_1101eTotAmt": ["52", "50", "51"]})
+    assert ls.wholesale_prices(pork, "pork").to_dict() == {pd.Period("2020-01", freq="M"): 51}
 
 
 def test_prediction_adds_season_and_ignores_later_prices():
