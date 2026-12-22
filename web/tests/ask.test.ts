@@ -1,6 +1,6 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
-import { readByAi, systemPrompt } from "@/lib/ask/ai";
+import { describeFailure, readByAi, systemPrompt } from "@/lib/ask/ai";
 import { answerAsk, startersFor } from "@/lib/ask/answer";
 import { createLimiter } from "@/lib/ask/limit";
 import { readByRules } from "@/lib/ask/rules";
@@ -152,6 +152,24 @@ describe("AI로 질문 알아듣기", () => {
   it("답이 거절되거나 잘리면 쓰지 않는다", async () => {
     for (const reason of ["refusal", "max_tokens"])
       expect(await readByAi("양파", screen, markets, TODAY, client(reply, reason).client)).toBeNull();
+  });
+
+  it("실패하면 이유는 남기고 질문과 키는 남기지 않는다", () => {
+    const failure = (message: string) =>
+      describeFailure(
+        Anthropic.APIError.generate(
+          400,
+          { type: "error", error: { type: "invalid_request_error", message } },
+          undefined,
+          new Headers({ "request-id": "req_1" }),
+        ),
+      );
+    expect(failure("Your credit balance is too low")).toBe(
+      "BadRequestError | 400 | invalid_request_error | Your credit balance is too low | req_1",
+    );
+    const hidden = failure("bad value: 양파 5톤 010-1234-5678 key sk-ant-api03-abc_DEF");
+    expect(hidden).toContain("bad value:");
+    expect(hidden).not.toMatch(/양파|1234|abc_DEF/);
   });
 
   it("한우·돼지는 계산기에 없는 선택을 받지 않는다", () => {

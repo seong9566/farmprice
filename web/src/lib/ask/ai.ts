@@ -99,3 +99,17 @@ export async function readByAi(
   const { edits, ...rest } = response.parsed_output;
   return toAsk({ ...rest, edits: Object.fromEntries(edits.map(({ key, value }) => [key, value])) }, markets);
 }
+
+/**
+ * 서버 기록에 남길 실패 이유. API가 돌려준 문구에 질문이나 키가 섞여도 남지 않게,
+ * 한글 같은 영어가 아닌 글자와 긴 숫자, 키 모양을 가린다. API 문구는 영어라 이유는 그대로 읽힌다.
+ */
+export function describeFailure(error: unknown) {
+  if (!(error instanceof Anthropic.APIError)) return error instanceof Error ? error.name : "알 수 없는 오류";
+  const message = (error.apiMessage ?? "")
+    .replace(/[^\x20-\x7e]+/g, "…")
+    .replace(/sk-ant-[\w-]+/g, "[키]")
+    .replace(/\d[\d\s-]{6,}\d/g, "[숫자]")
+    .slice(0, 300);
+  return [error.name, error.status, error.type, error.errorCode, message, error.requestID].filter(Boolean).join(" | ");
+}

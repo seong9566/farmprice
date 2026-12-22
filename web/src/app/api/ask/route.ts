@@ -1,5 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { readByAi } from "@/lib/ask/ai";
+import { describeFailure, readByAi } from "@/lib/ask/ai";
 import { createLimiter } from "@/lib/ask/limit";
 import { MAX_QUESTION, toAsk } from "@/lib/ask/types";
 import { getMarkets } from "@/lib/market";
@@ -36,13 +35,11 @@ export async function POST(request: Request) {
       markets,
       new Date(),
     );
-    return ask ? Response.json(ask) : fail(502);
+    if (ask) return Response.json(ask);
+    console.error("AI 상담 실패: 답이 거절되거나 잘렸거나 모양이 달라요");
+    return fail(502);
   } catch (error) {
-    // 질문 글이 섞이지 않게 오류 종류만 남긴다.
-    console.error(
-      "AI 상담 실패:",
-      error instanceof Anthropic.APIError ? `${error.name} ${error.status}` : "답 모양 오류",
-    );
+    console.error("AI 상담 실패:", describeFailure(error));
     return fail(502);
   }
 }
