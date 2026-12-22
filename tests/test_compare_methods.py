@@ -3,6 +3,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 import compare_methods as cm  # noqa: E402
@@ -43,3 +44,11 @@ def test_challenger_needs_the_confirmation_period():
     chosen = cm.choose(total, by_year).set_index("item")
     assert (chosen.challenger == "new").all()
     assert not chosen.adopt["beef"] and chosen.adopt["pork"]
+
+
+def test_linear_model_stays_finite_when_a_quiet_input_jumps():
+    pytest.importorskip("sklearn")
+    rng = np.random.default_rng(0)
+    x = np.column_stack([rng.normal(size=200), rng.normal(size=200) * 1e-9])
+    model = cm.learners()["ridge"]().fit(x, x[:, 0] * 0.1)
+    assert abs(model.predict(np.array([[0.0, 1.0]]))[0]) < 1

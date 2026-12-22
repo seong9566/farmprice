@@ -316,10 +316,12 @@ def learners() -> dict:
     from sklearn.linear_model import RidgeCV
     from sklearn.neural_network import MLPRegressor
     from sklearn.pipeline import make_pipeline
-    from sklearn.preprocessing import StandardScaler
+    from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
     def scaled(m):
-        return make_pipeline(SimpleImputer(keep_empty_features=True), StandardScaler(), m)
+        # 학습 기간에 거의 변하지 않던 자료가 갑자기 움직이면 표준화한 값이 끝없이 커지므로 ±3에서 자른다.
+        return make_pipeline(SimpleImputer(keep_empty_features=True), StandardScaler(),
+                             FunctionTransformer(np.clip, kw_args={"a_min": -3, "a_max": 3}), m)
 
     return {
         "ridge": lambda: scaled(RidgeCV(np.logspace(1, 5, 9))),
