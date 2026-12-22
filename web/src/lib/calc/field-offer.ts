@@ -64,7 +64,7 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
     },
     {
       key: "price",
-      label: onion ? "요즘 받는 값" : "통마늘 받는 값",
+      label: onion ? "요즘 내가 받는 값" : "요즘 내가 받는 통마늘 값",
       unit: "원/kg",
       value: input.price,
       placeholder: onion ? "비우면 도매가" : "직접 입력",
@@ -84,7 +84,7 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
     : !area
       ? "땅 넓이를 적어 주세요"
       : !onion && !mine
-        ? "통마늘 받는 값을 적어 주세요"
+        ? "요즘 내가 받는 통마늘 값을 적어 주세요"
         : "";
   if (blank) return { label: "부른 값이 괜찮은지 비교해 드려요", head: blank, fields, rows: [], note };
 

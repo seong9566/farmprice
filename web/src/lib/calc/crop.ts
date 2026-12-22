@@ -27,7 +27,7 @@ export const CROP_START: Record<CropItem, CropInput> = {
   onion: {
     mode: "grow",
     area: "1,000",
-    seed: "109,000",
+    seed: "",
     unit: "plant",
     harvest: "6",
     yield: "",
@@ -45,7 +45,7 @@ export const CROP_START: Record<CropItem, CropInput> = {
   garlic: {
     mode: "grow",
     area: "1,000",
-    seed: "780",
+    seed: "",
     unit: "plant",
     harvest: "6",
     yield: "",
@@ -187,14 +187,14 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
   // 입력칸
   const priceField: FieldView = {
     key: "price",
-    label: onion ? "요즘 받는 값" : "통마늘 받는 값",
+    label: onion ? "요즘 내가 받는 값" : "요즘 내가 받는 통마늘 값",
     unit: "원/kg",
     value: input.price,
     placeholder: onion ? fmt(now) : undefined,
     hint: onion
-      ? `비워 두면 ${monthOf(latest.month)}월 도매가로 계산해요.`
+      ? "비워 두면 도매가로 계산해요. 실제로 받는 값은 더 낮을 수 있어요."
       : "처음 값은 2026년산이 창고에 들어간 평균 값이에요.",
-    wide: !onion,
+    wide: true,
   };
   const growFields: FieldView[] = [
     {
@@ -212,10 +212,10 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     },
     {
       key: "seed",
-      label: "심은 양",
+      label: "심은 양 (확인용)",
       unit: planting.unit,
       value: input.seed,
-      hint: seedOff ? `${usual} 넓이가 맞는지 확인해 주세요.` : usual,
+      hint: seedOff ? `${usual} 넓이가 맞는지 확인해 주세요.` : `${usual} 금액 계산에는 쓰지 않아요.`,
       warn: seedOff,
       wide: !onion,
     },
@@ -239,7 +239,7 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     ...(grow
       ? growFields
       : [{ key: "qty", label: "보관 중인 양", unit: "kg", value: input.qty, wide: true } satisfies FieldView]),
-    ...(onion ? [] : [priceField]),
+    priceField,
     {
       key: "sel",
       label: "언제 팔까",
@@ -295,8 +295,15 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
           },
         ]
       : []),
-    ...(onion ? [priceField] : []),
   ];
+
+  const start = CROP_START[item];
+  const untouched = grow ? input.area === start.area && !input.yield : input.qty === start.qty;
+  const example = !untouched
+    ? undefined
+    : grow
+      ? `땅 ${start.area}평을 넣어 본 결과예요. 내 땅 넓이로 바꿔 주세요.`
+      : `${start.qty}kg을 넣어 본 결과예요. 내가 보관한 양으로 바꿔 주세요.`;
 
   const noCost = !monthCost;
   const spreadNote = isBase
@@ -323,7 +330,14 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     head,
     fields,
     moreFields,
+    moreLabel: grow ? "수확량, 손실, 창고 임대료도 직접 적기" : "손실, 창고 임대료도 직접 적기",
     ready,
+    example,
+    range: grow && ready ? `값이 낮으면 ${man(current.low)}, 높으면 ${man(current.high)}이에요.` : undefined,
+    caution:
+      onion && ready && !mine
+        ? "도매가로 계산해서 실제보다 많을 수 있어요. 아래에 내가 받는 값을 적으면 더 맞아요."
+        : undefined,
     rows: isBase
       ? [
           ["kg당 가격", won(base.unitPrice)],
@@ -333,7 +347,7 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
           [`${baseName} 팔면`, man(base.net)],
           ["줄어든 뒤 팔 양", `${fmt(current.q)}kg`],
           ["창고비", noCost ? "미포함" : man(current.cost)],
-          ["손익분기 판매가", `${won(breakEven(current))}/kg`],
+          ["이 값을 넘어야 이득", `${won(breakEven(current))}/kg`],
         ],
     last: {
       name: isBase ? `${baseName} 팔아 받는 돈` : `${current.name}에 팔면 (${sign(diff)})`,

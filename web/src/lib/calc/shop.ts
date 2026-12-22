@@ -36,7 +36,7 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
         F("p", "매입가", "원/kg", buyOf, buyS),
         F("q", "매입한 양", "kg", "20"),
         F("l", "손질 손실률", "%", "", NONE, "손질 손실"),
-        F("g", "목표 마진율", "%", item === "beef" ? "30" : "", item === "beef" ? "mg" : NONE),
+        F("g", "판매가에서 남길 비율", "%", item === "beef" ? "30" : "", item === "beef" ? "mg" : NONE),
       ],
       calc: (v) => {
         const c = cuts[v.i],
@@ -68,14 +68,13 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
             ["1kg 팔 때 이익", won(hun * 10 - cost)],
             ...((rib || !v.l
               ? []
-              : [["평균 소매가에 팔 때 마진율", cost ? (100 * (1 - cost / (c[1] * 10))).toFixed(0) + "%" : "0%"]]) as [
-              string,
-              string,
-            ][]),
+              : [
+                  ["평균 소매가에 팔 때 남는 비율", cost ? (100 * (1 - cost / (c[1] * 10))).toFixed(0) + "%" : "0%"],
+                ]) as [string, string][]),
             [fmt(v.q) + "kg 다 팔면 남는 돈", man(all)],
           ],
           last: ["적정 판매가 (100g)", won(hun)],
-          note: "마진율은 판매가에서 이익이 차지하는 비율이에요. 가게 임대료와 인건비는 넣지 않았어요.",
+          note: "남길 비율은 마진율과 같은 말이에요. 30%면 1만 원에 팔아 3천 원이 남아요. 가게 임대료와 인건비는 넣지 않았어요.",
         };
       },
     },
@@ -103,7 +102,7 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
           d = b(p.mid) - a,
           r = a ? d / a : 0;
         return {
-          label: "경락가 전망 " + won(now) + "에서 " + won(p.mid) + "으로",
+          label: "경매 낙찰가 전망 " + won(now) + "에서 " + won(p.mid) + "으로",
           head: !v.p
             ? "매입가를 적어 주세요"
             : Math.abs(r) < 0.02
@@ -117,7 +116,7 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
             [at(v.m) + "월에 살 때 범위", man(b(p.lo)) + "~" + man(b(p.hi))],
           ],
           last: ["지금 샀을 때 차이", sign(d)],
-          note: "부위 매입가가 경락가와 같은 비율로 움직인다고 봤어요. 실제로는 부위마다 다를 수 있어요.",
+          note: "부위 매입가가 경매 낙찰가와 같은 비율로 움직인다고 봤어요. 실제로는 부위마다 다를 수 있어요.",
         };
       },
     },

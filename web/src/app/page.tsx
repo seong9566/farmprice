@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { StartScreen } from "@/components/start-screen";
 
 export default function Home() {
-  redirect("/farm/onion");
+  return <StartScreen />;
 }
