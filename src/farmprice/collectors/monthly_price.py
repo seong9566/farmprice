@@ -29,6 +29,8 @@ class MonthlyPriceCollector(Collector):
     required_keys = ("DATA_GO_KR_SERVICE_KEY",)
     page_param = "pageNo"
     rows_param = "numOfRows"
+    # 1000행씩 받으면 서버가 자주 끊긴다. 작게 나눠 받는다.
+    rows_per_page = 300
     item_kinds = ("crop", "livestock")
 
     def build_requests(self, item: Item, start: date, end: date) -> list[Request]:
