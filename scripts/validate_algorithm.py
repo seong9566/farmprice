@@ -15,22 +15,16 @@ import numpy as np
 import pandas as pd
 
 from farmprice.model import forecast as fc
+from farmprice.model.forecast import ym
 from farmprice.model.panel import build_panel, krei_december, load_raw
 
 FIRST_YEAR = 2017  # 여기부터 채점한다. 2013~2016년은 보정값과 오차 폭을 배우는 데만 쓴다.
 TRAIN_FROM = 2013
 SPLIT = 2021  # 앞 기간(~2021)에서 고른 규칙이 뒤 기간(2022~)에도 통하는지 본다.
 FACTOR_MIN_YEARS = 5
-OLD_LAST = {"onion": 3, "garlic": 5}  # 저장분이 팔리는 마지막 달
-CARRY = {"onion": 0.8, "garlic": 0.9}  # 현재 가격과 계산값의 차이가 한 달 뒤 남는 비율
-PRODUCTION_KNOWN = 7  # 생산량은 7월에 발표되므로 7월 가격까지 아는 예측부터 쓴다
 LOSS = {"onion": 0.028, "garlic": 0.017}  # 한 달 저장 손실률
 FARM_SHARE = {"onion": 0.7, "garlic": 0.5}  # 농가 받는 값 / 도매가 (가정)
 STORE_COST = 10  # 원/kg/월 (가정)
-
-
-def ym(year: int, month: int) -> pd.Period:
-    return pd.Period(year=year, month=month, freq="M")
 
 
 def pct_error(pred, actual):
@@ -39,92 +33,19 @@ def pct_error(pred, actual):
 
 # ---------------------------------------------------------------- 양파·마늘
 
-def normal(known: pd.Series, month: pd.Period, years: int = 5) -> float:
-    """이미 아는 가격 중 같은 달의 가장 최근 다섯 해 평균(로그)."""
-    past = [known[month - 12 * k] for k in range(1, years + 2) if month - 12 * k in known.index]
-    return float(np.mean(past[:years])) if len(past) >= fc.MIN_NORMAL_YEARS else np.nan
+def predict(model: fc.CropModel, year: int, cut: pd.Period, gap: float | None = None) -> pd.DataFrame:
+    df = model.predict(year, cut, gap)
+    df = df[df.month >= ym(year, 1)].rename(columns={
+        "target_year": "crop_year", "log_price": "design", "log_current": "current_price",
+        "log_normal": "five_year_mean"})
+    return df.assign(actual=df.month.map(model.prices)).reset_index(drop=True)
 
 
-def crop_season(item: str, month: pd.Period, crop_year: int) -> str:
-    if month.year > crop_year:
-        return "next"
-    return fc.season(item, month.month)
-
-
-class Crop:
-    def __init__(self, panel: pd.DataFrame, item: str, market: str):
-        self.item, self.market = item, market
-        self.prices = fc._log_prices(panel, item, market)
-        self.supply = fc.Supply.from_panel(panel, item)
-
-    def elasticity(self, known: pd.Series, season: str, year: int) -> float:
-        x, y = [], []
-        for month, price in known.items():
-            in_old = month.month <= OLD_LAST[self.item]
-            if season in ("old", "next"):
-                if not in_old:
-                    continue
-                crop_year = month.year - 1
-            else:
-                if in_old or fc.season(self.item, month.month) != season or month.year >= year:
-                    continue
-                crop_year = month.year
-            base = normal(known[known.index < month], month)
-            if np.isnan(base) or crop_year < TRAIN_FROM:
-                continue
-            x.append(self.supply.actual_gap(crop_year))
-            y.append(price - base)
-        x, y = np.array(x), np.array(y)
-        return min(0.0, float(x @ y / (x @ x))) if len(x) else 0.0
-
-    def announced_gap(self, year: int) -> float:
-        """4월에 발표되는 통계 재배면적과 12월호 면적을 반씩 섞은 예상 생산량(평균 대비, 로그)."""
-        area = self.supply.production[year] / self.supply.crop_yield[year]
-        by_area = (np.log(area) + self.supply._normal(self.supply.crop_yield, year)
-                   - self.supply._normal(self.supply.production, year))
-        return (self.supply.expected_gap(year) + float(by_area)) / 2
-
-    def predict(self, year: int, cut: pd.Period, use_april_area: bool = False) -> pd.DataFrame:
-        """cut 달 가격까지 아는 시점에서 year년산의 남은 달을 예측한다."""
-        known = self.prices[self.prices.index <= cut]
-        last = known.iloc[-1]
-        harvested = cut >= ym(year, PRODUCTION_KNOWN)
-        gap = self.supply.actual_gap(year) if harvested else self.supply.expected_gap(year)
-        if use_april_area and not harvested and cut >= ym(year, 4):
-            gap = self.announced_gap(year)
-        slopes: dict[str, float] = {}
-
-        def by_supply(month: pd.Period, value: float) -> float:
-            season = crop_season(self.item, month, year)
-            season = "next" if season == "old" else season
-            if season not in slopes:
-                slopes[season] = self.elasticity(known, season, year)
-            return normal(known[known.index < month], month) + slopes[season] * value
-
-        def crop_gap(month: pd.Period) -> float:
-            old = month.year < year or (
-                month.year == year and month.month <= OLD_LAST[self.item])
-            return self.supply.actual_gap(year - 1) if old else gap
-
-        now_gap = by_supply(cut, crop_gap(cut))
-        end = ym(year + 1, OLD_LAST[self.item]) if cut.year >= year and harvested else ym(year, 12)
-        rows = []
-        for month in pd.period_range(max(cut + 1, ym(year, 1)), end, freq="M"):
-            season = crop_season(self.item, month, year)
-            supply_only = by_supply(month, crop_gap(month))
-            h = (month - cut).n
-            if season == "old" or (self.item == "garlic" and harvested):
-                value = last  # 햇마늘 생산량이 나온 뒤에는 현재 가격이 계산값보다 잘 맞았다
-            elif season == "next":  # 저장분: 10월까지는 현재 가격과 계산값의 가운데, 그 뒤는 현재 가격
-                value = (last + supply_only) / 2 if cut < ym(year, 11) else last
-            else:
-                value = supply_only + CARRY[self.item] ** h * (last - now_gap)
-            rows.append({
-                "item": self.item, "market": self.market, "crop_year": year, "cut": cut, "h": h,
-                "month": month, "season": season, "actual": self.prices.get(month, np.nan),
-                "design": value, "supply_only": supply_only, "current_price": last,
-                "five_year_mean": normal(known, month)})
-        return pd.DataFrame(rows)
+def gap_with_april_area(supply: fc.Supply, year: int) -> float:
+    """4월에 발표되는 통계 재배면적과 12월호 면적을 반씩 섞은 예상 생산량(평균 대비, 로그)."""
+    area = supply.production[year] / supply.crop_yield[year]
+    by_area = np.log(area) + supply._normal(supply.crop_yield, year) - supply._normal(supply.production, year)
+    return (supply.expected_gap(year) + float(by_area)) / 2
 
 
 ORIGINS = {"12월": (-1, 11), "5월": (0, 4), "6월": (0, 5), "8월": (0, 7)}
@@ -134,15 +55,17 @@ def crop_backtest(panel: pd.DataFrame) -> pd.DataFrame:
     frames = []
     for item in fc.ITEMS:
         for market in fc.MARKETS:
-            crop = Crop(panel, item, market)
+            crop = fc.CropModel(panel, item, market)
             for year in range(TRAIN_FROM + 1, 2027):
-                first = crop.predict(year, ym(year - 1, 11)).set_index("month")
+                first = predict(crop, year, ym(year - 1, 11)).set_index("month")
                 for name, (shift, month) in ORIGINS.items():
-                    df = crop.predict(year, ym(year + shift, month))
+                    cut = ym(year + shift, month)
+                    df = predict(crop, year, cut)
                     # 지금 모델: 12월에 한 번 계산하고 그대로 둔 값(저장분 달은 11월 가격)
                     df["model_now"] = df.month.map(
                         first.supply_only.where(first.season != "old", first.current_price))
-                    df["with_april_area"] = crop.predict(year, ym(year + shift, month), True).design
+                    gap = gap_with_april_area(crop.supply, year) if name in ("5월", "6월") else None
+                    df["with_april_area"] = predict(crop, year, cut, gap).design
                     frames.append(df.assign(origin=name))
     return pd.concat(frames, ignore_index=True)
 
@@ -250,8 +173,8 @@ def storage(panel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     """7월 도매가에 팔 수 있는 농가가 8월 초 예측만 보고 정했다면 얼마를 더 받았는지."""
     yearly = []
     for item in fc.ITEMS:
-        crop = Crop(panel, item, "wholesale")
-        runs = {y: crop.predict(y, ym(y, 7)) for y in range(TRAIN_FROM, 2026)}
+        crop = fc.CropModel(panel, item, "wholesale")
+        runs = {y: predict(crop, y, ym(y, 7)) for y in range(TRAIN_FROM, 2026)}
 
         def net(log_price, months):
             return (np.exp(log_price) * FARM_SHARE[item] * (1 - LOSS[item]) ** months
@@ -352,7 +275,7 @@ def livestock_backtest(data: dict, item: str, market: str) -> pd.DataFrame:
             move = s[m.month] - s[cut.month]
             rows.append({"cut": cut, "h": h, "month": m, "year": m.year, "actual": prices.get(m, np.nan),
                          "design": last + SEASON_WEIGHT[item] * move, "current_price": last,
-                         "last_year": known.get(m - 12, np.nan), "five_year_mean": normal(known, m)} | x)
+                         "last_year": known.get(m - 12, np.nan), "five_year_mean": fc._normal_price(known, m)} | x)
     return pd.DataFrame(rows).dropna(subset=["actual"]).assign(item=item, market=market)
 
 

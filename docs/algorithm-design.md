@@ -1,7 +1,7 @@
 # 예측 알고리즘 설계와 시험
 
-지금의 `farmprice forecast`는 아직 [forecast.md](forecast.md)의 방법을 씁니다. 이 문서는 다음에 옮길 설계와,
-그 설계를 과거 자료로 시험한 방법입니다.
+예측 규칙과 그 규칙을 과거 자료로 시험한 방법입니다. 양파·마늘은 `farmprice forecast`에 들어가 있고
+([forecast.md](forecast.md)), 한우·돼지와 보관 판단은 아직 이 시험 스크립트에만 있습니다.
 
 ```bash
 pip install -e ".[model]"

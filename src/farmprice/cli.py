@@ -40,14 +40,15 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--dry-run", action="store_true", help="호출하지 않고 보낼 요청만 출력")
 
     sub.add_parser("panel", help="원본을 양파·마늘 월별 표 하나로 합치기")
-    f = sub.add_parser("forecast", help="전년 11월까지의 자료로 한 해의 월별 시세 예측")
+    f = sub.add_parser("forecast", help="한 해의 월별 시세 예측")
     f.add_argument("--year", type=int, required=True, help="예측할 해")
+    f.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
     return p
 
 
 def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     try:
-        from farmprice.model.forecast import accuracy, backtest, forecast, interval_coverage
+        from farmprice.model import forecast as fc
         from farmprice.model.panel import build_panel
     except ModuleNotFoundError as exc:
         print(f'오류: {exc.name}이 없습니다. pip install -e ".[model]"', file=sys.stderr)
@@ -57,15 +58,19 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
         panel = build_panel(settings.data_dir)
         tables = {"monthly_panel": panel}
         if args.command == "forecast":
-            tested = backtest(panel, last_year=args.year - 1)
-            tables[f"forecast_{args.year}"] = forecast(panel, args.year, tested)
+            cut = fc.first_cut(args.year)
+            if args.as_of:
+                cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
+            tested = fc.backtest(panel, args.year - 1, cut)
+            tables[f"forecast_{args.year}"] = fc.forecast(panel, args.year, tested, cut)
+            tables[f"reasons_{args.year}"] = fc.reasons(panel, args.year, cut)
             tables[f"backtest_{args.year}"] = tested.round(
                 {c: 0 for c in tested.select_dtypes("float").columns})
-            tables[f"accuracy_{args.year}"] = accuracy(tested)
+            tables[f"accuracy_{args.year}"] = fc.accuracy(tested)
             print("평균 오차율(%)")
             print(tables[f"accuracy_{args.year}"].to_string(index=False))
             print("\n예측 범위에 실제 가격이 들어온 비율(%)")
-            print(interval_coverage(tested).to_string(index=False))
+            print(fc.interval_coverage(tested).to_string(index=False))
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 1
