@@ -30,6 +30,10 @@ farmprice collect -s kamis_retail -i garlic --start 2015-01-01 --end 2025-12-31
 
 수집할 데이터 전체 목록과 신청 체크리스트는 [docs/data-sources.md](docs/data-sources.md)에 있습니다.
 
+## 시세 예측
+
+`farmprice forecast --year 2027`로 양파·마늘의 월별 도매가·소매가를 예측합니다. 계산 방법, 정확도, 한계는 [docs/forecast.md](docs/forecast.md)에 있습니다.
+
 ## 데이터 소스
 
 | source | 내용 | 필요한 키 | 상태 |
