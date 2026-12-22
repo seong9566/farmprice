@@ -73,7 +73,7 @@ export function AccountPanel() {
             회원 탈퇴
           </Button>
         )}
-        <p role="alert" className="text-[13px] text-loss empty:hidden">
+        <p role="alert" className="text-[15px] text-loss empty:hidden">
           {failed && "탈퇴하지 못했어요. 잠시 뒤 다시 해 주세요."}
         </p>
       </Card>
@@ -83,8 +83,8 @@ export function AccountPanel() {
 
 function HomeLink() {
   return (
-    <Link href="/farm/onion" className="font-semibold text-primary underline underline-offset-4">
-      시세 화면으로 가기
+    <Link href="/" className="font-semibold text-primary underline underline-offset-4">
+      처음 화면으로 가기
     </Link>
   );
 }

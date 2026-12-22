@@ -78,7 +78,7 @@ export function AskPanel({ item, role, markets, ai }: Props) {
           autoComplete="off"
           enterKeyHint="send"
           placeholder={`예: ${startersFor(item, role, markets[item])[0]}`}
-          className="h-11 min-w-0 flex-1 rounded bg-muted px-3.5 text-[15px] outline-none placeholder:text-[#757575] focus:bg-background focus:ring-2 focus:ring-ring"
+          className="h-12 min-w-0 flex-1 rounded bg-muted px-3.5 text-base outline-none placeholder:text-[#757575] focus:bg-background focus:ring-2 focus:ring-ring"
         />
         <Button type="submit" size="lg" className="w-24" disabled={waiting || !text.trim()}>
           {waiting ? "읽는 중" : "물어보기"}
@@ -104,7 +104,7 @@ export function AskPanel({ item, role, markets, ai }: Props) {
       <div aria-live="polite">
         {talks.map((talk, i) => (
           <article key={talk.id} className="mt-4 border-t pt-4">
-            <h3 className="text-sm font-semibold text-[#555555]">{talk.question}</h3>
+            <h3 className="text-base font-semibold text-[#555555]">{talk.question}</h3>
             {i === 0 ? (
               <>
                 <AnswerBody answer={talk.answer} />
@@ -116,7 +116,7 @@ export function AskPanel({ item, role, markets, ai }: Props) {
                 <Questions list={talk.answer.follow} disabled={waiting} onPick={send} />
               </>
             ) : (
-              <p className="mt-0.5 text-[15px] leading-[22px] font-semibold">{talk.answer.head}</p>
+              <p className="mt-0.5 text-base leading-6 font-semibold">{talk.answer.head}</p>
             )}
           </article>
         ))}
@@ -131,18 +131,18 @@ function AnswerBody({ answer }: { answer: Answer }) {
       {answer.heard && <CardDescription>이렇게 알아들었어요: {answer.heard}</CardDescription>}
       <strong className="text-xl leading-7 font-bold tracking-[-0.5px] text-[#111111]">{answer.head}</strong>
       {answer.lines.map((line) => (
-        <p key={line} className="text-[15px] leading-6">
+        <p key={line} className="text-base leading-6">
           {line}
         </p>
       ))}
       {answer.rows.length > 0 && (
-        <dl className="text-sm leading-[21px] tabular-nums">
+        <dl className="text-base leading-6 tabular-nums">
           {answer.rows.map((row) => (
             <div key={`${row.name}${row.value}`} className="flex gap-4 border-t py-2">
               <dt className="w-[172px] flex-none text-[#555555]">{row.name}</dt>
               <dd className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
                 <span className="font-bold">{row.value}</span>
-                {row.note && <span className="text-[13px] text-muted-foreground">{row.note}</span>}
+                {row.note && <span className="text-[15px] text-muted-foreground">{row.note}</span>}
               </dd>
             </div>
           ))}

@@ -1,8 +1,9 @@
 import type { MonthRow } from "@/lib/calc/crop";
 import type { Overview } from "@/lib/calc/view";
-import { CUTS, CUTS_AS_OF, FEASTS, INFO, LIVE_TEXT } from "@/lib/content";
+import { CUTS, CUTS_AS_OF, FEASTS, INFO, isOldNews, LIVE_TEXT, type News } from "@/lib/content";
 import { fmt, pct, won } from "@/lib/format";
 import { isCrop, latestOf, monthOf, yearOf, type LiveItem, type Market, type Reason } from "@/lib/types";
+import { useToday } from "@/lib/today";
 import { cn } from "@/lib/utils";
 import { Card, CardDescription, CardTitle } from "./ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowName } from "./ui/table";
@@ -18,7 +19,7 @@ export function Kpis({ market }: { market: Market }) {
   const month = `${monthOf(now.month)}월`;
   const yearAgo = (a: number, b: number) => ({ note: `작년보다 ${pct(a / b - 1)}`, change: a - b });
 
-  const wholesaleName = item === "garlic" ? "깐마늘 도매가" : crop ? "도매가" : "도매가(경락가)";
+  const wholesaleName = item === "garlic" ? "깐마늘 도매가" : crop ? "도매가" : "경매 낙찰가(경락가)";
   const items: { label: string; value: string; unit: string; note: string; change: number; next?: boolean }[] = [
     {
       label: `${month} ${wholesaleName}`,
@@ -55,18 +56,18 @@ export function Kpis({ market }: { market: Market }) {
     });
   }
   return (
-    <dl className="flex gap-9">
+    <dl className="flex flex-wrap gap-x-9 gap-y-4">
       {items.map((k) => (
         <div key={k.label} className="flex flex-col items-end gap-[3px]">
-          <dt className="text-[13px] font-medium text-muted-foreground">{k.label}</dt>
+          <dt className="text-[15px] font-medium text-muted-foreground">{k.label}</dt>
           <dd className="flex flex-col items-end gap-[3px]">
             <span className="flex items-baseline gap-1.5">
               <strong className={cn("text-[26px] leading-8 tracking-[-0.6px]", k.next && "text-primary")}>
                 {k.value}
               </strong>
-              <span className="text-[13px] text-muted-foreground">{k.unit}</span>
+              <span className="text-[15px] text-muted-foreground">{k.unit}</span>
             </span>
-            <span className={cn("text-[13px] leading-[18px] font-semibold", changeColor(k.change))}>{k.note}</span>
+            <span className={cn("text-[15px] leading-[22px] font-semibold", changeColor(k.change))}>{k.note}</span>
           </dd>
         </div>
       ))}
@@ -76,20 +77,18 @@ export function Kpis({ market }: { market: Market }) {
 
 /** 도매가가 가장 높은 달. 같은 값이 이어지면 "1~5월"로 묶고, 해를 넘기면 나중 해만 적는다. */
 function highestMonth(market: Market) {
-  const now = latestOf(market);
   const top = Math.max(...market.future.map((p) => p.wholesale.mid));
   const year = yearOf(market.future.findLast((p) => p.wholesale.mid === top)!.month);
   const months = market.future.filter((p) => yearOf(p.month) === year);
   const same = months.filter((p) => p.wholesale.mid === top).map((p) => monthOf(p.month));
   const name = same.length > 1 ? `${same[0]}~${same[same.length - 1]}월` : `${same[0]}월`;
-  const change = top / now.wholesale - 1;
+  const { lo, hi } = market.future.find((p) => p.wholesale.mid === top && yearOf(p.month) === year)!.wholesale;
   return {
-    label: `${year}년 ${name} 예측 도매가`,
-    value: fmt(top),
+    label: `가장 비쌀 때 예측 도매가 (${year}년 ${name})`,
+    value: `${fmt(lo)}~${fmt(hi)}`,
     unit: "원/kg",
-    note: `${monthOf(now.month)}월보다 ${pct(change)}`,
-    // 반올림해서 0.0%면 오르내림 색을 쓰지 않는다.
-    change: Math.abs(change) < 0.0005 ? 0 : change,
+    note: `가운데 값 ${won(top)} · 과거 평균 오차 ${market.errorPct}%`,
+    change: 0,
     next: true,
   };
 }
@@ -100,16 +99,16 @@ export function Report({ market }: { market: Market }) {
   const lastOld = future.filter((p) => p.season === "old").at(-1);
   const note = isCrop(item)
     ? [
-        `${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
+        `도매가는 ${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지, 소매가는 최근 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
         lastOld && `${monthOf(lastOld.month)}월까지는 달마다의 차이를 알기 어려워 같은 값으로 뒀어요.`,
         "단위는 원/kg이에요.",
       ]
         .filter(Boolean)
         .join(" ")
-    : "KREI 축산관측 2026년 12월호의 전망이에요. 직접 만든 축산 예측과 소매가 예측은 아직 없어요. 단위는 원/kg이에요.";
+    : "한국농촌경제연구원 축산관측 2026년 12월호의 전망이에요. 직접 만든 축산 예측과 소매가 예측은 아직 없어요. 단위는 원/kg이에요.";
   return (
     <Card className="mb-6">
-      <CardTitle>{INFO[item].name} 시세 예측 리포트</CardTitle>
+      <CardTitle>{INFO[item].name} 달별 예측표</CardTitle>
       <CardDescription className="mt-1 mb-2">{note}</CardDescription>
       <Table>
         <TableHeader>
@@ -138,7 +137,7 @@ export function Report({ market }: { market: Market }) {
 }
 
 type MonthsProps = { title: string; note: string; rows: MonthRow[]; onPick: (key: number) => void };
-const TONE = { base: "text-[#555555]", plain: "text-[#555555]", up: "text-primary", down: "text-loss" };
+const TONE = { base: "text-[#555555]", plain: "text-[#555555]", up: "text-primary", down: "text-[#555555]" };
 
 export function Months({ title, note, rows, onPick }: MonthsProps) {
   return (
@@ -152,18 +151,18 @@ export function Months({ title, note, rows, onPick }: MonthsProps) {
             type="button"
             aria-pressed={m.on}
             onClick={() => onPick(m.key)}
-            className="group flex h-[42px] w-full items-center gap-3.5 rounded border border-transparent px-3 text-left text-sm tabular-nums hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+            className="group flex h-12 w-full items-center gap-3.5 rounded border border-transparent px-3 text-left text-base tabular-nums hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
           >
-            <span className="w-10 flex-none font-bold">{m.name}</span>
+            <span className="w-12 flex-none font-bold">{m.name}</span>
             <span aria-hidden className="h-4 min-w-0 flex-1">
               <span
                 className="block h-4 rounded-r bg-[#c9dfc0] group-aria-pressed:bg-brand"
                 style={{ width: `${m.width.toFixed(2)}%` }}
               />
             </span>
-            <span className="w-24 flex-none text-right font-bold">{m.value}</span>
-            <span className={cn("w-[92px] flex-none text-right font-semibold", TONE[m.tone])}>{m.diff}</span>
-            <span className="w-28 flex-none text-right text-[13px] text-[#555555]">{m.spread}</span>
+            <span className="w-[104px] flex-none text-right font-bold">{m.value}</span>
+            <span className={cn("w-[104px] flex-none text-right font-semibold", TONE[m.tone])}>{m.diff}</span>
+            <span className="w-[124px] flex-none text-right text-[15px] text-[#555555]">{m.spread}</span>
           </button>
         ))}
       </div>
@@ -172,29 +171,43 @@ export function Months({ title, note, rows, onPick }: MonthsProps) {
 }
 
 export function FarmOverview({ choices, onPick }: { choices: Overview[]; onPick: (id: string) => void }) {
+  const ready = choices.filter((c) => c.ready);
+  const rest = choices.filter((c) => !c.ready);
+  const row = (c: Overview) => (
+    <button
+      key={c.id}
+      type="button"
+      aria-pressed={c.on}
+      onClick={() => onPick(c.id)}
+      className="flex min-h-[64px] w-full items-center gap-4 rounded-lg border px-4 py-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent/60"
+    >
+      <span className="w-[210px] flex-none text-base font-semibold text-[#444444]">{c.t}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <strong className={cn("text-base leading-6", !c.ready && "font-medium text-[#555555]")}>{c.head}</strong>
+        {c.ready && <span className="text-[15px] leading-[22px] text-muted-foreground">{c.label}</span>}
+      </span>
+    </button>
+  );
   return (
     <Card>
-      <CardTitle>다섯 가지 선택 한눈에 보기</CardTitle>
-      <CardDescription className="mt-1 mb-3.5">
-        지금 적힌 값으로 계산한 결과예요. 누르면 오른쪽 계산기에서 바꿔 볼 수 있어요.
-      </CardDescription>
-      <div className="flex flex-col gap-2">
-        {choices.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-pressed={c.on}
-            onClick={() => onPick(c.id)}
-            className="flex min-h-[58px] w-full items-center gap-4 rounded-lg border px-4 py-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent/60"
-          >
-            <span className="w-[190px] flex-none text-sm font-semibold text-[#444444]">{c.t}</span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <strong className="text-[15px] leading-[22px]">{c.head}</strong>
-              <span className="text-[13px] leading-[18px] text-muted-foreground">{c.label}</span>
-            </span>
-          </button>
-        ))}
-      </div>
+      <CardTitle>{ready.length ? "바로 계산한 결과 보기" : "계산할 수 있는 것"}</CardTitle>
+      {ready.length > 0 && (
+        <>
+          <CardDescription className="mt-1 mb-3.5">
+            지금 적힌 값으로 계산한 결과예요. 누르면 계산기에서 바꿔 볼 수 있어요.
+          </CardDescription>
+          <div className="flex flex-col gap-2">{ready.map(row)}</div>
+        </>
+      )}
+      {rest.length > 0 && (
+        <>
+          <h3 className={cn("mb-1 text-base font-bold", ready.length > 0 && "mt-6")}>내 값을 적으면 계산돼요</h3>
+          <CardDescription className="mb-3">
+            믿을 만한 평균값을 찾지 못해 비워 뒀어요. 누르면 적을 칸으로 가요.
+          </CardDescription>
+          <div className="flex flex-col gap-2">{rest.map(row)}</div>
+        </>
+      )}
     </Card>
   );
 }
@@ -287,36 +300,39 @@ export function FeastPrices({ item, market }: { item: LiveItem; market: Market }
 }
 
 const REASON_COLOR: Record<Reason["kind"], string> = {
-  "오를 이유": "bg-[#fbeceb] text-loss",
+  "오를 이유": "bg-[#fbeceb] text-up",
   "내릴 이유": "bg-[#eaf1f9] text-[#235aa3]",
   비슷: "bg-[#f2f2f2] text-[#555555]",
 };
 
 export function ReasonsAndNews({ market }: { market: Market }) {
   const info = INFO[market.item];
+  const today = useToday() ?? latestOf(market).month;
+  const recent = info.news.filter((n) => !isOldNews(n.date, today));
+  const old = info.news.filter((n) => isOldNews(n.date, today));
   const note = isCrop(market.item)
     ? "재고와 수입량은 과거 자료로 시험했을 때 예측에 도움이 되지 않아, 이유로만 보여 드려요."
     : market.hold
       ? ""
-      : "앞으로의 값은 KREI 전망을 그대로 옮긴 것이고, 이 이유로 따로 고치지 않았어요.";
+      : "앞으로의 값은 농촌경제연구원 전망을 그대로 옮긴 것이고, 이 이유로 따로 고치지 않았어요.";
   return (
-    <div className="grid grid-cols-2 gap-6">
+    <div className="grid gap-6 md:grid-cols-2">
       <Card>
         <CardTitle className="mb-3">가격 변동 이유</CardTitle>
         <ul>
           {market.reasons.map((r) => (
-            <li key={r.text} className="flex items-start gap-2.5 border-t py-[13px]">
+            <li key={r.text} className="flex items-start gap-2.5 border-t py-3.5">
               <span
                 className={cn(
-                  "mt-px flex-none rounded px-[7px] py-0.5 text-xs leading-[18px] font-bold",
+                  "mt-px flex-none rounded px-[7px] py-0.5 text-sm leading-[22px] font-bold",
                   REASON_COLOR[r.kind],
                 )}
               >
                 {r.kind}
               </span>
               <span className="flex flex-col gap-0.5">
-                <strong className="text-[15px] leading-[22px] font-semibold">{r.text}</strong>
-                <span className="text-[13px] leading-[19px] text-muted-foreground">{r.detail}</span>
+                <strong className="text-base leading-6 font-semibold">{r.text}</strong>
+                <span className="text-[15px] leading-[22px] text-muted-foreground">{r.detail}</span>
               </span>
             </li>
           ))}
@@ -329,22 +345,38 @@ export function ReasonsAndNews({ market }: { market: Market }) {
       </Card>
       <Card>
         <CardTitle className="mb-3">시세 영향 소식</CardTitle>
-        <ul>
-          {info.news.map((n) => (
-            <li key={n.title} className="border-t">
-              <a
-                href={n.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-start justify-between gap-2.5 py-[13px] hover:text-primary"
-              >
-                <span className="text-[15px] leading-[22px] font-semibold">{n.title}</span>
-                <span className="flex-none text-[13px] leading-[22px] text-muted-foreground">{n.date}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        {recent.length > 0 ? (
+          <NewsList list={recent} />
+        ) : (
+          <CardDescription className="border-t py-3.5">최근 여섯 달 안에 넣은 소식이 없어요.</CardDescription>
+        )}
+        {old.length > 0 && (
+          <>
+            <h3 className="mt-4 mb-2 text-[15px] font-bold text-muted-foreground">지난 소식</h3>
+            <NewsList list={old} old />
+          </>
+        )}
       </Card>
     </div>
+  );
+}
+
+function NewsList({ list, old = false }: { list: News[]; old?: boolean }) {
+  return (
+    <ul>
+      {list.map((n) => (
+        <li key={n.title} className="border-t">
+          <a
+            href={n.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-start justify-between gap-2.5 py-3.5 hover:text-primary"
+          >
+            <span className={cn("text-base leading-6", old ? "text-[#555555]" : "font-semibold")}>{n.title}</span>
+            <span className="flex-none text-[15px] leading-6 text-muted-foreground">{n.date}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }

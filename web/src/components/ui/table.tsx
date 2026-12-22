@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
-      <table data-slot="table" className={cn("w-full caption-bottom text-sm tabular-nums", className)} {...props} />
+      <table data-slot="table" className={cn("w-full caption-bottom text-base tabular-nums", className)} {...props} />
     </div>
   );
 }
@@ -43,7 +43,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       className={cn(
         // 첫 칸은 이름이라 왼쪽, 나머지는 숫자라 오른쪽으로 맞춘다.
-        "h-[39px] px-2 text-right align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
+        "h-11 px-2 text-right align-middle text-[15px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
         className,
       )}
       {...props}

@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { PlainPage } from "@/components/plain-page";
+import { KEEP_FROM } from "@/lib/keep";
 import { AI, OPERATOR } from "@/lib/site";
 
+const [keepYear, keepMonth, keepDay] = KEEP_FROM.split("-").map(Number);
+const KEEP_DATE = `${keepYear}년 ${keepMonth}월 ${keepDay}일`;
+
 /** ai가 true면 AI 상담을 켠 뒤의 처리방침, false면 그 전의 처리방침 */
-export function PrivacyPolicy({ ai, past = false }: { ai: boolean; past?: boolean }) {
+export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
   return (
-    <PlainPage title={past ? `이전 개인정보 처리방침 (${OPERATOR.effectiveDate} 시행)` : "개인정보 처리방침"}>
-      <div className="flex flex-col gap-9 text-[15px] leading-7 text-[#333333]">
+    <PlainPage title={past ? `이전 개인정보 처리방침 (${past} 시행)` : "개인정보 처리방침"}>
+      <div className="flex flex-col gap-9 text-base leading-7 text-[#333333]">
         <p>
           팜프라이스(운영자 <Fill value={OPERATOR.name} label="운영자 이름" />
           )는 농산물·축산물 시세 예측과 계산기를 보여 주는 웹사이트예요. 시세와 계산기는 로그인하지 않아도 쓸 수 있어요.
@@ -153,6 +157,13 @@ export function PrivacyPolicy({ ai, past = false }: { ai: boolean; past?: boolea
             저장소에만 두고, 로그인하러 카카오에 다녀오는 동안 적던 값을 잠시 맡아 둬요. 로그아웃하면 지워지고, 브라우저
             설정에서 사이트 데이터를 지우거나 저장을 막을 수도 있어요. 막으면 로그인과 계산 결과 담기를 쓸 수 없어요.
           </p>
+          {!past && (
+            <p>
+              {KEEP_DATE}부터는 계산기에 적은 값과 마지막에 본 화면도 이용자의 브라우저 저장소에 남겨, 다시 열었을 때
+              보여 드려요. 이 값은 서버로 보내지 않고, 로그아웃하면 지워져요. 로그인하지 않았다면 브라우저 설정에서
+              사이트 데이터를 지우면 돼요. 여럿이 쓰는 컴퓨터에서는 쓰고 난 뒤 지워 주세요.
+            </p>
+          )}
         </Section>
 
         <Section title="7. 안전하게 지키는 방법">
@@ -181,6 +192,13 @@ export function PrivacyPolicy({ ai, past = false }: { ai: boolean; past?: boolea
             내용이 바뀌면 시행하기 전에 이 화면에 알리고, 이전 처리방침도 함께 볼 수 있게 둘게요.
             <br />
             시행일: <Fill value={ai ? AI.startDate : OPERATOR.effectiveDate} label="시행일" />
+            {!past && (
+              <>
+                <br />
+                바뀌는 점: {KEEP_DATE}부터 계산기에 적은 값과 마지막에 본 화면을 브라우저에 남기는 내용을 6번에
+                더했어요. <Go href="/privacy/before-keep">바뀌기 전 처리방침 보기</Go>
+              </>
+            )}
             {ai && (
               <>
                 <br />
@@ -232,7 +250,7 @@ function Fill({ value, label }: { value: string; label: string }) {
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <table className="w-full table-fixed border-collapse text-left text-[13px] leading-[1.6]">
+    <table className="w-full table-fixed border-collapse text-left text-[15px] leading-[1.6]">
       <thead>
         <tr>
           {head.map((text) => (
