@@ -11,13 +11,13 @@ bulb = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bulb)
 
 
-def test_only_months_before_the_monthly_series_are_filled():
-    monthly = pd.Series([100.0, 120.0], pd.PeriodIndex(["2020-06", "2020-08"], freq="M"))
-    yearly = pd.Series({2019: 50.0, 2020: 999.0})
-    months = pd.period_range("2020-05", "2020-08", freq="M")
-    out = bulb.fill_with_crop_year(monthly, yearly, months)
-    assert out["2020-05"] == 50 and out["2020-06"] == 100 and out["2020-08"] == 120
-    assert pd.isna(out["2020-07"])
+def test_filled_and_chart_months_are_not_scored(tmp_path):
+    path = tmp_path / "p.csv"
+    pd.DataFrame({"kind": ["month"] * 4 + ["crop_year"], "month": ["2020-05", "2020-06", "2020-07", "2020-08", None],
+                  "krw_per_kg": [1, 2, 3, 4, 9], "method": ["filled", "reported", "derived", "chart", "reported"],
+                  }).to_csv(path, index=False)
+    prices, scored = bulb.reported_prices(path)
+    assert prices.tolist() == [1, 2, 3, 4] and scored.tolist() == [2, 3]
 
 
 def _row(**kw):
@@ -36,3 +36,8 @@ def test_api_prices_keep_only_warm_type_top_grade_wholesale():
 def test_api_prices_refuse_unknown_varieties():
     with pytest.raises(ValueError, match="한지"):
         bulb.api_prices(pd.DataFrame([_row(vrty_nm="한지")]))
+
+
+def test_storage_takes_off_the_weight_lost_in_store():
+    prices = pd.Series([1000.0, 1000.0], pd.PeriodIndex(["2020-07", "2021-02"], freq="M"))
+    assert bulb.storage(prices).gain_pct.tolist() == [-13.0]

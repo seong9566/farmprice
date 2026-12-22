@@ -31,19 +31,12 @@ CHECK_YEARS = range(2022, 2027)
 
 
 def reported_prices(path: Path) -> tuple[pd.Series, pd.Series]:
-    """농업전망·관측월보에서 옮긴 월별 가격과 연산(6월~이듬해 5월) 평균."""
+    """농업전망·관측월보에서 이은 월별 가격. 두 번째 값은 채점에 쓰는 달만 남긴 것이다."""
     df = pd.read_csv(path)
-    month = df[df.kind == "month"]
-    monthly = pd.Series(month.krw_per_kg.to_numpy(float), pd.PeriodIndex(month.month, freq="M"))
-    yearly = df[df.kind == "crop_year"].set_index("crop_year").krw_per_kg.astype(float)
-    return monthly, yearly
-
-
-def fill_with_crop_year(monthly: pd.Series, yearly: pd.Series, months: pd.PeriodIndex) -> pd.Series:
-    """월별 가격이 시작되기 전은 그 연산 평균으로 채운다. 채운 달은 배우는 데만 쓰고 채점하지 않는다."""
-    crop_year = months.year - (months.month < 6)
-    filled = pd.Series(yearly.reindex(crop_year).to_numpy(), months)
-    return monthly.reindex(months).where(months >= monthly.index.min(), filled)
+    df = df[df.kind == "month"]
+    prices = pd.Series(df.krw_per_kg.to_numpy(float), pd.PeriodIndex(df.month, freq="M"))
+    # 연산 평균에 맞춰 채웠거나 그래프에서 읽은 달은 배우는 데만 쓴다.
+    return prices, prices[df.method.isin(["reported", "derived"]).to_numpy()]
 
 
 def api_prices(raw: pd.DataFrame) -> pd.Series:
@@ -77,14 +70,10 @@ def predictions(panel: pd.DataFrame, scored: pd.Series, year: int, cut_month: in
 
 
 def backtest(panel: pd.DataFrame, scored: pd.Series, years: range) -> pd.DataFrame:
-    known = panel[panel["item"] == "garlic"].dropna(subset=["bulb"]).month
     frames = []
     for name, cut_month in CUTS.items():
         for year in years:
-            cut = ym(year - 1 if cut_month == 11 else year, cut_month)
-            # 채점용 월별 가격이 있는 시점부터만 예측한다. 연산 평균에는 그 뒤 달이 섞여 있다.
-            if cut >= scored.index.min() and (known == cut).any():
-                frames.append(predictions(panel, scored, year, cut_month).assign(cut=name))
+            frames.append(predictions(panel, scored, year, cut_month).assign(cut=name))
     return pd.concat(frames, ignore_index=True)
 
 
@@ -95,23 +84,56 @@ def errors(tested: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def forecast(panel: pd.DataFrame, tested: pd.DataFrame, year: int) -> pd.DataFrame:
+    """전년 12월 초에 하는 예측. 폭은 과거 같은 시점 예측 오차의 80%가 들어오는 값이다."""
+    df = CropModel(panel, "garlic", "bulb").predict(year, ym(year - 1, 11))
+    past = tested[tested.cut == "12월 초"]
+    spread = np.log(past.design / past.actual).abs().groupby(past.season).quantile(0.8)
+    width = df.season.map(spread)
+    out = df[["month", "season"]].copy()
+    for column, shift in (("mid", 0), ("low", -width), ("high", width)):
+        out[column] = (np.exp(df.log_price + shift) / 10).round().astype(int) * 10
+    return out
+
+
+def intake_forecast(panel: pd.DataFrame, intake: pd.Series, year: int) -> float:
+    """저장·가공업체 입고가격. 6~12월 도매가 예측에 최근 5년 입고가/도매가 비율을 곱한다."""
+    bulb = CropModel(panel, "garlic", "bulb")
+    df = bulb.predict(year, ym(year - 1, 11))
+    log_bulb = df[df.season == "main"].log_price.mean()
+    ratios = []
+    for y in range(year - 5, year):
+        known = bulb.prices.reindex(pd.period_range(ym(y, 6), min(ym(y, 12), ym(year - 1, 11)), freq="M"))
+        ratios.append(np.log(intake[y]) - known.mean())
+    return float(np.exp(log_bulb + np.mean(ratios)))
+
+
+def storage(prices: pd.Series, loss: float = 0.13) -> pd.DataFrame:
+    """7월에 파는 대신 이듬해 2월까지 보관했을 때 손에 남는 차이(%). 창고비는 빼지 않았다."""
+    rows = []
+    for year in range(prices.index.min().year, prices.index.max().year):
+        july, february = prices.get(ym(year, 7), np.nan), prices.get(ym(year + 1, 2), np.nan)
+        rows.append({"crop_year": year, "july": july, "february": february,
+                     "gain_pct": round((february * (1 - loss) / july - 1) * 100, 1)})
+    return pd.DataFrame(rows).dropna()
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data-dir", type=Path, default=Path("data"))
+    p.add_argument("--year", type=int, default=2027, help="예측할 해")
     p.add_argument("--out", type=Path, default=Path("data/processed/garlic_bulb"))
     a = p.parse_args()
 
     panel = build_panel(a.data_dir, weather=False)
     months = pd.PeriodIndex(panel[panel["item"] == "garlic"].month)
     try:
-        scored = api_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
-        bulb = scored.reindex(months)
+        prices = scored = api_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
         print("자료: aT 연월별 가격")
     except FileNotFoundError:
-        scored, yearly = reported_prices(a.data_dir / "events" / "garlic_bulb_price.csv")
-        bulb = fill_with_crop_year(scored, yearly, months)
-        print("자료: 농업전망·관측월보에서 옮긴 가격 (임시)")
-    panel.loc[panel["item"] == "garlic", "bulb"] = bulb.to_numpy()
+        prices, scored = reported_prices(a.data_dir / "events" / "garlic_bulb_price.csv")
+        print("자료: 농업전망·관측월보에서 이은 가격")
+    panel.loc[panel["item"] == "garlic", "bulb"] = prices.reindex(months).to_numpy()
 
     tested = backtest(panel, scored, range(PICK_YEARS.start, CHECK_YEARS.stop))
     err = errors(tested)
@@ -119,12 +141,28 @@ def main() -> None:
     methods = list(METHODS)
     total = err.groupby(["cut", "season"])[methods].mean().round(1)
     by_period = err.groupby(["cut", "period"])[methods].mean().round(1)
+    by_season_period = err.groupby(["cut", "season", "period"])[methods].mean().round(1)
     by_year = err.groupby(["cut", "target_year"])[methods].mean().round(1)
     a.out.mkdir(parents=True, exist_ok=True)
     tested.to_csv(a.out / "backtest.csv", index=False)
-    for name, table in (("by_season", total), ("by_period", by_period), ("by_year", by_year)):
+    for name, table in (("by_season", total), ("by_period", by_period),
+                        ("by_season_period", by_season_period), ("by_year", by_year)):
         table.to_csv(a.out / f"{name}.csv")
         print(f"\n[{name}]\n{table.to_string()}")
+
+    ahead = forecast(panel, tested, a.year)
+    ahead.to_csv(a.out / f"forecast_{a.year}.csv", index=False)
+    print(f"\n[{a.year}년 예측, 원/kg]\n{ahead.to_string(index=False)}")
+    events = pd.read_csv(a.data_dir / "events" / "garlic_bulb_price.csv")
+    intake = events[events.kind == "intake"].set_index("crop_year").krw_per_kg.astype(float)
+    rows = pd.DataFrame([{"crop_year": y, "forecast": intake_forecast(panel, intake, y),
+                          "actual": intake.get(y, np.nan)} for y in range(PICK_YEARS.start, a.year + 1)]).round(0)
+    rows["error_pct"] = ((rows.forecast / rows.actual - 1).abs() * 100).round(1)
+    rows.to_csv(a.out / "intake.csv", index=False)
+    print(f"\n[입고가격, 평균 오차 {rows.error_pct.mean():.1f}%]\n{rows.to_string(index=False)}")
+    kept = storage(scored)
+    kept.to_csv(a.out / "storage.csv", index=False)
+    print(f"\n[7월 판매 대신 2월까지 보관, 이득 {(kept.gain_pct > 0).sum()}/{len(kept)}해]\n{kept.to_string(index=False)}")
 
 
 if __name__ == "__main__":
