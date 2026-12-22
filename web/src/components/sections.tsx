@@ -4,8 +4,8 @@ import { CUTS, CUTS_AS_OF, FEASTS, INFO, LIVE_TEXT } from "@/lib/content";
 import { fmt, pct, won } from "@/lib/format";
 import { isCrop, latestOf, monthOf, yearOf, type LiveItem, type Market, type Reason } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Card, CardNote, CardTitle } from "./ui/card";
-import { Table, TableCell, TableHead, TableRowName } from "./ui/table";
+import { Card, CardDescription, CardTitle } from "./ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowName } from "./ui/table";
 
 const changeColor = (change: number) => (change > 0 ? "text-up" : change < 0 ? "text-down" : "text-[#555555]");
 
@@ -110,18 +110,18 @@ export function Report({ market }: { market: Market }) {
   return (
     <Card className="mb-6">
       <CardTitle>{INFO[item].name} 시세 예측 리포트</CardTitle>
-      <CardNote className="mt-1 mb-2">{note}</CardNote>
+      <CardDescription className="mt-1 mb-2">{note}</CardDescription>
       <Table>
-        <thead>
-          <tr>
+        <TableHeader>
+          <TableRow>
             {["달", "도매가", "범위", "소매가", "범위"].map((name, i) => (
               <TableHead key={i}>{name}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {future.map((p) => (
-            <tr key={p.month}>
+            <TableRow key={p.month}>
               <TableRowName>
                 {yearOf(p.month)}년 {monthOf(p.month)}월
               </TableRowName>
@@ -129,9 +129,9 @@ export function Report({ market }: { market: Market }) {
               <TableCell className="text-muted-foreground">{hold ? "보류" : range(p.wholesale)}</TableCell>
               <TableCell className="font-bold">{p.retail ? fmt(p.retail.mid) : "준비 중"}</TableCell>
               <TableCell className="text-muted-foreground">{p.retail ? range(p.retail) : "준비 중"}</TableCell>
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
+        </TableBody>
       </Table>
     </Card>
   );
@@ -144,7 +144,7 @@ export function Months({ title, note, rows, onPick }: MonthsProps) {
   return (
     <Card>
       <CardTitle>{title}</CardTitle>
-      <CardNote className="mt-1 mb-3">{note}</CardNote>
+      <CardDescription className="mt-1 mb-3">{note}</CardDescription>
       <div className="flex flex-col gap-0.5">
         {rows.map((m) => (
           <button
@@ -175,9 +175,9 @@ export function FarmOverview({ choices, onPick }: { choices: Overview[]; onPick:
   return (
     <Card>
       <CardTitle>다섯 가지 선택 한눈에 보기</CardTitle>
-      <CardNote className="mt-1 mb-3.5">
+      <CardDescription className="mt-1 mb-3.5">
         지금 적힌 값으로 계산한 결과예요. 누르면 오른쪽 계산기에서 바꿔 볼 수 있어요.
-      </CardNote>
+      </CardDescription>
       <div className="flex flex-col gap-2">
         {choices.map((c) => (
           <button
@@ -203,19 +203,19 @@ export function CutPrices({ item }: { item: LiveItem }) {
   return (
     <Card>
       <CardTitle>부위별 소매가, 국산과 수입</CardTitle>
-      <CardNote className="mt-1 mb-2">{CUTS_AS_OF} 전국 평균이에요. 단위는 100g당이에요.</CardNote>
+      <CardDescription className="mt-1 mb-2">{CUTS_AS_OF} 전국 평균이에요. 단위는 100g당이에요.</CardDescription>
       <Table>
-        <thead>
-          <tr>
+        <TableHeader>
+          <TableRow>
             <TableHead>부위</TableHead>
             <TableHead>국산</TableHead>
             <TableHead>1년 전보다</TableHead>
             <TableHead>수입산</TableHead>
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {CUTS[item].map((c) => (
-            <tr key={c.name}>
+            <TableRow key={c.name}>
               <TableRowName>{c.name}</TableRowName>
               <TableCell className="font-bold">{won(c.price)}</TableCell>
               <TableCell className={cn("font-semibold", changeColor(c.price - c.lastYear))}>
@@ -224,9 +224,9 @@ export function CutPrices({ item }: { item: LiveItem }) {
               <TableCell className={cn(!c.imported && "text-muted-foreground")}>
                 {c.imported ?? "조사값 없음"}
               </TableCell>
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
+        </TableBody>
       </Table>
     </Card>
   );
@@ -260,27 +260,27 @@ export function FeastPrices({ item, market }: { item: LiveItem; market: Market }
   return (
     <Card>
       <CardTitle>설·추석 전후 가격 흐름</CardTitle>
-      <CardNote className="mt-1 mb-2">{LIVE_TEXT[item].feastNote} 도매가 단위는 원/kg이에요.</CardNote>
+      <CardDescription className="mt-1 mb-2">{LIVE_TEXT[item].feastNote} 도매가 단위는 원/kg이에요.</CardDescription>
       <Table>
-        <thead>
-          <tr>
+        <TableHeader>
+          <TableRow>
             {["명절", "전 달", "명절 달", "변화", "다음 달", "명절 달 소매가"].map((name) => (
               <TableHead key={name}>{name}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.map((r) => (
-            <tr key={r.label}>
+            <TableRow key={r.label}>
               <TableRowName>{r.label}</TableRowName>
               <TableCell>{r.before}</TableCell>
               <TableCell className="font-bold">{r.during}</TableCell>
               <TableCell className={cn("font-semibold", changeColor(r.change))}>{r.changeText}</TableCell>
               <TableCell>{r.after}</TableCell>
               <TableCell>{r.retail}</TableCell>
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
+        </TableBody>
       </Table>
     </Card>
   );
@@ -321,11 +321,11 @@ export function ReasonsAndNews({ market }: { market: Market }) {
             </li>
           ))}
         </ul>
-        <CardNote className="pt-1">
+        <CardDescription className="pt-1">
           자료: {info.reasonSource}
           <br />
           {note}
-        </CardNote>
+        </CardDescription>
       </Card>
       <Card>
         <CardTitle className="mb-3">시세 영향 소식</CardTitle>

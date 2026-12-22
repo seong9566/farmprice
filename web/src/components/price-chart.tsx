@@ -18,7 +18,7 @@ import { INFO, LIVE_TEXT } from "@/lib/content";
 import { fmt, won } from "@/lib/format";
 import { isCrop, monthOf, yearOf, type Market } from "@/lib/types";
 import { Button } from "./ui/button";
-import { Card, CardNote, CardTitle } from "./ui/card";
+import { Card, CardDescription, CardTitle } from "./ui/card";
 
 const WHOLESALE = "var(--primary)";
 const RETAIL = "#333333";
@@ -123,7 +123,7 @@ export function PriceChart({ market }: { market: Market }) {
           </>
         )}
       </div>
-      <CardNote className="mt-3">{chartNote(market)}</CardNote>
+      <CardDescription className="mt-3">{chartNote(market)}</CardDescription>
     </Card>
   );
 }

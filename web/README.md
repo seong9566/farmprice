@@ -2,7 +2,7 @@
 
 양파·마늘·한우·돼지의 시세 예측과 농가·정육점 계산기를 보여 주는 웹사이트입니다. 첫 버전은 PC 화면만 있습니다.
 
-Next.js 16, TypeScript, Tailwind CSS, Recharts, Supabase(로그인과 농장 정보)를 씁니다. `components/ui/`는 shadcn/ui 방식으로 직접 쓴 부품입니다.
+Next.js 16, TypeScript, Tailwind CSS, Recharts, Supabase(로그인과 농장 정보)를 씁니다. `components/ui/`는 shadcn/ui 부품을 Juice 디자인에 맞게 고친 것입니다.
 
 ## 실행
 

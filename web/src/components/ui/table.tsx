@@ -1,16 +1,34 @@
+import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** 첫 칸은 왼쪽, 나머지는 숫자라 오른쪽으로 맞춘다. */
-export function Table({ className, ...props }: React.ComponentProps<"table">) {
-  return <table className={cn("w-full border-separate border-spacing-0 tabular-nums", className)} {...props} />;
+function Table({ className, ...props }: React.ComponentProps<"table">) {
+  return (
+    <div data-slot="table-container" className="relative w-full overflow-x-auto">
+      <table data-slot="table" className={cn("w-full caption-bottom text-sm tabular-nums", className)} {...props} />
+    </div>
+  );
 }
 
-export function TableHead({ className, ...props }: React.ComponentProps<"th">) {
+function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
-    <th
-      scope="col"
+    <thead
+      data-slot="table-header"
+      className={cn("[&_tr]:border-b [&_tr]:border-[#d9d9d9] [&_tr]:hover:bg-transparent", className)}
+      {...props}
+    />
+  );
+}
+
+function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
+  return <tbody data-slot="table-body" className={cn("[&_tr:last-child]:border-0", className)} {...props} />;
+}
+
+function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+  return (
+    <tr
+      data-slot="table-row"
       className={cn(
-        "border-b border-[#d9d9d9] px-2 py-[9px] text-right text-[13px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
+        "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
         className,
       )}
       {...props}
@@ -18,16 +36,41 @@ export function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
-export function TableRowName({ className, ...props }: React.ComponentProps<"th">) {
+function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   return (
     <th
-      scope="row"
-      className={cn("border-b px-2 py-[9px] text-left text-sm font-semibold whitespace-nowrap", className)}
+      scope="col"
+      data-slot="table-head"
+      className={cn(
+        // 첫 칸은 이름이라 왼쪽, 나머지는 숫자라 오른쪽으로 맞춘다.
+        "h-[39px] px-2 text-right align-middle text-[13px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
+        className,
+      )}
       {...props}
     />
   );
 }
 
-export function TableCell({ className, ...props }: React.ComponentProps<"td">) {
-  return <td className={cn("border-b px-2 py-[9px] text-right text-sm whitespace-nowrap", className)} {...props} />;
+function TableCell({ className, ...props }: React.ComponentProps<"td">) {
+  return (
+    <td
+      data-slot="table-cell"
+      className={cn("px-2 py-[9px] text-right align-middle whitespace-nowrap", className)}
+      {...props}
+    />
+  );
 }
+
+/** 줄 이름이 되는 첫 칸 */
+function TableRowName({ className, ...props }: React.ComponentProps<"th">) {
+  return (
+    <th
+      scope="row"
+      data-slot="table-row-name"
+      className={cn("px-2 py-[9px] text-left align-middle font-semibold whitespace-nowrap", className)}
+      {...props}
+    />
+  );
+}
+
+export { Table, TableHeader, TableBody, TableHead, TableRow, TableCell, TableRowName };

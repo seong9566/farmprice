@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { FarmSave } from "./farm-save";
 import { Button } from "./ui/button";
-import { CardNote, CardTitle } from "./ui/card";
+import { CardDescription, CardTitle } from "./ui/card";
 
 type Props = {
   item: Item;
@@ -99,14 +99,14 @@ export function Calculator({ item, role, view, onChoose, onEdit }: Props) {
           </Button>
         </>
       )}
-      <CardNote>{view.note}</CardNote>
+      <CardDescription>{view.note}</CardDescription>
 
       <FarmSave scope={scopeOf(item, role)} role={role} />
 
       {results.length > 0 && (
         <div className="border-t pt-3.5">
           <h3 className="mb-1 text-[15px] font-bold">저장한 계산</h3>
-          <CardNote>이 브라우저에만 남아요. 최근 다섯 개까지 보여요.</CardNote>
+          <CardDescription>이 브라우저에만 남아요. 최근 다섯 개까지 보여요.</CardDescription>
           <ul>
             {results.map((r) => (
               <li key={r.id} className="flex items-center justify-between gap-2.5 py-2">
