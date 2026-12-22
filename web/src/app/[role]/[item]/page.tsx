@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PriceScreen } from "@/components/price-screen";
+import { INFO } from "@/lib/content";
+import { getMarket } from "@/lib/market";
+import { itemsFor, type Item, type Role } from "@/lib/types";
+
+const ROLES: Role[] = ["farm", "shop"];
+type Params = { params: Promise<{ role: string; item: string }> };
+
+export const dynamicParams = false;
+export const generateStaticParams = () => ROLES.flatMap((role) => itemsFor(role).map((item) => ({ role, item })));
+
+async function parse(params: Params["params"]): Promise<{ role: Role; item: Item }> {
+  const { role, item } = await params;
+  const foundRole = ROLES.find((r) => r === role);
+  const foundItem = foundRole && itemsFor(foundRole).find((i) => i === item);
+  if (!foundRole || !foundItem) notFound();
+  return { role: foundRole, item: foundItem };
+}
+
+export async function generateMetadata({ params }: Params): Promise<Metadata> {
+  const { role, item } = await parse(params);
+  return { title: `${INFO[item].name} 시세 예측${role === "shop" ? " (정육점용)" : ""}` };
+}
+
+export default async function Page({ params }: Params) {
+  const { role, item } = await parse(params);
+  return <PriceScreen role={role} market={getMarket(item)} />;
+}

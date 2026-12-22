@@ -1,0 +1,157 @@
+import { describe, expect, it } from "vitest";
+import { CROP_START, cropView, editCrop } from "@/lib/calc/crop";
+import { editLive, EMPTY_LIVE, liveChoices, liveView } from "@/lib/calc/view";
+import { restoreInput, START_INPUTS } from "@/lib/farm-inputs";
+import { parseCrop } from "@/lib/parse-crop";
+import type { LiveItem, Market, Role } from "@/lib/types";
+
+// 실제 예측이 바뀌어도 깨지지 않도록 시험용 가격을 따로 만든다.
+const month = (i: number) => `${2025 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+const cropFiles = (() => {
+  const history = Array.from({ length: 23 }, (_, i) => `${month(i)},onion,1000,2000`);
+  const forecast = Array.from({ length: 13 }, (_, i) => {
+    const m = i === 0 ? 12 : i;
+    const [season, mid] = i < 4 ? ["old", 1000] : m < 7 && i > 0 ? ["early", 1200] : ["main", 1500];
+    return ["wholesale", "retail"].map(
+      (market) => `onion,${market},${month(23 + i)},${season},${mid},${Number(mid) * 0.8},${Number(mid) * 1.2}`,
+    );
+  }).flat();
+  return {
+    history: ["month,item,wholesale,retail", ...history].join("\n"),
+    forecast: ["item,market,month,season,mid,low,high", ...forecast].join("\n"),
+    reasons: "item,reason,change_pct,direction,in_price\nonion,예상 생산량(최근 5년 평균 대비),-10.9,오를 이유,True",
+    accuracy: "item,market,season,model\nonion,wholesale,all,21.3",
+  };
+})();
+const onion = parseCrop("onion", cropFiles);
+
+const live = (item: LiveItem, price: number): Market => ({
+  item,
+  past: Array.from({ length: 23 }, (_, i) => ({ month: month(i), wholesale: price, retail: 100 })),
+  future: Array.from({ length: 13 }, (_, i) => ({
+    month: month(23 + i),
+    wholesale: { mid: price, lo: price * 0.9, hi: price * 1.1 },
+    retail: null,
+    season: null,
+  })),
+  hold: false,
+  reasons: [],
+  errorPct: null,
+  nextYearAverage: price,
+});
+
+function answer(market: Market, role: Role, pick: string, edits: Record<string, string>) {
+  const item = market.item as LiveItem;
+  const choice = liveChoices(item, role, market).find((c) => c.id === pick)!;
+  const input = Object.entries(edits).reduce((old, [key, text]) => editLive(old, choice, key, text), {
+    ...EMPTY_LIVE,
+    pick,
+  });
+  return { input, ...liveView(item, role, market, input) };
+}
+
+describe("예측 파일 읽기", () => {
+  it("이유와 오차를 화면 글로 바꾼다", () => {
+    expect(onion.reasons[0]).toEqual({
+      kind: "오를 이유",
+      text: "예상 생산량이 최근 5년 평균보다 10.9% 적어요",
+      detail: "예측 가격에 넣었어요",
+    });
+    expect(onion.errorPct).toBe(21.3);
+  });
+
+  it.each([
+    ["빠진 달", { forecast: cropFiles.forecast.replaceAll(/onion,\w+,2027-03.*\n/g, "") }, /다음 달/],
+    ["뒤집힌 범위", { forecast: cropFiles.forecast.replace("1000,800,1200", "1000,1100,1200") }, /범위/],
+    ["빈 가격", { history: cropFiles.history.replace("1000,2000", ",2000") }, /가격이 잘못/],
+    ["없는 칸", { accuracy: "item,market\nonion,wholesale" }, /칸이 없어요/],
+  ])("%s이 있으면 멈춘다", (_, broken, message) => {
+    expect(() => parseCrop("onion", { ...cropFiles, ...broken })).toThrow(message);
+  });
+});
+
+describe("양파 계산기", () => {
+  const input = { ...CROP_START.onion, area: "302.5", yield: "1,000", loss: "10", cost: "10" };
+
+  it("창고비와 줄어드는 양을 빼고 파는 달을 비교한다", () => {
+    const { view, months } = cropView("onion", onion, { ...input, harvest: "7", sel: 9 });
+    // 7월 1,000kg × 1,500원. 9월은 810kg × 1,500원 − 10원 × 1,000kg × 2달
+    expect(view.rows[0]).toEqual(["7월 수확 때 팔면", "150만 원"]);
+    expect(view.last).toEqual({ name: "9월에 팔면 (-31만 원)", value: "120만 원", negative: true });
+    expect(months?.rows.map((r) => r.name)).toEqual(["7월", "8월", "9월", "10월", "11월", "12월"]);
+  });
+
+  it("조생종은 6월까지만 비교한다", () => {
+    const { months } = cropView("onion", onion, { ...input, harvest: "4" });
+    expect(months?.rows.map((r) => r.name)).toEqual(["4월", "5월", "6월"]);
+  });
+
+  it("보관 중이면 묵은 저장분 달의 손익분기를 보여 준다", () => {
+    const { view, months } = cropView("onion", onion, { ...input, mode: "stored", qty: "1,000" });
+    expect(months?.rows.map((r) => r.name)).toEqual(["지금", "1월", "2월", "3월"]);
+    // (1,000kg × 1,000원 + 10,000원) ÷ 900kg
+    expect(view.head).toBe("1월에 kg당 1,122원 넘어야 이득이에요");
+  });
+
+  it("넓이가 비면 계산하지 않는다", () => {
+    const { view, months } = cropView("onion", onion, { ...input, area: "", yield: "" });
+    expect(view.ready).toBe(false);
+    expect(months).toBeNull();
+  });
+
+  it("수확 달을 바꾸면 고른 판매 달을 처음으로 돌린다", () => {
+    expect(editCrop({ ...input, sel: 12 }, "harvest", "4").sel).toBeNull();
+    expect(editCrop(input, "area", "12a34").area).toBe("1,234");
+  });
+});
+
+describe("한우·돼지와 정육점 계산기", () => {
+  it("더 키울 때의 차이를 계산한다", () => {
+    const { view } = answer(live("beef", 20000), "farm", "ship", { n: "1", m: "1", w: "400", g: "10", c: "150,000" });
+    // 10kg × 20,000원 − 150,000원
+    expect(view.last).toEqual({ name: "더 키웠을 때 차이", value: "+5만 원", negative: false });
+  });
+
+  it("자료가 없는 필수 칸이 비면 계산하지 않는다", () => {
+    const { view } = answer(live("pork", 5000), "farm", "buy", {});
+    expect(view.ready).toBe(false);
+    expect(view.head).toBe("출하까지 한 마리 비용 칸을 채워 주세요");
+  });
+
+  it("손실과 마진율로 판매가를 정한다", () => {
+    const { view } = answer(live("beef", 20000), "shop", "price", { p: "50,000", l: "20", g: "50" });
+    // 50,000 ÷ 0.8 ÷ 0.5 = 125,000원/kg
+    expect(view.last.value).toBe("12,500원");
+  });
+
+  it("부위를 바꾸면 직접 적은 매입가를 지운다", () => {
+    const { input } = answer(live("beef", 20000), "shop", "price", { p: "1", i: "2" });
+    expect(input.vals.price).toEqual({ i: "2" });
+  });
+
+  it("예측 보류면 앞날 가격이 필요한 계산을 멈춘다", () => {
+    const { view, overview } = answer({ ...live("beef", 20000), hold: true }, "farm", "ship", {});
+    expect(view.label).toBe("예측 보류");
+    expect(overview.find((c) => c.id === "herd")?.label).not.toBe("예측 보류");
+  });
+});
+
+describe("저장한 농장 정보 되살리기", () => {
+  it("저장한 그대로 돌아온다", () => {
+    const crop = { ...CROP_START.onion, area: "500", sel: 9 };
+    expect(restoreInput("onion-farm", JSON.parse(JSON.stringify(crop)))).toEqual(crop);
+    const beef = { pick: "ship", vals: { ship: { n: "7" } } };
+    expect(restoreInput("beef-farm", beef)).toEqual(beef);
+  });
+
+  it("모양이 다르면 처음 값을 쓴다", () => {
+    expect(restoreInput("onion-farm", { mode: "x", area: 3, extra: "y", sel: "1" })).toEqual(
+      START_INPUTS["onion-farm"],
+    );
+    expect(restoreInput("beef-farm", { pick: 1, vals: { ship: { n: 7 }, buy: "x" } })).toEqual({
+      pick: "",
+      vals: { ship: {} },
+    });
+    expect(restoreInput("beef-farm", null)).toBeNull();
+  });
+});

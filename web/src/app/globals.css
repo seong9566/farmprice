@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+/* 색은 Juice 디자인을 반영한 시안에서 가져왔다. 화면 코드는 색 값 대신 이 이름을 쓴다. */
+:root {
+  --background: #ffffff;
+  --foreground: #222222;
+  --card: #ffffff;
+  --primary: #3b7d24;
+  --primary-hover: #2f6a1b;
+  --primary-foreground: #ffffff;
+  --muted: #f7f7f7;
+  --muted-foreground: #6b6b6b;
+  --accent: #eef7eb;
+  --accent-foreground: #3b7d24;
+  --border: #ededed;
+  --ring: #3b7d24;
+  --brand: #54a835;
+  --notice: #ffdf57;
+  --notice-foreground: #5c4d12;
+  --up: #c93a2e;
+  --down: #2f6fc4;
+  --loss: #b93226;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-notice: var(--notice);
+  --color-notice-foreground: var(--notice-foreground);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-loss: var(--loss);
+  --font-sans: var(--font-noto), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --shadow-card: 0 3px 10px #eeeeee, 0 0 0 1px #f4f4f4;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  :is(button, a, select):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
