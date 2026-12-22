@@ -82,7 +82,7 @@ farmprice forecast --year 2027 --as-of 2027-07   # 7월 가격까지 아는 8월
     `accept_changes`를 켜고 다시 돌립니다.
   - 7월 가격이 나왔는데 그해 생산량이 없을 때, 12월 가격이 나왔는데 다음 해 재배면적 전망이 없을 때
 
-한우·돼지, 소식 글(`web/src/lib/content.ts`), 아래 두 파일은 자동으로 바뀌지 않습니다.
+한우·돼지, 소식 글(`web/src/lib/content.ts`), 전염병 안내(`web/src/lib/outbreaks.ts`), 아래 두 파일은 자동으로 바뀌지 않습니다.
 
 ## 매년 손으로 채우는 파일
 

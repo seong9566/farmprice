@@ -10,6 +10,7 @@ import type { Markets } from "@/lib/ask/types";
 import { useAppState } from "./app-state";
 import { AskPanel } from "./ask-panel";
 import { Calculator } from "./calculator";
+import { OutbreakCard } from "./outbreak-card";
 import { PriceChart } from "./price-chart";
 import { CutPrices, FarmOverview, FeastPrices, Kpis, Months, ReasonsAndNews, Report } from "./sections";
 import { SiteHeader } from "./site-header";
@@ -97,6 +98,7 @@ function LiveBody({ item, role, market, ask }: { item: LiveItem; role: Role; mar
         <>
           {ask}
           <PriceChart market={market} />
+          <OutbreakCard item={item} />
           {role === "shop" ? (
             <>
               <CutPrices item={item} />
