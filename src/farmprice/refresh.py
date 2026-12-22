@@ -1,11 +1,13 @@
 """양파·마늘 예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
 
-GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날에만 결과가
-바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이 이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
+GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날과
+소매가 기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
+이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
 """
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from pathlib import Path
 
@@ -15,6 +17,8 @@ from farmprice.collectors import COLLECTORS
 from farmprice.config import Settings
 from farmprice.items import get_item
 from farmprice.model import forecast as fc
+from farmprice.model import weekly
+from farmprice.model.panel import load_raw
 from farmprice.storage import raw_path, save_records
 
 PRICE_START = 2010  # 품종·도시를 고르는 기준이 전체 기간이라 줄이면 안 된다
@@ -29,19 +33,35 @@ class RefreshError(ValueError):
 
 def collect_all(settings: Settings, today: date) -> None:
     last = pd.Period(today, freq="M") - 1
-    end = last.end_time.date()
     starts = {
         "monthly_price": date(PRICE_START, 1, 1),
         "customs_trade": date(last.year - IMPORT_YEARS, 1, 1),
         "kosis_area": date(PRICE_START, 1, 1),
+        "retail_price": (last - 1).start_time.date(),  # 월 가격이 한 달 늦어도 비교할 달이 있게
     }
     for source, start in starts.items():
+        end = today if source == "retail_price" else last.end_time.date()
         for key in fc.ITEMS:
             records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
             if not records:
                 raise RefreshError(f"{source}/{key}: 받은 자료가 없습니다")
             path = raw_path(settings.data_dir, source, key, start.isoformat(), end.isoformat())
             print(f"[{source}/{key}] {save_records(path, records)}건")
+
+
+def recent_moves(data_dir: Path, cut: pd.Period, today: date) -> dict[tuple[str, str], float]:
+    """월 가격이 나온 달 뒤로 최근 소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
+    out = {}
+    for item in fc.ITEMS:
+        found = weekly.latest_move(load_raw(data_dir, "retail_price", item), cut, today)
+        if found is None:
+            continue
+        on, move = found
+        if abs(move) > math.log(MAX_JUMP):
+            raise RefreshError(f"{item} 최근 소매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
+        print(f"[{item}] {cut + 1} {on}일까지 소매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
+        out[item, weekly.MARKET] = move
+    return out
 
 
 def latest_cut(panel: pd.DataFrame, today: date) -> pd.Period:
