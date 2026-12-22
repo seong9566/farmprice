@@ -1,4 +1,4 @@
-import type { CropItem, FuturePoint, Market, Range, Reason, Season } from "./types";
+import { SEASONS, type CropItem, type FuturePoint, type Market, type Range, type Reason, type Season } from "./types";
 
 export type CropFiles = { history: string; forecast: string; reasons: string; accuracy: string };
 
@@ -38,6 +38,7 @@ function assertConsecutive(months: string[], name: string) {
 
 const REASON_TEXT: [RegExp, string][] = [
   [/^예상 생산량/, "예상 생산량이 최근 5년 평균보다"],
+  [/^생산량/, "올해 생산량이 최근 5년 평균보다"],
   [/재고/, "11월 말 재고가 1년 전보다"],
   [/수입량/, "최근 3개월 수입량이 5년 평균보다"],
 ];
@@ -78,9 +79,9 @@ export function parseCrop(item: CropItem, files: CropFiles): Market {
           const where = `forecast.csv ${item} ${row.month}`;
           const range = { mid: price(row.mid, where), lo: price(row.low, where), hi: price(row.high, where) };
           if (range.lo > range.mid || range.mid > range.hi) throw new Error(`${where}: 범위가 뒤집혔어요`);
-          if (row.season !== "old" && row.season !== "early" && row.season !== "main")
-            throw new Error(`${where}: 모르는 철이에요 (${row.season})`);
-          return [row.month, { range, season: row.season }];
+          const season = SEASONS.find((s) => s === row.season);
+          if (!season) throw new Error(`${where}: 모르는 철이에요 (${row.season})`);
+          return [row.month, { range, season }];
         }),
     );
   const wholesale = byMarket("wholesale");

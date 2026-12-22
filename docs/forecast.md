@@ -55,6 +55,24 @@ farmprice forecast --year 2027 --as-of 2027-07   # 7월 가격까지 아는 8월
 - 매년 이기지는 않습니다. 단순한 방법이 더 나은 해도 있습니다.
 - 생산 통계와 재배면적은 나중에 고쳐진 값이 섞여 있을 수 있습니다.
 
+## 자동 갱신
+
+`.github/workflows/refresh-forecast.yml`이 매일 오전 7시 17분(한국 시간)쯤 `farmprice refresh`를 실행합니다.
+가격, 수입량, 생산량을 새로 받아 다시 예측하고, 웹 파일이 바뀐 날에만 `main`에 커밋합니다. Vercel이 그 커밋을
+배포합니다. aT 월별 가격이 나오는 날은 일정하지 않습니다(2026년 11월분은 12월 3일, 8월분은 9월 16일 등록).
+
+- 저장소 Settings > Secrets and variables > Actions에 `DATA_GO_KR_SERVICE_KEY`(Decoding 키)와 `KOSIS_API_KEY`가
+  있어야 합니다. 키와 원본은 저장소와 실행 기록에 남기지 않습니다.
+- 손으로 돌릴 때는 Actions > "시세 예측 갱신" > Run workflow를 누릅니다.
+- 11월 가격이 나오면 다음 해 예측으로 넘어갑니다. `krei_december.csv`에 다음 해 숫자가 아직 없으면 그해 예측을 이어 갑니다.
+- 다음 경우에는 실패로 멈추고 공개된 예측을 그대로 둡니다. 실패하면 GitHub이 메일로 알립니다.
+  - 받은 자료가 비었거나 덜 왔을 때
+  - 이미 공개한 달의 가격이 10% 넘게 바뀌었거나, 한 달 사이 3배 넘게 움직였을 때. 맞는 값이면 Run workflow에서
+    `accept_changes`를 켜고 다시 돌립니다.
+  - 7월 가격이 나왔는데 그해 생산량이 없을 때, 12월 가격이 나왔는데 다음 해 재배면적 전망이 없을 때
+
+한우·돼지, 소식 글(`web/src/lib/content.ts`), 아래 두 파일은 자동으로 바뀌지 않습니다.
+
 ## 매년 손으로 채우는 파일
 
 `src/farmprice/model/` 아래에 있습니다.
