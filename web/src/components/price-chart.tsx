@@ -132,7 +132,7 @@ function chartNote(market: Market) {
   const latest = latestOf(market).month;
   if (hold) return "예측을 멈춘 동안에는 지난 가격만 보여 드려요. 도매가는 경매에서 낙찰된 값의 평균이에요.";
   if (!isCrop(item)) return LIVE_TEXT[item].chartNote;
-  return `${yearOf(latest)}년 ${monthOf(latest)}월 가격까지 넣은 예측이에요. ${item === "garlic" ? "마늘은 껍질을 깐 깐마늘 값이에요. " : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
+  return `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요. ${item === "garlic" ? "마늘은 껍질을 깐 깐마늘 값이에요. " : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
 }
 
 function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {
