@@ -1,14 +1,31 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it, vi } from "vitest";
 import { readByAi, systemPrompt } from "@/lib/ask/ai";
-import { answerAsk } from "@/lib/ask/answer";
+import { answerAsk, startersFor } from "@/lib/ask/answer";
 import { createLimiter } from "@/lib/ask/limit";
 import { readByRules } from "@/lib/ask/rules";
 import { toAsk, type Ask, type AskContext } from "@/lib/ask/types";
 import { START_INPUTS } from "@/lib/farm-inputs";
-import { getMarkets } from "@/lib/market";
+import { INFO } from "@/lib/content";
+import { ITEMS, type Item, type Market } from "@/lib/types";
 
-const markets = getMarkets();
+// 예측 파일은 매일 바뀔 수 있어서 시험용 가격을 따로 만든다. 지난 가격은 2026년 11월까지다.
+const month = (i: number) => `${2024 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+const makeMarket = (item: Item): Market => ({
+  item,
+  past: Array.from({ length: 35 }, (_, i) => ({ month: month(i), wholesale: 1000, retail: 2000 })),
+  future: Array.from({ length: 13 }, (_, i) => ({
+    month: month(35 + i),
+    wholesale: { mid: 1200 + i * 10, lo: 900, hi: 1900 },
+    retail: null,
+    season: i < 4 ? "old" : i < 7 ? "early" : "main",
+  })),
+  hold: false,
+  reasons: [{ kind: "오를 이유", text: "예상 생산량이 적어요", detail: "" }],
+  errorPct: 20,
+  nextYearAverage: null,
+});
+const markets = Object.fromEntries(ITEMS.map((item) => [item, makeMarket(item)])) as Record<Item, Market>;
 const TODAY = new Date(2026, 11, 22);
 const screen: AskContext = { item: "onion", role: "farm", previous: null };
 const read = (question: string, context: Partial<AskContext> = {}) =>
@@ -65,6 +82,27 @@ describe("답", () => {
     const { wholesale } = markets.onion.future.find((p) => p.month === "2027-08")!;
     expect(answer(read("내년 8월 양파 가격은?")).head).toContain(wholesale.mid.toLocaleString("ko-KR"));
     expect(answer(read("2035년 8월 양파 가격")).head).toContain("자료는 없어요");
+  });
+
+  it("올해 수확이 끝난 뒤에는 키우는 중으로 답하지 않는다", () => {
+    // 2027년 8월부터만 남은 예측
+    const onion = {
+      ...markets.onion,
+      future: markets.onion.future.slice(8).map((p) => ({ ...p, month: p.month.replace("2027", "2028") })),
+    };
+    onion.future = onion.future.filter((p) => Number(p.month.slice(5)) > 7);
+    const result = answer(read("양파 1000평 심었는데 언제 팔까?"), { ...markets, onion });
+    expect(result.heard).toContain("보관 중");
+    expect(result.lines.join()).not.toContain("수확 전");
+  });
+
+  it.each(ITEMS)("%s: 권하는 질문은 모두 답할 수 있다", (item) => {
+    for (const question of startersFor(item, "farm", markets[item])) {
+      const ask = read(question);
+      expect(ask.item).toBe(item);
+      expect(answer(ask).head).not.toMatch(/자료는 없어요|알아듣지 못했어요/);
+      expect(question).toContain(INFO[item].name);
+    }
   });
 
   it("예측을 보류하면 앞날의 값을 말하지 않는다", () => {

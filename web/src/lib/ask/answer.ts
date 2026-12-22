@@ -65,33 +65,32 @@ export function answerAsk(ask: Ask, markets: Markets, inputs: Inputs): Answer {
       return plain({
         head: "양파, 마늘, 한우, 돼지만 답할 수 있어요",
         lines: ["다른 품목과 시세가 아닌 질문은 자료가 없어서 답하지 못해요."],
-        follow: STARTERS,
+        follow: startersFor(ask.item, ask.role, market),
       });
     default:
       return plain({
         head: "질문을 알아듣지 못했어요",
         lines: ["품목과 알고 싶은 것을 함께 적어 주세요. 이렇게 물어보면 돼요."],
-        follow: STARTERS,
+        follow: startersFor(ask.item, ask.role, market),
       });
   }
 }
 
-export const STARTERS = [
-  "양파 5톤 언제 팔까요?",
-  "마늘값은 왜 움직여요?",
-  "내년 8월 양파 가격은?",
-  "한우 더 키울까요?",
-];
-export const startersFor = (item: Item, role: Role): string[] => {
-  const { name } = INFO[item];
-  if (role === "shop")
-    return item === "pork"
-      ? ["삼겹살 얼마에 팔까요?", "삼겹살 지금 살까 기다릴까?", "돼지 가격은 왜 움직여요?"]
-      : ["등심 얼마에 팔까요?", "등심 지금 살까 기다릴까?", "한우 가격은 왜 움직여요?"];
-  if (item === "onion") return ["양파 5톤 언제 팔까요?", "내년 8월 양파 가격은?", "양파 가격은 왜 움직여요?"];
-  if (item === "garlic") return ["마늘 3톤 언제 팔까요?", "내년 7월 마늘 가격은?", "마늘 가격은 왜 움직여요?"];
-  return [`${name} 언제 출하할까요?`, `내년 7월 ${name} 가격은?`, `${name} 가격은 왜 움직여요?`];
-};
+/** 예측이 있는 달 가운데 하나를 골라 묻는 말. 해가 바뀌어도 답할 수 있는 달만 권한다. */
+function priceQuestion(market: Market) {
+  const { month } = market.future[Math.min(8, market.future.length - 1)];
+  return `${monthName(month)} ${INFO[market.item].name} 가격은?`;
+}
+
+export function startersFor(item: Item, role: Role, market: Market): string[] {
+  const why = `${INFO[item].name} 가격은 왜 움직여요?`;
+  if (role === "shop") {
+    const cut = item === "pork" ? "삼겹살" : "등심";
+    return [`${cut} 얼마에 팔까요?`, `${cut} 지금 살까 기다릴까?`, why];
+  }
+  const sell = { onion: "양파 5톤 언제 팔까요?", garlic: "마늘 3톤 언제 팔까요?" };
+  return [isCrop(item) ? sell[item] : `${INFO[item].name} 언제 출하할까요?`, priceQuestion(market), why];
+}
 
 /** 값이 같은 달을 "12~3월"처럼 묶는다. */
 function groupMonths(points: FuturePoint[]): AnswerRow[] {
@@ -233,7 +232,7 @@ function answerWhy(market: Market): Answer {
     ],
     rows: reasons.map((r) => ({ name: r.kind, value: r.text, note: [explain(r), r.detail].filter(Boolean).join(" ") })),
     note: `이유가 많다고 꼭 그쪽으로 움직이는 것은 아니에요. 날씨나 정부 정책으로 달라질 수 있어요. 자료: ${reasonSource}`,
-    follow: [`내년 8월 ${name} 가격은?`, `${name} 예측은 얼마나 맞아요?`],
+    follow: [priceQuestion(market), `${name} 예측은 얼마나 맞아요?`],
   });
 }
 
@@ -260,12 +259,11 @@ function answerAccuracy(market: Market): Answer {
   });
 }
 
-function heardCrop(name: string, input: CropInput, quantity: string) {
-  const grow = input.mode === "grow";
+function heardCrop(name: string, input: CropInput, grow: boolean) {
   return [
     name,
     grow ? "심어서 키우는 중" : "수확해서 보관 중",
-    grow && !input.yield && input.area ? `${input.area}평` : quantity,
+    grow && !input.yield && input.area ? `${input.area}평` : `${fmt(num(grow ? input.yield : input.qty))}kg`,
     grow && `${input.harvest}월 수확`,
     input.price && `받는 값 kg당 ${input.price}원`,
   ]
@@ -283,8 +281,9 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
   const row = months?.rows.find((r) => r.name === `${asked}월`);
   const input: CropInput = { ...wanted, sel: row?.key ?? (wanted.mode === "stored" ? 0 : null) };
   const { view } = cropView(item, market, input);
-  const grow = input.mode === "grow";
-  const heard = heardCrop(name, input, `${fmt(num(grow ? input.yield : input.qty))}kg`);
+  // 수확이 끝난 뒤에는 계산기가 "키우는 중"을 받지 않는다. 계산기가 실제로 고른 쪽을 따른다.
+  const grow = view.choices.some((c) => c.id === "grow" && c.on);
+  const heard = heardCrop(name, input, grow);
   const apply = { item, role: "farm" as const, scope, input };
   if (!view.ready || !months) return plain({ heard, head: view.head, apply });
 
@@ -306,9 +305,9 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
       grow
         ? "아직 수확 전이라 언제 팔라고 권하지 않아요. 아래는 달마다 받을 돈을 미리 본 것이에요."
         : months.rows.length > 1
-          ? `${last}까지는 어느 달에 오를지 예측하기 어려워요. 그래서 보관이 이득이 되는 값을 알려 드려요. 그 달에 이보다 비싸게 팔 수 있으면 보관한 쪽이 이득이에요.`
+          ? `${market.future[0].season === "old" ? `${last}까지는 어느 달에 오를지 예측하기 어려워요.` : "언제 파는 게 나을지는 아직 시험하고 있어요."} 그래서 보관이 이득이 되는 값을 알려 드려요. 그 달에 이보다 비싸게 팔 수 있으면 보관한 쪽이 이득이에요.`
           : "",
-      guessed,
+      wanted.mode === "grow" && !grow ? "올해 수확이 끝나서 보관 중인 양으로 계산했어요." : guessed,
       priceLine,
     ].filter(Boolean),
     rows: months.rows
@@ -325,7 +324,7 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
     ]
       .filter(Boolean)
       .join(" "),
-    follow: [`내년 8월 ${name} 가격은?`, `${name} 가격은 왜 움직여요?`],
+    follow: [priceQuestion(market), `${name} 가격은 왜 움직여요?`],
     apply,
   });
 }
@@ -351,7 +350,7 @@ function answerLive(ask: Ask, item: LiveItem, markets: Markets, inputs: Inputs):
       : ["계산기에서 빈칸을 채우면 바로 계산해 드려요."],
     rows: view.ready ? [...view.rows, [view.last.name, view.last.value]].map(([n, value]) => ({ name: n, value })) : [],
     note: view.ready ? view.note : "",
-    follow: [`${name} 가격은 왜 움직여요?`, `내년 7월 ${name} 가격은?`],
+    follow: [`${name} 가격은 왜 움직여요?`, priceQuestion(markets[item])],
     apply: { item, role, scope, input },
   });
 }

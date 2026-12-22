@@ -77,7 +77,7 @@ export function AskPanel({ item, role, markets, ai }: Props) {
           maxLength={MAX_QUESTION}
           autoComplete="off"
           enterKeyHint="send"
-          placeholder={`예: ${startersFor(item, role)[0]}`}
+          placeholder={`예: ${startersFor(item, role, markets[item])[0]}`}
           className="h-11 min-w-0 flex-1 rounded bg-muted px-3.5 text-[15px] outline-none placeholder:text-[#757575] focus:bg-background focus:ring-2 focus:ring-ring"
         />
         <Button type="submit" size="lg" className="w-24" disabled={waiting || !text.trim()}>
@@ -97,7 +97,9 @@ export function AskPanel({ item, role, markets, ai }: Props) {
         )}{" "}
         가격과 금액은 이 사이트의 예측과 계산기로 답해요.
       </CardDescription>
-      {talks.length === 0 && <Questions list={startersFor(item, role)} disabled={waiting} onPick={send} />}
+      {talks.length === 0 && (
+        <Questions list={startersFor(item, role, markets[item])} disabled={waiting} onPick={send} />
+      )}
 
       <div aria-live="polite">
         {talks.map((talk, i) => (
