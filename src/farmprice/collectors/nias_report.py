@@ -3,9 +3,10 @@
 https://www.data.go.kr/data/15102029/openapi.do
 - 엔드포인트: https://apis.data.go.kr/1390906/nias_gong_api1/getList_api1 (XML)
 - 파라미터: startDate, endDate (YYYYMMDD), pageNo, numOfRows
-- 응답: 보고서 제목, 등록일, 조회수, 파일 내려받기 경로 (필드 이름은 첫 실수집 때 확인)
+- 응답(2026-12 확인): contentId, subject 제목, regDate 등록일, viewCnt, atchfileNm/atchfileUrl 첨부(hwpx),
+  previewUrl, contentsKor 요약(HTML), originUrl. 정상 resultCode는 "200". 주간 보고서라 1년에 약 52건.
 - 숫자 시계열이 아니라 보고서 목록이다. 품목 구분이 없어서 축산 품목 중 소(beef)로 한 번만 받는다.
-- 2026-12-22 현재 이 데이터셋은 활용신청 전이라 '등록되지 않은 서비스키'(코드 30)가 온다.
+- 첨부 hwpx 안의 숫자는 이 API로 오지 않는다. 필요하면 내려받아 따로 읽는다.
 """
 
 from __future__ import annotations

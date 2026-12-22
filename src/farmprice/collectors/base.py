@@ -135,7 +135,7 @@ def data_go_kr_items(payload: Any) -> tuple[list[dict], int | None]:
     resp = payload.get("response", payload) if isinstance(payload, dict) else {}
     header = resp.get("header") or {}
     code = str(header.get("resultCode", "00"))
-    if code not in ("00", "0", "000", "INFO-000"):
+    if code not in ("00", "0", "000", "200", "INFO-000"):
         if code == "03":  # NO_DATA
             return [], 0
         raise RuntimeError(f"API 오류 {code}: {header.get('resultMsg')}")
