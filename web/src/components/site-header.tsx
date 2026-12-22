@@ -77,7 +77,13 @@ export function SiteHeader({ item, role, hold, reportOpen, onToggleReport }: Pro
             {account.status === "signedOut" && <KakaoButton scope={scopeOf(item, role)} />}
             {account.status === "signedIn" && (
               <span className="flex items-center gap-2.5 text-sm">
-                <span className="max-w-24 truncate font-semibold">{account.name}</span>
+                <Link
+                  href="/account"
+                  title="내 계정"
+                  className="max-w-24 truncate font-semibold underline-offset-4 hover:underline"
+                >
+                  {account.name}
+                </Link>
                 <Button variant="outline" size="sm" onClick={signOut}>
                   로그아웃
                 </Button>

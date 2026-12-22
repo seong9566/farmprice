@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Sans_KR } from "next/font/google";
 import { AppState } from "@/components/app-state";
+import { SiteFooter } from "@/components/site-footer";
 import "./globals.css";
 
 const noto = Noto_Sans_KR({ variable: "--font-noto", weight: ["400", "500", "600", "700"], preload: false });
@@ -18,6 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ko" className={noto.variable}>
       <body>
         <AppState>{children}</AppState>
+        <SiteFooter />
       </body>
     </html>
   );

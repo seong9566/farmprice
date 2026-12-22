@@ -28,6 +28,7 @@ beforeAll(async () => {
       as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     -- Supabase처럼 새 표를 모두에게 열어 두고, 마이그레이션이 닫는지 본다.
     alter default privileges in schema public grant all on tables to anon, authenticated;
+    alter default privileges in schema public grant execute on functions to anon, authenticated;
     insert into auth.users values ('${A}'), ('${B}');
   `);
   const folder = join(import.meta.dirname, "..", "supabase", "migrations");
@@ -69,6 +70,18 @@ it("모르는 화면 이름과 너무 큰 값은 받지 않는다", async () => 
   await expect(
     as(A, `insert into public.farm_profiles (scope, inputs) values ('beef-farm', '{"a":"${"x".repeat(9000)}"}')`),
   ).rejects.toThrow(/check/);
+});
+
+it("로그인하지 않으면 탈퇴 함수를 부를 수 없다", async () => {
+  await expect(as(null, "select public.delete_my_account()")).rejects.toThrow(/permission denied/);
+});
+
+it("탈퇴하면 본인 계정과 농장 정보만 지워진다", async () => {
+  await as(A, "select public.delete_my_account()");
+  expect((await db.query("select id from auth.users")).rows).toEqual([{ id: B }]);
+  expect((await db.query("select user_id from public.farm_profiles")).rows).toEqual([{ user_id: B }]);
+  // 지운 뒤에도 잠시 살아 있는 로그인 표시로는 다시 저장할 수 없다.
+  await expect(as(A, save("1"))).rejects.toThrow(/foreign key/);
 });
 
 it("회원을 지우면 농장 정보도 지워진다", async () => {
