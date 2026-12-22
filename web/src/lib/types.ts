@@ -9,8 +9,9 @@ export const isCrop = (item: Item): item is CropItem => item === "onion" || item
 export const itemsFor = (role: Role): Item[] => (role === "shop" ? ["beef", "pork"] : [...ITEMS]);
 
 export type Range = { mid: number; lo: number; hi: number };
-/** old: 묵은 저장분, early: 조생종, main: 햇작물 */
-export type Season = "old" | "early" | "main";
+/** old: 묵은 저장분, early: 조생종, main: 햇작물, next: 햇작물을 이듬해에 파는 저장분 */
+export const SEASONS = ["old", "early", "main", "next"] as const;
+export type Season = (typeof SEASONS)[number];
 
 /** month는 "2026-11" 꼴 */
 export type PastPoint = { month: string; wholesale: number; retail: number };

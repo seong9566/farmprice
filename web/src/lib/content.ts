@@ -24,7 +24,7 @@ export const INFO: Record<Item, Info> = {
     unit: "상품 1kg",
     tag: "정책 · 수급",
     notice: "정부가 중만생종 양파 2만 톤을 사들여 비축했어요 (2026년 6월)",
-    reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 관세청",
+    reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
     news: [
       {
         title: "정부, 중만생종 양파 2만 톤 수매해 비축",
@@ -48,7 +48,7 @@ export const INFO: Record<Item, Info> = {
     unit: "깐마늘 1kg",
     tag: "정책 · 수급",
     notice: "2027년산 마늘 심는 땅이 올해보다 1.1% 늘 것으로 조사됐어요 (2026년 12월)",
-    reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 관세청",
+    reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
     news: [
       { title: "2027년산 마늘 재배의향 조사 결과 23,082ha", date: "2026.08", url: KREI_VEG },
       {

@@ -74,17 +74,17 @@ export function Kpis({ market }: { market: Market }) {
   );
 }
 
-/** 예측 마지막 해에서 도매가가 가장 높은 달. 같은 값이 이어지면 "1~5월"로 묶는다. */
+/** 도매가가 가장 높은 달. 같은 값이 이어지면 "1~5월"로 묶고, 해를 넘기면 나중 해만 적는다. */
 function highestMonth(market: Market) {
   const now = latestOf(market);
-  const year = yearOf(market.future[market.future.length - 1].month);
+  const top = Math.max(...market.future.map((p) => p.wholesale.mid));
+  const year = yearOf(market.future.findLast((p) => p.wholesale.mid === top)!.month);
   const months = market.future.filter((p) => yearOf(p.month) === year);
-  const top = Math.max(...months.map((p) => p.wholesale.mid));
   const same = months.filter((p) => p.wholesale.mid === top).map((p) => monthOf(p.month));
   const name = same.length > 1 ? `${same[0]}~${same[same.length - 1]}월` : `${same[0]}월`;
   const change = top / now.wholesale - 1;
   return {
-    label: `${year === yearOf(now.month) ? "올해" : "내년"} ${name} 예측 도매가`,
+    label: `${year}년 ${name} 예측 도매가`,
     value: fmt(top),
     unit: "원/kg",
     note: `${monthOf(now.month)}월보다 ${pct(change)}`,
@@ -100,7 +100,7 @@ export function Report({ market }: { market: Market }) {
   const lastOld = future.filter((p) => p.season === "old").at(-1);
   const note = isCrop(item)
     ? [
-        `직접 만든 첫 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
+        `${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
         lastOld && `${monthOf(lastOld.month)}월까지는 달마다의 차이를 알기 어려워 같은 값으로 뒀어요.`,
         "단위는 원/kg이에요.",
       ]

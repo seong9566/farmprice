@@ -1,0 +1,105 @@
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from farmprice import cli, refresh
+from farmprice.collectors.base import CollectResult
+from farmprice.model import forecast as fc
+
+
+def _panel(last="2026-11", production_until=2026):
+    frames = []
+    for item in fc.ITEMS:
+        months = pd.period_range("2010-01", last, freq="M")
+        frames.append(pd.DataFrame({
+            "item": item, "month": months, "year": months.year, "area_ha": 100.0,
+            "production_t": np.where(months.year <= production_until, 1000.0, np.nan),
+            "wholesale": 1000.0, "retail": 2000.0, "import_fresh_t": 10.0}))
+    return pd.concat(frames, ignore_index=True)
+
+
+def ym(text):
+    return pd.Period(text, freq="M")
+
+
+def test_latest_cut_waits_for_every_price_and_skips_the_running_month():
+    panel = _panel("2026-12")
+    assert refresh.latest_cut(panel, date(2026, 12, 22)) == ym("2026-11")
+    panel.loc[(panel["item"] == "garlic") & (panel.month == ym("2026-11")), "retail"] = np.nan
+    assert refresh.latest_cut(panel, date(2026, 12, 22)) == ym("2026-10")
+
+
+@pytest.mark.parametrize("cut, year", [("2026-10", 2026), ("2026-11", 2027), ("2026-12", 2027), ("2027-06", 2027)])
+def test_year_moves_on_with_november_prices(cut, year):
+    assert refresh.choose_year(_panel(cut), ym(cut)) == year
+
+
+def test_keeps_the_old_year_until_the_december_outlook_is_filled():
+    panel = _panel("2027-12", production_until=2027)
+    assert refresh.choose_year(panel, ym("2027-11")) == 2027
+    with pytest.raises(refresh.RefreshError, match="재배면적"):
+        refresh.choose_year(panel, ym("2027-12"))
+
+
+def test_stops_after_july_without_the_real_harvest():
+    with pytest.raises(refresh.RefreshError, match="생산량"):
+        refresh.choose_year(_panel("2027-07"), ym("2027-07"))
+
+
+def _history(tmp_path, wholesale=1000.0):
+    path = tmp_path / "history.csv"
+    path.write_text(f"month,item,wholesale,retail\n2026-10,onion,{wholesale},2000.0\n2026-10,garlic,1000,2000\n")
+    return path
+
+
+def test_published_prices_guard(tmp_path):
+    panel = _panel()
+    refresh.check_against_published(panel, ym("2026-11"), _history(tmp_path, 1050))
+    with pytest.raises(refresh.RefreshError, match="크게 다릅니다"):
+        refresh.check_against_published(panel, ym("2026-11"), _history(tmp_path, 1500))
+    with pytest.raises(refresh.RefreshError, match="오래됐습니다"):
+        refresh.check_against_published(panel, ym("2026-09"), _history(tmp_path))
+    panel.loc[panel.month == ym("2026-11"), "wholesale"] = 9000
+    with pytest.raises(refresh.RefreshError, match="3배"):
+        refresh.check_against_published(panel, ym("2026-11"), _history(tmp_path))
+
+
+def test_import_reason_uses_the_last_published_month():
+    panel = _panel()
+    panel.loc[panel.month == ym("2026-10"), "import_fresh_t"] = 25.0
+    panel.loc[panel.month == ym("2026-11"), "import_fresh_t"] = np.nan
+    out = fc.reasons(panel, 2027).set_index(["item", "reason"]).change_pct
+    assert out["onion", "최근 3개월 수입량(최근 5년 같은 때 대비)"] == 50.0
+
+
+def test_collect_failure_never_prints_the_key(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FARMPRICE_DATA_DIR", str(tmp_path / "data"))
+
+    def broken(self, item, start, end):
+        raise OSError("https://example.test?serviceKey=SECRET")
+
+    monkeypatch.setattr(cli.COLLECTORS["monthly_price"], "collect", broken)
+    assert cli.main(["refresh", "--published", str(tmp_path)]) == 1
+    err = capsys.readouterr().err
+    assert "수집 실패: OSError" in err and "SECRET" not in err
+
+
+def test_collect_ranges_end_with_last_month(tmp_path, monkeypatch):
+    calls = {}
+
+    def fake(self, item, start, end):
+        calls[self.source] = (start, end)
+        return CollectResult(self.source, item.key, [{"a": 1}], [])
+
+    for source in ("monthly_price", "customs_trade", "kosis_area"):
+        monkeypatch.setattr(cli.COLLECTORS[source], "collect", fake)
+    settings = cli.Settings(None, None, None, None, tmp_path)
+    refresh.collect_all(settings, date(2027, 1, 5))
+    assert calls == {
+        "monthly_price": (date(2010, 1, 1), date(2026, 12, 31)),
+        "customs_trade": (date(2020, 1, 1), date(2026, 12, 31)),
+        "kosis_area": (date(2010, 1, 1), date(2026, 12, 31)),
+    }
