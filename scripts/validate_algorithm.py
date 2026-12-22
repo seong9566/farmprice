@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
 from farmprice.model.forecast import ym
 from farmprice.model.panel import build_panel, krei_december, load_raw
 
@@ -237,10 +238,8 @@ def storage_june(panel: pd.DataFrame) -> pd.DataFrame:
 
 # ---------------------------------------------------------------- 한우·돼지
 
-RETAIL_CUT = {"beef": ("등심", "1등급"), "pork": ("삼겹살", "00")}
 HEAD_ITEMS = {"beef": ("한우:마리수", "한우:마릿수", "한우:가구수", "한우:농장수"),
               "pork": ("돼지:마리수", "마릿수", "돼지:가구수", "농장수")}
-SEASON_WEIGHT = {"beef": 0.5, "pork": 1.0}
 HORIZONS = (1, 3, 6, 12)
 
 
@@ -260,16 +259,8 @@ def quarterly(raw: pd.DataFrame, old_name: str, new_name: str) -> pd.Series:
 
 
 def livestock(data_dir: Path, item: str) -> dict[str, pd.Series]:
-    a = load_raw(data_dir, "ekape_auction", item)
-    a = a[a.gradeNm == "등외제외"].assign(p=number(a.CTotAmt), n=number(a.CTotCnt), m=a.auctYmd.str[:6])
-    a = a[(a.p > 0) & (a.n > 0)]
-    a = a.assign(v=a.p * a.n).groupby("m")[["v", "n"]].sum()
-    wholesale = a.v / a.n
-    wholesale.index = pd.PeriodIndex(wholesale.index, freq="M")
-    c = load_raw(data_dir, "ekape_consumer", item)
-    cut, grade = RETAIL_CUT[item]
-    c = c[(c.itemNm == cut) & (c.grdNm == grade)]
-    retail = pd.Series(number(c.ntslPrc).values, index=pd.PeriodIndex(c.standYm, freq="M")).sort_index()
+    wholesale = ls.wholesale_prices(load_raw(data_dir, "ekape_auction", item))
+    retail = ls.retail_prices(load_raw(data_dir, "ekape_consumer", item), item)
     k = load_raw(data_dir, "kosis_area", item)
     old_head, new_head, old_farm, new_farm = HEAD_ITEMS[item]
     t = load_raw(data_dir, "customs_trade", item)
@@ -279,19 +270,11 @@ def livestock(data_dir: Path, item: str) -> dict[str, pd.Series]:
             "farms": quarterly(k, old_farm, new_farm), "volume": np.log(t.kg), "unit": np.log(t.usd / t.kg)}
 
 
-def seasonal(known: pd.Series) -> pd.Series:
-    """최근 약 5년 동안 달마다 12개월 평균보다 얼마나 높거나 낮았는지(로그)."""
-    level = known.rolling(12).mean().shift(-6)
-    d = (known - level).dropna().iloc[-60:]
-    s = d.groupby(d.index.month).mean()
-    return s - s.mean()
-
-
 def livestock_backtest(data: dict, item: str, market: str) -> pd.DataFrame:
     prices, rows = data[market], []
     for cut in prices.index[35:]:
         known = prices[prices.index <= cut]
-        s, last = seasonal(known), known.iloc[-1]
+        s, last = ls.seasonal(known), known.iloc[-1]
         # 분기 통계는 분기가 끝나고 한두 달 뒤 발표, 수입 통계는 다음 달 중순 발표
         x = {}
         for key, label in (("head", "마릿수"), ("farms", "농장 수")):
@@ -305,7 +288,7 @@ def livestock_backtest(data: dict, item: str, market: str) -> pd.DataFrame:
             m = cut + h
             move = s[m.month] - s[cut.month]
             rows.append({"cut": cut, "h": h, "month": m, "year": m.year, "actual": prices.get(m, np.nan),
-                         "design": last + SEASON_WEIGHT[item] * move, "current_price": last,
+                         "design": last + ls.SEASON_WEIGHT[item] * move, "current_price": last,
                          "last_year": known.get(m - 12, np.nan), "five_year_mean": fc._normal_price(known, m)} | x)
     return pd.DataFrame(rows).dropna(subset=["actual"]).assign(item=item, market=market)
 

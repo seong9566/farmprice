@@ -23,6 +23,7 @@ import pandas as pd
 import validate_algorithm as va
 
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
 from farmprice.model.forecast import ym
 from farmprice.model.panel import build_panel, load_raw
 
@@ -99,12 +100,12 @@ def pairs(data: Data, item: str, market: str) -> pd.DataFrame:
         else:
             if cut < prices.index[0] + 35:
                 continue
-            s = va.seasonal(prices[prices.index <= cut])
+            s = ls.seasonal(prices[prices.index <= cut])
             df = pd.DataFrame({"h": range(1, 13)})
             df["month"] = [cut + h for h in df.h]
             df["season"] = "all"
             df["season_move"] = [s[m.month] - s[cut.month] for m in df.month]
-            df["design"] = prices[cut] + va.SEASON_WEIGHT[item] * df.season_move
+            df["design"] = prices[cut] + ls.SEASON_WEIGHT[item] * df.season_move
         rows.append(df.assign(cut=cut))
     df = pd.concat(rows, ignore_index=True)
     return df.assign(item=item, market=market, actual=df.month.map(prices).astype(float),
@@ -217,7 +218,7 @@ def run_rules(data: Data, args) -> pd.DataFrame:
     for item, market in SERIES:
         df = add_simple(data, item, market, pairs(data, item, market))
         prices = data.prices[item, market]
-        seasons = {c: va.seasonal(prices[prices.index <= c]) for c in df.cut.unique()}
+        seasons = {c: ls.seasonal(prices[prices.index <= c]) for c in df.cut.unique()}
         move = np.array([seasons[c].get(m.month, np.nan) - seasons[c].get(c.month, np.nan)
                          for m, c in zip(df.month, df.cut)])
         df["season_full"], df["season_half"] = df.current + move, df.current + move / 2
