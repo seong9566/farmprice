@@ -93,6 +93,15 @@ describe("양파 계산기", () => {
     expect(view.head).toBe("1월에 kg당 1,122원 넘어야 이득이에요");
   });
 
+  it("수확이 끝나면 이듬해까지 보관 중인 것만 계산한다", () => {
+    const season = (p: { month: string }) => (p.month > "2027-12" ? ("next" as const) : ("main" as const));
+    const future = Array.from({ length: 8 }, (_, i) => ({ ...onion.future[0], month: month(31 + i) }));
+    const market = { ...onion, future: future.map((p) => ({ ...p, season: season(p) })) };
+    const { view, months } = cropView("onion", market, { ...input, mode: "grow", qty: "1,000" });
+    expect(view.choices.map((c) => c.id)).toEqual(["stored"]);
+    expect(months?.rows.map((r) => r.name)).toEqual(["지금", "9월", "10월", "11월", "12월", "1월", "2월", "3월"]);
+  });
+
   it("넓이가 비면 계산하지 않는다", () => {
     const { view, months } = cropView("onion", onion, { ...input, area: "", yield: "" });
     expect(view.ready).toBe(false);

@@ -267,13 +267,16 @@ def reasons(panel: pd.DataFrame, year: int, cut: pd.Period | None = None) -> pd.
         gap = supply.actual_gap(year) if harvested else supply.expected_gap(year)
         krei = krei_december().set_index(["item", "target_year"]).loc[(item, year)]
         d = panel[panel["item"] == item].set_index("month")
-        volume = d[[c for c in d if c.startswith("import_") and c.endswith("_t")]].sum(axis=1).rolling(3).sum()
-        usual = np.mean([volume[cut - 12 * k] for k in range(1, NORMAL_YEARS + 1)])
+        forms = d[[c for c in d if c.startswith("import_") and c.endswith("_t")]]
+        volume = forms.sum(axis=1, min_count=1).rolling(3).sum()
+        # 수입 통계가 가격보다 늦게 나오면 나온 달까지로 비교한다.
+        at = volume[volume.index <= cut].last_valid_index()
+        usual = np.mean([volume[at - 12 * k] for k in range(1, NORMAL_YEARS + 1)])
         for name, change, in_price in (
                 ("생산량(최근 5년 평균 대비)" if harvested else "예상 생산량(최근 5년 평균 대비)",
                  (np.exp(gap) - 1) * 100, True),
                 ("전년 11월 말 재고(1년 전 대비)", krei.stock_yoy_pct, False),
-                ("최근 3개월 수입량(최근 5년 같은 때 대비)", (volume[cut] / usual - 1) * 100, False)):
+                ("최근 3개월 수입량(최근 5년 같은 때 대비)", (volume[at] / usual - 1) * 100, False)):
             direction = "비슷" if abs(change) < 3 else "내릴 이유" if change > 0 else "오를 이유"
             rows.append({"item": item, "reason": name, "change_pct": round(float(change), 1),
                          "direction": direction, "in_price": in_price})

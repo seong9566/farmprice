@@ -5,13 +5,16 @@
   farmprice collect -s all -i garlic --start 2024-01-01 --end 2024-12-31 --dry-run
   farmprice panel                         # 원본을 월별 표로 합치기 (양파·마늘)
   farmprice forecast --year 2027          # 다음 해 월별 도매가·소매가 예측
+  farmprice refresh --published web/data/crops   # 새로 받아 가장 최근 달 기준으로 다시 예측
 """
 
 from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from farmprice.collectors import COLLECTORS, NotReadyError
 from farmprice.config import MissingKeyError, Settings, load_dotenv
@@ -43,6 +46,11 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("forecast", help="한 해의 월별 시세 예측")
     f.add_argument("--year", type=int, required=True, help="예측할 해")
     f.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
+    r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
+    r.add_argument("--published", type=Path, required=True, help="공개된 예측 폴더 (web/data/crops)")
+    r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
+    r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
+    r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
     return p
 
 
@@ -55,20 +63,26 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
         return 2
     out_dir = settings.data_dir / "processed"
     try:
-        panel = build_panel(settings.data_dir)
+        if args.command == "refresh":
+            panel, year, cut = _refresh(args, settings)
+            print(f"{cut} 가격까지 반영해 {year}년을 예측합니다")
+        else:
+            panel = build_panel(settings.data_dir)
         tables = {"monthly_panel": panel}
         if args.command == "forecast":
-            cut = fc.first_cut(args.year)
+            year = args.year
+            cut = fc.first_cut(year)
             if args.as_of:
-                cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
-            tested = fc.backtest(panel, args.year - 1, cut)
-            tables[f"forecast_{args.year}"] = fc.forecast(panel, args.year, tested, cut)
-            tables[f"reasons_{args.year}"] = fc.reasons(panel, args.year, cut)
-            tables[f"backtest_{args.year}"] = tested.round(
+                cut = fc.check_cut(year, fc.pd.Period(args.as_of, freq="M"))
+        if args.command != "panel":
+            tested = fc.backtest(panel, year - 1, cut)
+            tables[f"forecast_{year}"] = fc.forecast(panel, year, tested, cut)
+            tables[f"reasons_{year}"] = fc.reasons(panel, year, cut)
+            tables[f"backtest_{year}"] = tested.round(
                 {c: 0 for c in tested.select_dtypes("float").columns})
-            tables[f"accuracy_{args.year}"] = fc.accuracy(tested)
+            tables[f"accuracy_{year}"] = fc.accuracy(tested)
             print("평균 오차율(%)")
-            print(tables[f"accuracy_{args.year}"].to_string(index=False))
+            print(tables[f"accuracy_{year}"].to_string(index=False))
             print("\n예측 범위에 실제 가격이 들어온 비율(%)")
             print(fc.interval_coverage(tested).to_string(index=False))
     except (FileNotFoundError, ValueError) as exc:
@@ -80,6 +94,27 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
         table.to_csv(path, index=False)
         print(f"{len(table)}행 저장 → {path}")
     return 0
+
+
+def _refresh(args: argparse.Namespace, settings: Settings):
+    from farmprice import refresh
+    from farmprice.model.panel import build_panel
+
+    today = args.today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    if not args.skip_collect:
+        try:
+            refresh.collect_all(settings, today)
+        except (RuntimeError, ValueError) as exc:
+            raise refresh.RefreshError(f"수집 실패: {exc}") from None
+        except Exception as exc:  # 요청 주소에 든 키가 기록에 남지 않게 종류만 적는다
+            raise refresh.RefreshError(f"수집 실패: {type(exc).__name__}") from None
+    panel = build_panel(settings.data_dir, weather=False)
+    cut = refresh.latest_cut(panel, today)
+    year = refresh.choose_year(panel, cut)
+    if not args.accept_changes:
+        refresh.check_against_published(panel, cut, args.published / "history.csv")
+    # 화면의 지난 가격과 예측이 같은 달에서 이어지게 기준 달 뒤는 뺀다.
+    return panel[panel.month <= cut], year, cut
 
 
 def cmd_sources(settings: Settings) -> int:
@@ -153,7 +188,7 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     if args.command == "sources":
         return cmd_sources(settings)
-    if args.command in ("panel", "forecast"):
+    if args.command in ("panel", "forecast", "refresh"):
         return cmd_model(args, settings)
     return cmd_collect(args, settings)
 
