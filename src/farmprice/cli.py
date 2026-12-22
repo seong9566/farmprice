@@ -3,6 +3,8 @@
   farmprice sources                       # 소스 목록과 키 설정 상태
   farmprice collect -s kamis_retail -i onion --start 2015-01-01 --end 2025-12-31
   farmprice collect -s all -i garlic --start 2024-01-01 --end 2024-12-31 --dry-run
+  farmprice panel                         # 원본을 월별 표로 합치기 (양파·마늘)
+  farmprice forecast --year 2027          # 다음 해 월별 도매가·소매가 예측
 """
 
 from __future__ import annotations
@@ -36,7 +38,43 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--start", type=_parse_date, required=True)
     c.add_argument("--end", type=_parse_date, required=True)
     c.add_argument("--dry-run", action="store_true", help="호출하지 않고 보낼 요청만 출력")
+
+    sub.add_parser("panel", help="원본을 양파·마늘 월별 표 하나로 합치기")
+    f = sub.add_parser("forecast", help="전년 11월까지의 자료로 한 해의 월별 시세 예측")
+    f.add_argument("--year", type=int, required=True, help="예측할 해")
     return p
+
+
+def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        from farmprice.model.forecast import accuracy, backtest, forecast, interval_coverage
+        from farmprice.model.panel import build_panel
+    except ModuleNotFoundError as exc:
+        print(f'오류: {exc.name}이 없습니다. pip install -e ".[model]"', file=sys.stderr)
+        return 2
+    out_dir = settings.data_dir / "processed"
+    try:
+        panel = build_panel(settings.data_dir)
+        tables = {"monthly_panel": panel}
+        if args.command == "forecast":
+            tested = backtest(panel, last_year=args.year - 1)
+            tables[f"forecast_{args.year}"] = forecast(panel, args.year, tested)
+            tables[f"backtest_{args.year}"] = tested.round(
+                {c: 0 for c in tested.select_dtypes("float").columns})
+            tables[f"accuracy_{args.year}"] = accuracy(tested)
+            print("평균 오차율(%)")
+            print(tables[f"accuracy_{args.year}"].to_string(index=False))
+            print("\n예측 범위에 실제 가격이 들어온 비율(%)")
+            print(interval_coverage(tested).to_string(index=False))
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        path = out_dir / f"{name}.csv"
+        table.to_csv(path, index=False)
+        print(f"{len(table)}행 저장 → {path}")
+    return 0
 
 
 def cmd_sources(settings: Settings) -> int:
@@ -110,6 +148,8 @@ def main(argv: list[str] | None = None) -> int:
     settings = Settings.from_env()
     if args.command == "sources":
         return cmd_sources(settings)
+    if args.command in ("panel", "forecast"):
+        return cmd_model(args, settings)
     return cmd_collect(args, settings)
 
 
