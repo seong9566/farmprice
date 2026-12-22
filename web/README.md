@@ -41,7 +41,9 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 
 로그인은 농장 정보를 저장할 때만 필요합니다. 계산은 브라우저에서 하고, "내 농장 정보 저장"을 눌렀을 때만 적은 값이 서버로 갑니다.
 
-1. Supabase 프로젝트를 만들고 SQL Editor에서 `supabase/migrations/`의 파일을 실행합니다. 본인 정보만 보고 고칠 수 있는 접근 규칙이 들어 있습니다.
+1. Supabase 프로젝트를 만듭니다. 지역은 "Need a specific region?"을 눌러 서울을 고릅니다. `Enable Data API`는 켜고, `Grant API access to new tables automatically`는 끄고, `Enable RLS on new tables automatically`는 켭니다. GitHub 연결은 필요 없습니다.
+   그다음 SQL Editor에서 `supabase/migrations/`의 파일을 실행합니다. 로그인한 사용자에게 필요한 권한(GRANT)과 본인 정보만 보고 고칠 수 있는 접근 규칙(RLS)이 함께 들어 있습니다.
+   표를 새로 더할 때도 GRANT와 RLS 정책을 마이그레이션에 같이 적어야 합니다. GRANT가 없으면 `42501` 오류가 납니다.
 2. 카카오디벨로퍼스에서 앱을 만들고 비즈 앱으로 바꿉니다(사업자가 아니면 "개인 개발자 비즈 앱").
    Supabase가 카카오에 이메일 동의를 항상 요청해서, 비즈 앱이 아니면 `KOE205` 오류가 납니다
    ([supabase/auth#2574](https://github.com/supabase/auth/issues/2574)).
