@@ -1,12 +1,15 @@
 "use client";
 
 import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Answer } from "@/lib/ask/answer";
+import type { Ask } from "@/lib/ask/types";
 import { isScope, restoreInput, START_INPUTS, type Inputs, type Scope } from "@/lib/farm-inputs";
 import { getSupabase, loginEnabled } from "@/lib/supabase";
 
 export type Account =
   { status: "disabled" | "loading" | "signedOut" } | { status: "signedIn"; userId: string; name: string };
 export type SavedResult = { id: number; title: string; head: string };
+export type Talk = { id: number; question: string; ask: Ask; answer: Answer };
 
 type State = {
   inputs: Inputs;
@@ -24,6 +27,10 @@ type State = {
   results: SavedResult[];
   addResult: (title: string, head: string) => void;
   removeResult: (id: number) => void;
+  /** 시세 상담. 새것이 앞이고, 화면을 새로 고치면 사라진다. */
+  talks: Talk[];
+  addTalk: (talk: Omit<Talk, "id">) => void;
+  clearTalks: () => void;
 };
 
 const Context = createContext<State | null>(null);
@@ -76,6 +83,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
   const [loginError, setLoginError] = useState("");
   const [stored, setStored] = useState<Set<Scope>>(new Set());
   const [results, setResults] = useState<SavedResult[]>([]);
+  const [talks, setTalks] = useState<Talk[]>([]);
   const userId = account.status === "signedIn" ? account.userId : null;
   const latestInputs = useRef(inputs);
   useEffect(() => {
@@ -168,6 +176,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
     setInputs(START_INPUTS);
     setStored(new Set());
     setResults([]);
+    setTalks([]);
     writeStorage(localStorage, RESULTS_KEY, []);
   }, []);
 
@@ -210,6 +219,12 @@ export function AppState({ children }: { children: React.ReactNode }) {
     [changeResults],
   );
 
+  const addTalk = useCallback<State["addTalk"]>(
+    (talk) => setTalks((old) => [{ ...talk, id: (old[0]?.id ?? 0) + 1 }, ...old].slice(0, 5)),
+    [],
+  );
+  const clearTalks = useCallback(() => setTalks([]), []);
+
   const value = useMemo<State>(
     () => ({
       inputs,
@@ -225,6 +240,9 @@ export function AppState({ children }: { children: React.ReactNode }) {
       results,
       addResult,
       removeResult,
+      talks,
+      addTalk,
+      clearTalks,
     }),
     [
       inputs,
@@ -240,6 +258,9 @@ export function AppState({ children }: { children: React.ReactNode }) {
       results,
       addResult,
       removeResult,
+      talks,
+      addTalk,
+      clearTalks,
     ],
   );
   return <Context value={value}>{children}</Context>;
