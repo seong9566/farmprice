@@ -5,6 +5,7 @@
     python scripts/compare_methods.py --data-dir data --out data/processed/comparison run ml
     python scripts/compare_methods.py --data-dir data --out data/processed/comparison run chronos --model <폴더>
     python scripts/compare_methods.py --data-dir data --out data/processed/comparison run tuned --model <폴더>
+    python scripts/compare_methods.py --data-dir data --out data/processed/comparison run chronos3 --model <폴더>
     python scripts/compare_methods.py --data-dir data --out data/processed/comparison score
 
 `run`은 방식 묶음마다 예측값을 저장하고, `score`가 합쳐서 채점한다. 묶음끼리는 따로 동시에 돌려도 된다.
@@ -442,10 +443,10 @@ def run_chronos(data: Data, args) -> pd.DataFrame:
         q, _ = model.predict_quantiles(inputs, prediction_length=steps, quantile_levels=[0.1, 0.5, 0.9])
         return np.log(np.stack([np.asarray(x)[0] for x in q]))
 
-    if args.group == "chronos":
+    if args.group != "tuned":
         # 농산물과 축산은 함께 넣는 자료가 달라 따로 예측한다.
         parts = [[x for m, x in zip(meta, rich) if (m[0] in fc.ITEMS) == crop] for crop in (True, False)]
-        result = {"chronos": predict(pipe, plain), "chronos_all": np.concatenate([predict(pipe, p) for p in parts])}
+        result = {args.group: predict(pipe, plain), f"{args.group}_all": np.concatenate([predict(pipe, p) for p in parts])}
     else:
         tuned = np.full((len(meta), steps, 3), np.nan)
         for year in range(FIRST_CUT.year, 2027):  # 해마다 전년 말까지의 가격으로 다시 학습
@@ -477,6 +478,7 @@ def add_blends(df: pd.DataFrame) -> pd.DataFrame:
     df["blend_stats"] = df[["ets", "sarima", "theta"]].mean(axis=1, skipna=False)
     df["blend_design_ml"] = df[["design", "boost_all"]].mean(axis=1, skipna=False)
     df["blend_design_ai"] = df[["design", "chronos"]].mean(axis=1, skipna=False)
+    df["blend_design_ai3"] = df[["design", "chronos3_all"]].mean(axis=1, skipna=False)
     df["blend_mean"] = df[MEMBERS].mean(axis=1, skipna=False)
     df["blend_median"] = df[MEMBERS].median(axis=1, skipna=False)
     df["blend_weighted"] = np.nan
@@ -496,7 +498,7 @@ def lead(h: pd.Series) -> pd.Series:
 
 def score(out: Path) -> None:
     df = pd.read_pickle(out / "rules.pkl")
-    for name in ("stats", "ml", "chronos", "tuned"):
+    for name in ("stats", "ml", "chronos", "tuned", "chronos3"):
         df = df.merge(pd.read_pickle(out / f"{name}.pkl"), on=KEYS, how="left", validate="one_to_one")
     df = add_blends(df[(df.cut >= FIRST_CUT) & df.actual.notna()].reset_index(drop=True))
     skip = set(KEYS) | {"h", "season", "year", "actual"}
@@ -573,8 +575,8 @@ def main() -> None:
     parser.add_argument("--jobs", type=int, default=4)
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run")
-    run.add_argument("group", choices=["rules", "stats", "ml", "chronos", "tuned"])
-    run.add_argument("--model", help="Chronos-2 폴더")
+    run.add_argument("group", choices=["rules", "stats", "ml", "chronos", "chronos3", "tuned"])
+    run.add_argument("--model", help="Chronos-2(chronos, tuned) 또는 Chronos-3(chronos3) 폴더")
     run.add_argument("--steps", type=int, default=60, help="tuned: 해마다 추가 학습하는 횟수")
     sub.add_parser("score")
     args = parser.parse_args()
@@ -583,7 +585,8 @@ def main() -> None:
         score(args.out)
         return
     data = Data(args.data_dir)
-    runner = {"rules": run_rules, "stats": run_stats, "ml": run_ml, "chronos": run_chronos, "tuned": run_chronos}[args.group]
+    runner = {"rules": run_rules, "stats": run_stats, "ml": run_ml, "chronos": run_chronos,
+              "chronos3": run_chronos, "tuned": run_chronos}[args.group]
     runner(data, args).to_pickle(args.out / f"{args.group}.pkl")
 
 
