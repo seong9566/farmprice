@@ -41,6 +41,8 @@ class Item:
     mafra_mid: str | None = None
     # 주산지 ASOS 지점번호. 생육기 기상을 공급 변수로 쓴다.
     asos_stations: tuple[str, ...] = field(default_factory=tuple)
+    # 농진청 농업기상 관측지점명 검색어(주산지 시군). 하루 호출 한도 때문에 3곳 안팎으로 둔다.
+    agri_weather_areas: tuple[str, ...] = field(default_factory=tuple)
 
 
 ITEMS: dict[str, Item] = {
@@ -54,6 +56,7 @@ ITEMS: dict[str, Item] = {
         at_mclsf="01",  # 양파
         mafra_large="12",
         mafra_mid="01",
+        agri_weather_areas=("무안", "창녕", "함평"),
         asos_stations=(
             "165",  # 목포 (무안·신안 인근)
             "261",  # 해남
@@ -72,6 +75,7 @@ ITEMS: dict[str, Item] = {
         at_mclsf="09",  # 마늘
         mafra_large="12",
         mafra_mid="09",
+        agri_weather_areas=("의성", "고흥", "창녕"),
         asos_stations=(
             "278",  # 의성
             "262",  # 고흥

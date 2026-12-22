@@ -315,3 +315,47 @@ def test_livestock_farms_chunks_and_filters(settings):
         ("한우", "19000101", "20000101"), ("한우", "20000101", "20010101"), ("한우", "20010101", "20010701"),
         ("육우", "19000101", "20000101"), ("육우", "20000101", "20010101"), ("육우", "20010101", "20010701"),
     ]
+
+
+def test_monthly_price_uses_year_month_range(settings):
+    from farmprice.collectors.monthly_price import MonthlyPriceCollector
+
+    reqs = MonthlyPriceCollector(settings).plan(ONION, date(2023, 3, 1), date(2024, 2, 1))
+    assert reqs[0].url.endswith("/B552845/perYearMonth/price")
+    assert reqs[0].params["cond[exmn_ym::GTE]"] == "202303"
+    assert reqs[1].params["cond[exmn_ym::LTE]"] == "202402"
+    assert reqs[0].params["cond[item_cd::EQ]"] == "245"
+
+
+def test_agri_weather_one_request_per_area_and_month(settings):
+    from farmprice.collectors.agri_weather import AgriWeatherCollector, month_iter
+
+    assert list(month_iter(date(2024, 11, 5), date(2025, 1, 1))) == [(2024, 11), (2024, 12), (2025, 1)]
+    reqs = AgriWeatherCollector(settings).plan(GARLIC, date(2024, 11, 1), date(2025, 1, 31))
+    assert len(reqs) == 3 * len(GARLIC.agri_weather_areas)
+    assert reqs[0].params["obsr_Spot_Nm"] == "의성"
+    assert reqs[0].params["search_Month"] == "11"
+
+
+def test_agri_weather_parses_xml_payload(settings):
+    from farmprice.collectors.agri_weather import AgriWeatherCollector
+    from farmprice.httpclient import xml_to_dict
+
+    xml = ("<response><header><result_Code>200</result_Code><result_Msg>정상</result_Msg></header>"
+           "<body><rcdcnt>1</rcdcnt><page_No>1</page_No><total_Count>1</total_Count><items>"
+           "<item><stn_Name>무안군 현경면</stn_Name><date>2024-05-01</date><rn>0.5</rn></item>"
+           "</items></body></response>")
+    records, total = AgriWeatherCollector(settings).parse(xml_to_dict(xml))
+    assert total == 1 and records[0]["stn_Name"] == "무안군 현경면"
+    with pytest.raises(RuntimeError, match="204"):
+        AgriWeatherCollector(settings).parse(xml_to_dict(
+            "<response><header><result_Code>204</result_Code><result_Msg>필수 요청변수 미입력</result_Msg></header></response>"))
+
+
+def test_nias_report_only_once_for_livestock(settings):
+    from farmprice.collectors.nias_report import NiasReportCollector
+
+    c = NiasReportCollector(settings)
+    assert c.plan(ITEMS["pork"], date(2022, 1, 1), date(2022, 12, 31)) == []
+    req = c.plan(ITEMS["beef"], date(2022, 1, 1), date(2022, 12, 31))[0]
+    assert req.url.endswith("/getList_api1") and req.params["startDate"] == "20220101"

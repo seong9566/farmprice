@@ -76,7 +76,7 @@ def xml_to_dict(text: str) -> Any:
 def fetch_json(
     req: Request,
     session: requests.Session | None = None,
-    retries: int = 5,
+    retries: int = 8,
     backoff: float = 1.0,
     timeout: float = 60.0,
     xml: bool = False,
@@ -113,5 +113,5 @@ def fetch_json(
                 raise
             last_exc = exc
             if attempt < retries - 1:
-                time.sleep(backoff * (2**attempt))
+                time.sleep(min(backoff * (2**attempt), 15))
     raise ApiError(f"{retries}회 시도 후 실패: {req.display()}") from last_exc
