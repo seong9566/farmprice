@@ -440,8 +440,14 @@ def run_chronos(data: Data, args) -> pd.DataFrame:
             rich.append({"target": y, "past_covariates": p, "future_covariates": f})
 
     def predict(model, inputs):
-        q, _ = model.predict_quantiles(inputs, prediction_length=steps, quantile_levels=[0.1, 0.5, 0.9])
-        return np.log(np.stack([np.asarray(x)[0] for x in q]))
+        # cross_learning을 켜면 한 묶음의 다른 예측 시점(미래 가격)을 서로 본다. Chronos-3는 기본이 켜짐이라 꼭 끈다.
+        done = []
+        for i in range(0, len(inputs), 100):
+            q, _ = model.predict_quantiles(inputs[i:i + 100], prediction_length=steps, cross_learning=False,
+                                           quantile_levels=[0.1, 0.5, 0.9])
+            done += [np.asarray(x)[0] for x in q]
+            print(f"{args.group} {len(done)}/{len(inputs)}", flush=True)
+        return np.log(np.stack(done))
 
     if args.group != "tuned":
         # 농산물과 축산은 함께 넣는 자료가 달라 따로 예측한다.
