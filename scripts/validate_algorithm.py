@@ -3,7 +3,7 @@
     python scripts/validate_algorithm.py --data-dir data --out data/processed/algorithm
 
 각 예측은 그 시점까지 나온 가격과 발표만 쓴다. 결과로 crop_accuracy, crop_factors,
-livestock_accuracy, livestock_factors, livestock_events, storage_rule, storage_yearly csv를 만든다.
+livestock_accuracy, livestock_factors, livestock_events, storage_rule, storage_yearly, storage_june csv를 만든다.
 """
 
 from __future__ import annotations
@@ -204,6 +204,37 @@ def storage(panel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     return summary.round(3), yearly.round(3)
 
 
+def storage_june(panel: pd.DataFrame) -> pd.DataFrame:
+    """양파를 6월에 캐는 농가에 같은 기준을 언제부터 쓸 수 있는지. 심은 뒤(전년 12월)와 캔 직후(7월 초)를 비교한다.
+
+    전년 12월에는 6월 가격도 예측이므로, 파는 달과 6월에 같은 해의 오차를 함께 대입한다.
+    """
+    model = fc.CropModel(panel, "onion", "wholesale")
+
+    def net(log_price, months):
+        return np.exp(log_price) * FARM_SHARE["onion"] * (1 - LOSS["onion"]) ** months - STORE_COST * months
+
+    rows = []
+    for origin, shift, month in (("전년 12월", -1, 11), ("7월 초", 0, 6)):
+        runs, errors = {}, {}
+        for year in range(TRAIN_FROM + 1, 2027):
+            run = model.predict(year, ym(year + shift, month)).set_index("month").log_price
+            if month == 6:
+                run[ym(year, 6)] = model.prices[ym(year, 6)]
+            runs[year] = {m: run[ym(year, m)] for m in range(6, 13)}
+            errors[year] = {m: model.prices.get(ym(year, m), np.nan) - runs[year][m] for m in range(6, 13)}
+        for year in range(FIRST_YEAR, 2027):
+            run, now = runs[year], net(runs[year][6], 0)
+            best = max(range(7, 13), key=lambda m: net(run[m], m - 6))
+            chance = np.mean([net(run[best] + errors[y][best], best - 6) > net(run[6] + errors[y][6], 0)
+                              for y in range(TRAIN_FROM + 1, year)])
+            real = {m: run[m] + errors[year][m] for m in (6, best)}
+            rows.append({"origin": origin, "crop_year": year, "month": best, "chance": chance,
+                         "expected": net(run[best], best - 6) / now - 1,
+                         "actual": net(real[best], best - 6) / net(real[6], 0) - 1})
+    return pd.DataFrame(rows).round(3)
+
+
 # ---------------------------------------------------------------- 한우·돼지
 
 RETAIL_CUT = {"beef": ("등심", "1등급"), "pork": ("삼겹살", "00")}
@@ -337,6 +368,7 @@ def main() -> None:
     results = {
         "crop_accuracy": crop_accuracy(crops), "crop_factors": crop_factors(panel, crops),
         "storage_rule": rule, "storage_yearly": yearly,
+        "storage_june": storage_june(panel),
         "livestock_accuracy": errors.groupby(["item", "market", "h"], sort=False)[methods].mean().round(1)
         .join(errors.groupby(["item", "market", "h"]).size().rename("n")).reset_index(),
         "livestock_factors": livestock_factors(animals), "livestock_events": livestock_events(animals),
