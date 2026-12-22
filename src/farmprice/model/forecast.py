@@ -173,7 +173,7 @@ class CropModel:
                 value = supply_only + CARRY[self.item] ** h * now_gap
             rows.append({"item": self.item, "market": self.market, "target_year": year, "cut": cut,
                          "month": month, "h": h, "season": name, "log_price": value,
-                         "supply_only": supply_only, "log_current": last,
+                         "supply_only": supply_only, "now_gap": now_gap, "log_current": last,
                          "log_normal": _normal_price(known, month)})
         return pd.DataFrame(rows)
 
