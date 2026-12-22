@@ -60,11 +60,11 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 
 저장소를 연결해 Deploy를 누르면 바로 인터넷에 공개됩니다. 그 뒤로는 `main`에 병합할 때마다 공개 화면이 바뀝니다.
 
-1. `src/lib/site.ts`에 운영자 이름, 연락처, 데이터베이스 위치, 처리방침 시행일을 적습니다. 비어 있으면 공개 배포의 빌드가 멈춥니다.
+1. `src/lib/site.ts`의 운영자 이름, 데이터베이스 위치, 처리방침 시행일이 맞는지 봅니다. 연락처는 저장소에 적지 않고 5번의 `PRIVACY_CONTACT`로 넣습니다. 비어 있으면 공개 배포의 빌드가 멈춥니다.
 2. Supabase SQL Editor에서 `supabase/migrations/20261222010000_delete_my_account.sql`(회원 탈퇴)까지 실행했는지 확인합니다.
-3. [vercel.com](https://vercel.com)에 GitHub 계정으로 가입하고 Hobby(무료)를 고릅니다. 무료 요금제는 [개인적·비상업적 용도](https://vercel.com/legal/terms)에만 쓸 수 있습니다.
+3. [vercel.com](https://vercel.com)에 GitHub 계정으로 가입하고 Hobby(무료)를 고릅니다. 무료 요금제는 [개인적·비상업적 용도](https://vercel.com/legal/terms)에만 쓸 수 있어서, 유료화하기 전에 Pro로 바꿔야 합니다.
 4. New Project에서 `farmprice` 저장소를 Import하고, Root Directory를 `web`으로 바꿉니다.
-5. Environment Variables에 `.env.local`과 같은 두 값(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)을 넣고 Deploy를 누릅니다.
+5. Environment Variables에 `.env.local`과 같은 두 값(`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`)과 처리방침에 보일 연락처(`PRIVACY_CONTACT`)를 넣고 Deploy를 누릅니다. 나중에 값을 바꾸면 다시 배포해야 화면에 반영됩니다.
 6. 나온 주소를 Supabase의 Authentication > URL Configuration에 넣습니다. Site URL에는 `https://주소`, Redirect URLs에는 `https://주소/**`를 넣습니다. 이 단계를 빼면 로그인 뒤 사이트로 돌아오지 못합니다.
 7. 공개 주소에서 로그인, 저장, 새로 고침, 회원 탈퇴를 확인합니다.
 
