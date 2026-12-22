@@ -27,15 +27,34 @@ cd web && npm run data:sync -- <결과 폴더>       # 웹이 읽는 곳으로 �
 npm test                                       # 빠진 달이나 뒤집힌 범위가 있으면 실패
 ```
 
+양파·마늘은 GitHub Actions가 매일 새 가격을 확인해 자동으로 바꿉니다([docs/forecast.md](../docs/forecast.md#자동-갱신)). 위 순서는 손으로 바꿀 때만 씁니다.
+
 옮긴 파일을 커밋해 배포하면 화면이 바뀝니다. 저장소가 공개라 지난 가격은 화면에 쓰는 칸만 옮깁니다.
 
 사람이 직접 고치는 것:
 
 - `data/livestock.json`: 한우·돼지 지난 가격과 KREI 전망. 큰 가축 질병으로 예측을 멈출 때는 `hold`를 `true`로 바꿉니다.
 - `src/lib/content.ts`: 위쪽 알림, 소식, 한우·돼지 이유, 부위별 소매가, 명절
+- `src/lib/outbreaks.ts`: 한우·돼지 전염병 안내와 과거 사례. 새 발생이 나오면 `OUTBREAKS`를 고친다
 - `src/lib/calc/`: 계산기 처음 값과 출처. `crop.ts`의 `FACTS`는 평균 수확량과 손실률입니다.
 
 수확 뒤의 보관 권고(더 남은 해 70% 이상)는 아직 넣지 않았습니다. 양파 7월 초, 마늘 8월 초 예측부터 넣을 예정입니다.
+
+## 시세 상담
+
+"양파 5톤 언제 팔까요?" 같은 질문을 `src/lib/ask/`가 두 단계로 답합니다.
+
+1. 질문을 정해진 칸(품목, 달, 양 등)으로 옮깁니다. AI를 켜면 서버(`/api/ask`)가 Claude Haiku 5.5에 맡기고, 꺼져 있거나 실패하면 `rules.ts`의 규칙으로 옮깁니다.
+2. `answer.ts`가 예측 파일과 계산기로 답을 만듭니다. AI는 가격이나 금액을 만들지 않습니다. 수확 전과 묵은 저장분에는 판매 시점을 권하지 않습니다.
+
+AI 켜는 순서:
+
+1. AI를 켜기 전에 이 코드를 먼저 배포해 처리방침의 "곧 바뀌는 내용"이 보이게 합니다.
+2. [Claude Console](https://platform.claude.com)에서 크레딧을 조금만 충전하고 자동 충전(auto-reload)은 켜지 않습니다. 크레딧이 떨어지면 AI만 멈추고 규칙으로 답하므로, 누가 질문을 쏟아부어도 충전한 금액까지만 나갑니다.
+3. API 키를 만들어 Vercel의 Environment Variables에 `ANTHROPIC_API_KEY`(Sensitive로 표시)와 `AI_START_DATE`(처리방침 시행일)를 Production에만 넣고 다시 배포합니다.
+4. 상담 카드 제목이 "AI 시세 상담"으로 바뀌고, 처리방침에 Anthropic 칸이 생겼는지 확인합니다.
+
+키는 코드, 저장소, 채팅에 남기지 않습니다. 끄려면 `ANTHROPIC_API_KEY`를 지우고 다시 배포합니다.
 
 ## 로그인과 농장 정보 (Supabase + 카카오)
 

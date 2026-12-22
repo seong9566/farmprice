@@ -43,6 +43,8 @@ class Collector(ABC):
     rows_per_page: int = 1000
     # 받을 수 있는 품목 종류 (Item.kind). 대부분 농산물 전용이다.
     item_kinds: tuple[str, ...] = ("crop",)
+    # 전체 건수보다 적게 받고 끝나면 오류로 볼지. 전체 건수가 정확한 API에만 켠다.
+    strict_total: bool = False
     # XML로만 응답하는 API면 True
     xml_response: bool = False
 
@@ -121,6 +123,8 @@ class Collector(ABC):
             )
             yield records
             seen += len(records)
+            if self.strict_total and not records and total and seen < total:
+                raise RuntimeError(f"{self.source}: {total}건 중 {seen}건만 받았습니다")
             if not records or total is None or seen >= total:
                 return
             page += 1

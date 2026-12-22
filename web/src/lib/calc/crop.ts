@@ -100,9 +100,10 @@ function growSteps(future: FuturePoint[], harvest: FuturePoint) {
   return { steps, early };
 }
 
-/** 창고에 있는 묵은 저장분을 팔 수 있는 달 */
+/** 창고에 있는 것을 팔 수 있는 달. 햇작물이 나오기 전에는 묵은 저장분, 나온 뒤에는 햇작물을 본다. */
 function storedSteps(future: FuturePoint[], now: number): Step[] {
-  const cut = future.findIndex((p) => p.season !== "old");
+  const kind = future[0].season;
+  const cut = kind === "old" || kind === "early" ? future.findIndex((p) => p.season !== kind) : -1;
   return [
     { n: 0, key: 0, name: "지금", price: { mid: now, lo: now, hi: now } },
     ...future
@@ -114,14 +115,15 @@ function storedSteps(future: FuturePoint[], now: number): Step[] {
 export function cropView(item: CropItem, market: Market, input: CropInput): CropView {
   const onion = item === "onion";
   const facts = FACTS[item];
-  const grow = input.mode === "grow";
   const latest = latestOf(market);
   const now = latest.wholesale;
-  const harvestYear = yearOf(market.future[market.future.length - 1].month);
+  const harvestYear = yearOf((market.future.findLast((p) => p.season !== "next") ?? market.future[0]).month);
   const harvests = facts.harvestMonths.flatMap((m) => {
     const point = market.future.find((p) => yearOf(p.month) === harvestYear && monthOf(p.month) === m);
     return point ? [{ m, point }] : [];
   });
+  // 올해 수확이 끝나면 다음 해 예측이 나올 때까지 보관 중인 것만 계산한다.
+  const grow = input.mode === "grow" && harvests.length > 0;
   const harvest = harvests.find(({ m }) => String(m) === input.harvest) ?? harvests[harvests.length - 1];
 
   // 심은 양과 수확량
@@ -295,14 +297,16 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     : `${grow ? `${base.key}월 값은 그대로이고 ${current.name} 값만 ` : "값이 "}낮게 나오면 ${sign(current.low - base.net)}, 높게 나오면 ${sign(current.high - base.net)}이에요.`;
   const adviceNote = grow
     ? "수확 전 미리 보기라 언제 팔지는 권하지 않아요."
-    : `${all[all.length - 1].name}까지는 어느 달에 오를지 예측하기 어려워 판매 시점을 권하지 않아요.`;
+    : market.future[0].season === "old"
+      ? `${all[all.length - 1].name}까지는 어느 달에 오를지 예측하기 어려워 판매 시점을 권하지 않아요.`
+      : "언제 팔지는 아직 권하지 않아요.";
   const ready = !needPrice && quantity > 0;
 
   const view: CalcView = {
     title: "출하 · 보관 수익 계산기",
     question: "지금 어떤 상황이세요?",
     choices: [
-      { id: "grow", t: "심어서 키우는 중", on: grow },
+      ...(harvests.length ? [{ id: "grow", t: "심어서 키우는 중", on: grow }] : []),
       { id: "stored", t: "수확해서 보관 중", on: !grow },
     ],
     choiceName: grow ? "심어서 키우는 중" : "수확해서 보관 중",

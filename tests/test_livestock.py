@@ -50,3 +50,15 @@ def test_forecast_has_ordered_range_for_every_month():
     assert out.groupby(["item", "market"]).size().eq(13).all()
     assert ((out.low <= out.mid) & (out.mid <= out.high)).all()
     assert (out[out.market == "wholesale"].mid % 10 == 0).all()
+
+
+def test_outbreak_widens_only_near_pork_months():
+    p = panel()
+    p["wholesale"] *= np.exp(np.random.default_rng(0).normal(0, 0.03, len(p)))
+    tested, cut = ls.backtest(p), pd.Period("2025-11", freq="M")
+    usual = ls.forecast(p, 2026, tested, cut)
+    wide = ls.forecast(p, 2026, tested, cut, pd.Period("2025-12", freq="M"))
+    assert (usual.mid == wide.mid).all()
+    changed = wide[(usual.high != wide.high) & (wide.market == "wholesale")]
+    assert set(changed["item"]) == {"pork"}
+    assert changed.month.astype(str).tolist() == ["2026-01", "2026-02", "2026-03", "2026-04"]

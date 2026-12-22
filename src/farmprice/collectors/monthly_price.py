@@ -31,6 +31,7 @@ class MonthlyPriceCollector(Collector):
     rows_param = "numOfRows"
     # 1000행씩 받으면 서버가 자주 끊긴다. 작게 나눠 받는다.
     rows_per_page = 300
+    strict_total = True
     # 축산물 부류(500)에는 닭고기·계란만 있고 소·돼지는 없다 (2026-12 확인).
     item_kinds = ("crop",)
 

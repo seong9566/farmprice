@@ -5,18 +5,25 @@ import { cropView, editCrop } from "@/lib/calc/crop";
 import { editLive, liveChoices, liveView } from "@/lib/calc/view";
 import { INFO } from "@/lib/content";
 import type { CropScope, LiveScope } from "@/lib/farm-inputs";
-import { isCrop, type CropItem, type LiveItem, type Market, type Role } from "@/lib/types";
+import { isCrop, type CropItem, type Item, type LiveItem, type Market, type Role } from "@/lib/types";
+import type { Markets } from "@/lib/ask/types";
 import { useAppState } from "./app-state";
+import { AskPanel } from "./ask-panel";
 import { Calculator } from "./calculator";
+import { OutbreakCard } from "./outbreak-card";
 import { PriceChart } from "./price-chart";
 import { CutPrices, FarmOverview, FeastPrices, Kpis, Months, ReasonsAndNews, Report } from "./sections";
 import { SiteHeader } from "./site-header";
 
-export function PriceScreen({ market, role }: { market: Market; role: Role }) {
-  const { item, hold } = market;
+type ScreenProps = { item: Item; role: Role; markets: Markets; ai: boolean };
+
+export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
+  const market = markets[item];
+  const { hold } = market;
   const info = INFO[item];
   const crop = isCrop(item);
   const [report, setReport] = useState(false);
+  const ask = <AskPanel item={item} role={role} markets={markets} ai={ai} />;
   return (
     <div className="min-h-screen min-w-[1200px]">
       <SiteHeader item={item} role={role} hold={hold} reportOpen={report} onToggleReport={() => setReport(!report)} />
@@ -36,7 +43,11 @@ export function PriceScreen({ market, role }: { market: Market; role: Role }) {
           <Kpis market={market} />
         </div>
         {report && <Report market={market} />}
-        {crop ? <CropBody item={item} market={market} /> : <LiveBody item={item} role={role} market={market} />}
+        {crop ? (
+          <CropBody item={item} market={market} ask={ask} />
+        ) : (
+          <LiveBody item={item} role={role} market={market} ask={ask} />
+        )}
       </main>
     </div>
   );
@@ -51,7 +62,7 @@ function Columns({ left, right }: { left: React.ReactNode; right: React.ReactNod
   );
 }
 
-function CropBody({ item, market }: { item: CropItem; market: Market }) {
+function CropBody({ item, market, ask }: { item: CropItem; market: Market; ask: React.ReactNode }) {
   const { inputs, setInput } = useAppState();
   const scope: CropScope = `${item}-farm`;
   const { view, months } = cropView(item, market, inputs[scope]);
@@ -60,6 +71,7 @@ function CropBody({ item, market }: { item: CropItem; market: Market }) {
     <Columns
       left={
         <>
+          {ask}
           <PriceChart market={market} />
           {months && <Months {...months} onPick={(key) => edit("sel", String(key))} />}
           <ReasonsAndNews market={market} />
@@ -70,7 +82,7 @@ function CropBody({ item, market }: { item: CropItem; market: Market }) {
   );
 }
 
-function LiveBody({ item, role, market }: { item: LiveItem; role: Role; market: Market }) {
+function LiveBody({ item, role, market, ask }: { item: LiveItem; role: Role; market: Market; ask: React.ReactNode }) {
   const { inputs, setInput } = useAppState();
   const scope: LiveScope = `${item}-${role}`;
   const { view, overview } = liveView(item, role, market, inputs[scope]);
@@ -84,7 +96,9 @@ function LiveBody({ item, role, market }: { item: LiveItem; role: Role; market: 
     <Columns
       left={
         <>
+          {ask}
           <PriceChart market={market} />
+          <OutbreakCard item={item} />
           {role === "shop" ? (
             <>
               <CutPrices item={item} />

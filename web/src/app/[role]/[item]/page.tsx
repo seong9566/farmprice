@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PriceScreen } from "@/components/price-screen";
 import { INFO } from "@/lib/content";
-import { getMarket } from "@/lib/market";
+import { getMarkets } from "@/lib/market";
+import { AI } from "@/lib/site";
 import { itemsFor, type Item, type Role } from "@/lib/types";
 
 const ROLES: Role[] = ["farm", "shop"];
@@ -26,5 +27,5 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function Page({ params }: Params) {
   const { role, item } = await parse(params);
-  return <PriceScreen role={role} market={getMarket(item)} />;
+  return <PriceScreen item={item} role={role} markets={getMarkets()} ai={AI.enabled} />;
 }

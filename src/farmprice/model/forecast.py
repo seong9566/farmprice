@@ -178,6 +178,20 @@ class CropModel:
         return pd.DataFrame(rows)
 
 
+def restart(df: pd.DataFrame, item: str, cut: pd.Period, now: float) -> pd.Series:
+    """predict 결과를 cut 다음 달 가격이 now(로그)인 것으로 보고 한 달 뒤에서 다시 시작한다.
+
+    생산량은 predict에 쓴 것을 그대로 쓴다. 7월 중순에 7월 말 발표를 미리 쓰지 않기 위해서다.
+    """
+    gap = now - df.supply_only[df.h == 1].iloc[0]
+    out = df.supply_only + CARRY[item] ** (df.h - 1) * gap
+    out = out.where(df.season != "next", (now + df.supply_only) / 2 if cut.month < 11 else now)
+    keeps = (df.season == "old") | (df.h == 1)
+    if item == "garlic" and PRODUCTION_KNOWN <= cut.month < 11:
+        keeps |= True
+    return out.where(~keeps, now)
+
+
 def first_cut(year: int) -> pd.Period:
     return ym(year - 1, 11)
 
@@ -245,11 +259,22 @@ def interval_coverage(tested: pd.DataFrame) -> pd.DataFrame:
 
 
 def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
-             cut: pd.Period | None = None) -> pd.DataFrame:
-    """중간값과 낮은값·높은값(원/kg, 10원 단위)."""
+             cut: pd.Period | None = None,
+             moves: dict[tuple[str, str], float] | None = None) -> pd.DataFrame:
+    """중간값과 낮은값·높은값(원/kg, 10원 단위).
+
+    moves는 (품목, 시장)별로 cut 다음 달의 최근 가격이 cut보다 오른 정도(로그). 있으면 그 가격에서 출발한다.
+    """
     cut = cut or first_cut(year)
     spread = _spread(tested)
-    frames = [CropModel(panel, item, market).predict(year, cut) for item in ITEMS for market in MARKETS]
+    frames = []
+    for item in ITEMS:
+        for market in MARKETS:
+            part = CropModel(panel, item, market).predict(year, cut)
+            move = (moves or {}).get((item, market))
+            if move is not None:
+                part["log_price"] = restart(part, item, cut, part.log_current.iloc[0] + move)
+            frames.append(part)
     df = pd.concat(frames, ignore_index=True)
     width = np.array([spread[key] for key in zip(df["item"], df.market, df.season)])
     for column, shift in (("mid", 0), ("low", -width), ("high", width)):
@@ -267,13 +292,16 @@ def reasons(panel: pd.DataFrame, year: int, cut: pd.Period | None = None) -> pd.
         gap = supply.actual_gap(year) if harvested else supply.expected_gap(year)
         krei = krei_december().set_index(["item", "target_year"]).loc[(item, year)]
         d = panel[panel["item"] == item].set_index("month")
-        volume = d[[c for c in d if c.startswith("import_") and c.endswith("_t")]].sum(axis=1).rolling(3).sum()
-        usual = np.mean([volume[cut - 12 * k] for k in range(1, NORMAL_YEARS + 1)])
+        forms = d[[c for c in d if c.startswith("import_") and c.endswith("_t")]]
+        volume = forms.sum(axis=1, min_count=1).rolling(3).sum()
+        # 수입 통계가 가격보다 늦게 나오면 나온 달까지로 비교한다.
+        at = volume[volume.index <= cut].last_valid_index()
+        usual = np.mean([volume[at - 12 * k] for k in range(1, NORMAL_YEARS + 1)])
         for name, change, in_price in (
                 ("생산량(최근 5년 평균 대비)" if harvested else "예상 생산량(최근 5년 평균 대비)",
                  (np.exp(gap) - 1) * 100, True),
                 ("전년 11월 말 재고(1년 전 대비)", krei.stock_yoy_pct, False),
-                ("최근 3개월 수입량(최근 5년 같은 때 대비)", (volume[cut] / usual - 1) * 100, False)):
+                ("최근 3개월 수입량(최근 5년 같은 때 대비)", (volume[at] / usual - 1) * 100, False)):
             direction = "비슷" if abs(change) < 3 else "내릴 이유" if change > 0 else "오를 이유"
             rows.append({"item": item, "reason": name, "change_pct": round(float(change), 1),
                          "direction": direction, "in_price": in_price})

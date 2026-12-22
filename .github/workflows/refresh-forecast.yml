@@ -1,0 +1,77 @@
+name: 시세 예측 갱신
+
+# 새 달 가격은 다음 달 3일에 나오기도 하고 한 달 넘게 늦기도 해서 매일 확인한다.
+# 결과가 바뀐 날에만 main에 커밋하고, Vercel이 그 커밋을 배포한다.
+on:
+  schedule:
+    - cron: "17 22 * * *" # 한국 시간 오전 7시 17분
+  push:
+    branches: [main]
+    paths:
+      - src/farmprice/model/**
+      - src/farmprice/refresh.py
+      - .github/workflows/refresh-forecast.yml
+  workflow_dispatch:
+    inputs:
+      accept_changes:
+        description: 이미 공개한 가격과 크게 달라도 받아들이기
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-forecast
+
+jobs:
+  refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[model]"
+
+      - name: 새로 받아 다시 예측
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+          FARMPRICE_DATA_DIR: ${{ runner.temp }}/data
+          ACCEPT: ${{ inputs.accept_changes && '--accept-changes' || '' }}
+        run: farmprice refresh --published web/data/crops $ACCEPT
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: 웹 파일로 옮기기
+        id: sync
+        run: |
+          node web/scripts/sync-forecast.mjs "$RUNNER_TEMP/data/processed"
+          if git diff --quiet -- web/data/crops; then
+            echo "바뀐 값이 없습니다" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 웹이 읽을 수 있는지 확인
+        if: steps.sync.outputs.changed
+        working-directory: web
+        run: |
+          npm ci
+          npm test
+
+      - name: main에 올리기
+        if: steps.sync.outputs.changed
+        run: |
+          month=$(tail -n +2 web/data/crops/history.csv | cut -d, -f1 | sort | tail -1)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/data/crops
+          git commit -m "양파·마늘 예측 자동 갱신 ($month 가격까지)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "$month 가격까지 반영해 올렸습니다" >> "$GITHUB_STEP_SUMMARY"

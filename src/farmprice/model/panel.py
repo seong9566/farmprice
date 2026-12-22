@@ -110,15 +110,17 @@ def krei_december() -> pd.DataFrame:
         return pd.read_csv(f)
 
 
-def build_panel(data_dir: Path) -> pd.DataFrame:
+def build_panel(data_dir: Path, weather: bool = True) -> pd.DataFrame:
+    """weather=False면 예측 계산에 쓰지 않는 기상 원본 없이 만든다."""
     frames = []
     outlook = krei_december().set_index(["item", "target_year"])[["area_yoy_pct", "stock_yoy_pct"]]
     for item in ITEMS:
         prices = monthly_prices(load_raw(data_dir, "monthly_price", item), item)
         panel = prices.join(monthly_imports(load_raw(data_dir, "customs_trade", item)))
-        panel = panel.join(
-            monthly_weather(load_raw(data_dir, "asos", item), prices.index.max())
-        )
+        if weather:
+            panel = panel.join(
+                monthly_weather(load_raw(data_dir, "asos", item), prices.index.max())
+            )
         panel.insert(0, "item", item)
         panel.insert(1, "year", panel.index.year)
         panel.insert(2, "mon", panel.index.month)
