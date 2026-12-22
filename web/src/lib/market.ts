@@ -4,7 +4,7 @@ import { join } from "node:path";
 import livestock from "../../data/livestock.json";
 import { LIVE_REASONS } from "./content";
 import { parseCrop, type CropFiles } from "./parse-crop";
-import { isCrop, type Item, type Market } from "./types";
+import { isCrop, ITEMS, type Item, type Market } from "./types";
 
 const read = (name: string) => readFileSync(join(process.cwd(), "data", "crops", name), "utf8");
 let files: CropFiles | undefined;
@@ -40,3 +40,6 @@ export function getMarket(item: Item): Market {
     nextYearAverage: data.nextYearAverage,
   };
 }
+
+export const getMarkets = () =>
+  Object.fromEntries(ITEMS.map((item) => [item, getMarket(item)])) as Record<Item, Market>;

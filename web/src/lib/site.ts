@@ -10,6 +10,15 @@ export const OPERATOR = {
   effectiveDate: "2026년 12월 22일",
 };
 
+/**
+ * AI 상담을 켰는지. 키와 시작일이 모두 있어야 켜진다.
+ * 시작일은 처리방침에 보이고, 처리방침에 먼저 알린 뒤에 켜려고 따로 받는다.
+ */
+export const AI = {
+  startDate: (process.env.AI_START_DATE ?? "").trim(),
+  enabled: Boolean(process.env.ANTHROPIC_API_KEY?.trim() && process.env.AI_START_DATE?.trim()),
+};
+
 /** 빈칸이 있는 처리방침이 인터넷에 공개되지 않게 공개 배포의 빌드를 멈춘다. */
 export function assertReadyToPublish(operator: Record<string, string>, vercelEnv: string | undefined) {
   if (vercelEnv !== "production") return;
