@@ -55,7 +55,7 @@ def test_only_months_after_a_gap_are_used():
 def test_forecast_has_ordered_range_for_every_month():
     p = panel()
     p["wholesale"] *= np.exp(np.random.default_rng(0).normal(0, 0.03, len(p)))
-    out = ls.forecast(p, 2026, ls.backtest(p, hold), pd.Period("2025-11", freq="M"), hold)
+    out = ls.forecast(p, pd.Period("2026-12", freq="M"), ls.backtest(p, hold), pd.Period("2025-11", freq="M"), hold)
     assert out.groupby(["item", "market"]).size().eq(13).all()
     assert ((out.low <= out.mid) & (out.mid <= out.high)).all()
     assert (out[out.market == "wholesale"].mid % 10 == 0).all()

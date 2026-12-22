@@ -33,7 +33,7 @@ npm test                                       # 빠진 달이나 뒤집힌 범�
 
 사람이 직접 고치는 것:
 
-- 한우·돼지: `farmprice livestock` 결과가 `data/livestock/`로 함께 옮겨집니다. 큰 가축 질병으로 예측을 멈출 때는 `src/lib/content.ts`의 `HOLD`를 `true`로 바꿉니다.
+- 한우·돼지: `farmprice livestock` 결과가 `data/livestock/`로 함께 옮겨집니다. 양파·마늘처럼 매일 자동으로 바뀝니다. 큰 가축 질병으로 예측을 멈출 때는 `src/lib/content.ts`의 `HOLD`를 `true`로 바꿉니다.
 - `src/lib/content.ts`: 위쪽 알림, 소식, 한우·돼지 이유, 부위별 소매가, 명절. 알림은 `noticeMonth`의 다음 달까지만 보이고, 여섯 달이 지난 소식은 "지난 소식"으로 내려갑니다. 알림을 바꿀 때 `noticeMonth`도 함께 바꿉니다.
 - `src/lib/outbreaks.ts`: 한우·돼지 전염병 안내와 과거 사례. 새 발생이 나오면 `OUTBREAKS`를 고친다
 - `src/lib/calc/`: 계산기 처음 값과 출처. `crop.ts`의 `FACTS`는 평균 수확량과 손실률입니다.

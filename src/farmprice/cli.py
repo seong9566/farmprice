@@ -51,11 +51,14 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더 (기본: amazon/chronos-2)")
     a.add_argument("--year", type=int, required=True, help="예측할 해")
     a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
-    r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
-    r.add_argument("--published", type=Path, required=True, help="공개된 예측 폴더 (web/data/crops)")
-    r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
-    r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
-    r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
+    for name, items, folder in (("refresh", "양파·마늘", "crops"), ("refresh-livestock", "한우·돼지", "livestock")):
+        r = sub.add_parser(name, help=f"{items}을 새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
+        r.add_argument("--published", type=Path, required=True, help=f"공개된 예측 폴더 (web/data/{folder})")
+        r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
+        r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
+        r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
+        if name == "refresh-livestock":
+            r.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더")
     return p
 
 
@@ -76,15 +79,21 @@ def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
         print(f'오류: {exc.name}이 없습니다. pip install -e ".[ai]"', file=sys.stderr)
         return 2
     try:
-        cut = fc.first_cut(args.year)
-        if args.as_of:
-            cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
-        panel = ls.build_panel(settings.data_dir)
+        if args.command == "refresh-livestock":
+            panel, cut = _refresh_livestock(args, settings)
+            last = cut + ls.HORIZON
+            print(f"{cut} 가격까지 반영해 {last}까지 예측합니다")
+        else:
+            cut = fc.first_cut(args.year)
+            if args.as_of:
+                cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
+            last = fc.ym(args.year, 12)
+            panel = ls.build_panel(settings.data_dir)
         tested = ls.backtest(panel, ai)
         accuracy = ls.accuracy(tested)
         tables = {"livestock_panel": panel.round({"wholesale": 0, "retail": 0}),
-                  f"livestock_forecast_{args.year}": ls.forecast(panel, args.year, tested, cut, ai),
-                  f"livestock_accuracy_{args.year}": accuracy}
+                  f"livestock_forecast_{last.year}": ls.forecast(panel, last, tested, cut, ai),
+                  f"livestock_accuracy_{last.year}": accuracy}
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 1
@@ -132,18 +141,38 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     return 0
 
 
-def _refresh(args: argparse.Namespace, settings: Settings):
-    from farmprice import refresh
-    from farmprice.model.panel import build_panel
+def _collect_for_refresh(args: argparse.Namespace, settings: Settings, collect) -> date:
+    from farmprice.refresh import RefreshError
 
     today = args.today or datetime.now(ZoneInfo("Asia/Seoul")).date()
     if not args.skip_collect:
         try:
-            refresh.collect_all(settings, today)
+            collect(settings, today)
         except (RuntimeError, ValueError) as exc:
-            raise refresh.RefreshError(f"수집 실패: {exc}") from None
+            raise RefreshError(f"수집 실패: {exc}") from None
         except Exception as exc:  # 요청 주소에 든 키가 기록에 남지 않게 종류만 적는다
-            raise refresh.RefreshError(f"수집 실패: {type(exc).__name__}") from None
+            raise RefreshError(f"수집 실패: {type(exc).__name__}") from None
+    return today
+
+
+def _refresh_livestock(args: argparse.Namespace, settings: Settings):
+    from farmprice import refresh
+    from farmprice.model import livestock as ls
+
+    today = _collect_for_refresh(args, settings, refresh.collect_livestock)
+    panel = ls.build_panel(settings.data_dir)
+    cut = refresh.latest_cut(panel, today, ls.ITEMS)
+    refresh.check_no_gap(panel, cut)
+    if not args.accept_changes:
+        refresh.check_against_published(panel, cut, args.published / "history.csv", ls.ITEMS)
+    return panel[panel.month <= cut], cut
+
+
+def _refresh(args: argparse.Namespace, settings: Settings):
+    from farmprice import refresh
+    from farmprice.model.panel import build_panel
+
+    today = _collect_for_refresh(args, settings, refresh.collect_all)
     panel = build_panel(settings.data_dir, weather=False)
     cut = refresh.latest_cut(panel, today)
     year = refresh.choose_year(panel, cut)
@@ -227,7 +256,7 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sources(settings)
     if args.command in ("panel", "forecast", "refresh"):
         return cmd_model(args, settings)
-    if args.command == "livestock":
+    if args.command in ("livestock", "refresh-livestock"):
         return cmd_livestock(args, settings)
     return cmd_collect(args, settings)
 

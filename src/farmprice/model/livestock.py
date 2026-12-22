@@ -166,14 +166,14 @@ def accuracy(tested: pd.DataFrame) -> pd.DataFrame:
     return g[list(METHODS)].mean().round(1).assign(n=g.size()).reset_index()
 
 
-def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame, cut: pd.Period,
+def forecast(panel: pd.DataFrame, last: pd.Period, tested: pd.DataFrame, cut: pd.Period,
              ai: PriceModel) -> pd.DataFrame:
-    """중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g."""
+    """last까지 달마다의 중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g."""
     frames = []
     for item in ITEMS:
         for market in MARKETS:
             prices = log_prices(panel, item, market)
-            df = predict(prices, item, cut, pd.Period(f"{year}-12", freq="M")).assign(cut=cut)
+            df = predict(prices, item, cut, last).assign(cut=cut)
             if (item, market) in AI_BLEND:
                 df = blend_ai(df, prices, ai)
             past = tested[(tested["item"] == item) & (tested.market == market)]
