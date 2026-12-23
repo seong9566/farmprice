@@ -4,7 +4,10 @@ name: 시세 예측 갱신
 # 결과가 바뀐 날에만 main에 커밋하고, Vercel이 그 커밋을 배포한다.
 on:
   schedule:
+    # GitHub은 예약 실행을 늦추거나 건너뛸 수 있어 하루 세 번 건다. 바뀐 값이 없으면 커밋하지 않는다.
     - cron: "17 22 * * *" # 한국 시간 오전 7시 17분
+    - cron: "43 1 * * *" # 오전 10시 43분
+    - cron: "43 4 * * *" # 오후 1시 43분
   push:
     branches: [main]
     paths:
@@ -40,6 +43,8 @@ jobs:
       FARMPRICE_DATA_DIR: /tmp/farmprice-data
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main # 앞 실행을 기다리는 동안 올라온 커밋까지 받는다
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
