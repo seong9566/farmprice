@@ -1,11 +1,14 @@
 """지금 운영하는 방식으로 "다음 달 평균"을 예측한다. 단기 후보가 이겨야 할 기준이다.
 
+    python scripts/research/r2/champion.py --data-dir data --out data/processed/research-r2   # short_term.py 다음, 약 2분
+
 그날 화면에 나왔을 값과 같다. 지난달 평균까지 알고, 8·15·22·28일이 지나면 최근 7일 가격에서 다시 시작한다(양파·깐마늘·사과).
 배는 매주 갱신을 쓰지 않으므로 지난달 가격으로만 예측한다. `pear_weekly`는 배도 매주 갱신했을 때의 값이다.
 """
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -75,3 +78,26 @@ def next_month(data_dir: Path) -> dict[str, dict]:
     return {"onion": crop(panel, data_dir, "onion"), "garlic": crop(panel, data_dir, "garlic"),
             "apple": fruit(data_dir, "apple", True), "pear": fruit(data_dir, "pear", False),
             "pear_weekly": fruit(data_dir, "pear", True)}
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--data-dir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    tables = next_month(args.data_dir)
+    d = pd.read_parquet(args.out / "short_term.parquet").query("target == 'next_month'")
+    parts = []
+    for item, g in d.groupby("item"):
+        goal = g.date.dt.month % 12 + 1
+        g = g.assign(goal=goal, champ=by_date(tables[item], pd.DatetimeIndex(g.date)))
+        if item == "pear":
+            g["champ_w"] = by_date(tables["pear_weekly"], pd.DatetimeIndex(g.date))
+        if item in fr.ITEMS:  # 다른 품종으로 예측하는 달은 후지·신고 가격과 견줄 수 없다
+            g = g[goal.map(lambda m: fr.variety_of(item, m) == fr.AT_MAIN[item])]
+        parts.append(g)
+    pd.concat(parts).to_parquet(args.out / "next_month.parquet")
+
+
+if __name__ == "__main__":
+    main()

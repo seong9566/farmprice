@@ -8,20 +8,23 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import daily as D
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+from judge import judge
 
 FIRST, LAST = 2017, 2026
 LEARN_FROM = 2011  # 1년 전 가격이 필요한 특징이 있어 2011년부터 배운다
 PENALTY = 0.1
 TARGETS = [*(f"d{h}" for h in D.HORIZONS), "avg7", "avg30", "next_month"]
 TREES = {"objective": "l1", "num_leaves": 15, "learning_rate": 0.03, "min_data_in_leaf": 100, "feature_fraction": 0.7,
-         "bagging_fraction": 0.7, "bagging_freq": 1, "verbose": -1, "seed": 0, "num_threads": 4}
+         "bagging_fraction": 0.7, "bagging_freq": 1, "verbose": -1, "seed": 0, "num_threads": 1}  # 예측 대상마다 프로세스를 나눠 돌린다
 ROUNDS = 200
+CANDIDATES = ["season", "season_half", "ridge", "lgbm", "blend"]
 
 
 def ridge_fit(x: np.ndarray, y: np.ndarray, penalty: float = PENALTY):
@@ -51,13 +54,12 @@ FEATURES = ["chg1", "chg3", "chg7", "chg14", "chg30", "chg60", "chg90", "vs_ma7"
             "seoul_gap", "city_spread", "vol30", "usual"]
 
 
-def run_target(frames: dict[str, pd.DataFrame], target: str, first: int = FIRST) -> pd.DataFrame:
+def run_target(frames: dict[str, pd.DataFrame], target: str, first: int = FIRST, last: int = LAST) -> pd.DataFrame:
     out = []
     items = list(frames)
-    for year in range(first, LAST + 1):
+    for year in range(first, last + 1):
         when = pd.Timestamp(year, 1, 1)
         train = {i: f[learnable(f.index, f.y.to_numpy(), target, when)] for i, f in frames.items()}
-        both = pd.concat(train.values())
         cat = lambda f: f[[*FEATURES, "season_sin", "season_cos"]].assign(k=items.index(f["item"].iloc[0]))
         # 품목마다 움직임의 크기가 달라 표준편차로 나눠 함께 배운다
         size = {i: t.y.std() for i, t in train.items()}
@@ -74,11 +76,15 @@ def run_target(frames: dict[str, pd.DataFrame], target: str, first: int = FIRST)
             out.append(pd.DataFrame({"item": i, "target": target, "date": test.index, "now": test.now.to_numpy(),
                                      "actual": (test.now + test.y).to_numpy(), "last": 0.0, "season": season,
                                      "season_half": season / 2, "ridge": move, "lgbm": tree, "blend": (move + tree) / 2}))
-        del both
     d = pd.concat(out, ignore_index=True)
     for m in ("last", "season", "season_half", "ridge", "lgbm", "blend"):
         d[m] = d.now + d[m]
     return d
+
+
+def one(job: tuple[dict, str], last: int = LAST) -> pd.DataFrame:
+    days, target = job
+    return run_target({i: frame(d, i, target) for i, d in days.items()}, target, last=last)
 
 
 def main() -> None:
@@ -88,8 +94,12 @@ def main() -> None:
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     days = {i: D.load(args.data_dir, i) for i in D.SERIES}
-    parts = [run_target({i: frame(d, i, t) for i, d in days.items()}, t) for t in TARGETS]
-    pd.concat(parts, ignore_index=True).to_parquet(args.out / "short_term.parquet", index=False)
+    with ProcessPoolExecutor(4) as pool:
+        parts = list(pool.map(one, [(days, t) for t in TARGETS]))
+    d = pd.concat(parts, ignore_index=True)
+    d.to_parquet(args.out / "short_term.parquet", index=False)
+    judged = [judge(g, t, CANDIDATES).assign(item=i) for (t, i), g in d.groupby(["target", "item"], sort=False)]
+    pd.concat(judged).to_csv(args.out / "judge_A.csv", index=False)
 
 
 if __name__ == "__main__":

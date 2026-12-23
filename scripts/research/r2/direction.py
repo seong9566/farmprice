@@ -88,30 +88,31 @@ def calibrate(p: np.ndarray, base: np.ndarray, past: np.ndarray, past_base: np.n
     return {"temp": temper(p, t), "iso": iso / iso.sum(axis=1, keepdims=True), "shrink": w * p + (1 - w) * base}
 
 
-def labelled(d: pd.DataFrame, item: str, h: int, flat: str) -> pd.DataFrame:
+def labelled(d: pd.DataFrame, item: str, h: int, flat: str, live: bool = False) -> pd.DataFrame:
+    """날짜마다 특징과 정답 묶음. live면 아직 정답이 없는 날도 k=-1로 남긴다."""
     f = S.frame(d, item, f"d{h}")
     if FLATS[flat] is None:
         done = f.y.shift(freq=pd.Timedelta(days=h + D.MAX_WAIT)).rolling("365D", min_periods=100).std()
         f["flat"] = 0.5 * D.at_or_before(done.dropna(), f.index, 10)
     else:
         f["flat"] = np.log1p(FLATS[flat])
-    f = f.dropna(subset=["y", "flat"])
-    f["k"] = np.where(f.y > f.flat, 2, np.where(f.y < -f.flat, 0, 1))
+    f = f.dropna(subset=["flat"] if live else ["y", "flat"])
+    f["k"] = np.where(f.y.isna(), -1, np.where(f.y > f.flat, 2, np.where(f.y < -f.flat, 0, 1)))
     f = f[f.index.year >= S.LEARN_FROM]
     f.attrs["target"] = f"d{h}"
     return f
 
 
-def run_direction(job: tuple[dict, int, str]) -> pd.DataFrame:
+def run_direction(job: tuple[dict, int, str], live: bool = False, last: int = S.LAST) -> pd.DataFrame:
     """예측 기간 하나, 보합 폭 하나의 모든 품목."""
     warnings.filterwarnings("ignore")
     days, h, band = job
-    frames = {i: labelled(d, i, h, band) for i, d in days.items()}
+    frames = {i: labelled(d, i, h, band, live) for i, d in days.items()}
     items, target, main = list(frames), f"d{h}", band == "3"
     out = []
-    for year in range(FIRST, S.LAST + 1):
+    for year in range(FIRST, last + 1):
         when = pd.Timestamp(year, 1, 1)
-        train = {i: f[D.target_end(f.index, target) < when] for i, f in frames.items()}
+        train = {i: f[(D.target_end(f.index, target) < when) & (f.k >= 0)] for i, f in frames.items()}
         if main:
             code = lambda f, i: f[X].assign(item=items.index(i))  # noqa: E731
             trees = lgb.train(TREES, lgb.Dataset(pd.concat([code(t, i) for i, t in train.items()]),
@@ -134,9 +135,9 @@ def run_direction(job: tuple[dict, int, str]) -> pd.DataFrame:
     more = []
     for (i, m), g in d[d.model != "base"].groupby(["item", "model"]):
         base = d[(d["item"] == i) & (d.model == "base")]
-        for year in range(S.FIRST, S.LAST + 1):
+        for year in range(S.FIRST, last + 1):
             # 정답이 새해 전에 나온 예측만으로 보정을 배운다
-            past = (D.target_end(pd.DatetimeIndex(g.date), target) < pd.Timestamp(year, 1, 1))
+            past = (D.target_end(pd.DatetimeIndex(g.date), target) < pd.Timestamp(year, 1, 1)) & (g.k.to_numpy() >= 0)
             now = (g.date.dt.year == year).to_numpy()
             if not now.any():
                 continue
@@ -155,7 +156,7 @@ def extreme(price: pd.Series, h: int, sign: int) -> np.ndarray:
                      for i, j in enumerate(hi)])
 
 
-def run_shock(job: tuple[dict, str]) -> pd.DataFrame:
+def run_shock(job: tuple[dict, str], live: bool = False, last: int = S.LAST) -> pd.DataFrame:
     warnings.filterwarnings("ignore")
     days, name = job
     h, size, sign = SHOCKS[name]
@@ -163,13 +164,13 @@ def run_shock(job: tuple[dict, str]) -> pd.DataFrame:
     for i, d in days.items():
         f = S.frame(d, i, f"d{h}")
         f["hit"] = extreme(d.price, h, sign)
-        f = f[np.isfinite(f.hit) & (f.index.year >= S.LEARN_FROM)]
+        f = f[(live | np.isfinite(f.hit)) & (f.index.year >= S.LEARN_FROM)]
         limit = np.log1p(size) if sign > 0 else -np.log1p(-size)
-        frames[i] = f.assign(k=(f.hit >= limit).astype(int))
+        frames[i] = f.assign(k=np.where(f.hit.isna(), -1, f.hit >= limit).astype(int))
     items, out = list(frames), []
     code = lambda f, i: f[X].assign(item=items.index(i))  # noqa: E731
-    for year in range(S.FIRST, S.LAST + 1):
-        train = {i: f[f.index + pd.Timedelta(days=h) < pd.Timestamp(year, 1, 1)] for i, f in frames.items()}
+    for year in range(S.FIRST, last + 1):
+        train = {i: f[(f.index + pd.Timedelta(days=h) < pd.Timestamp(year, 1, 1)) & (f.k >= 0)] for i, f in frames.items()}
         trees = lgb.train(S.TREES | {"objective": "binary"}, lgb.Dataset(pd.concat([code(t, i) for i, t in train.items()]),
                           np.concatenate([t.k for t in train.values()]), categorical_feature=["item"]), 100)
         for i, f in frames.items():
@@ -246,6 +247,33 @@ def confidence(d: pd.DataFrame, best: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def wilson(hits: float, n: int) -> tuple[float, float]:
+    """적중률의 95% 구간. n에는 겹치지 않는 기간 수를 넣는다."""
+    if not n:
+        return np.nan, np.nan
+    q, z = hits, 1.96
+    mid, half = (q + z * z / 2 / n) / (1 + z * z / n), z * np.sqrt(q * (1 - q) / n + z * z / 4 / n / n) / (1 + z * z / n)
+    return mid - half, mid + half
+
+
+def confidence_bins(d: pd.DataFrame, best: pd.DataFrame) -> pd.DataFrame:
+    """지침 13.4의 신뢰도 구간별 적중률(2022~2026년). 구간은 겹치지 않는 기간 수로 센다."""
+    rows, edges = [], (0, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.01)
+    for r in best.itertuples():
+        g = d[(d["item"] == r.item) & (d.h == r.h) & (d.band == r.band) & (d.model == r.model) & (d.date.dt.year >= 2022)]
+        p, k = g[list(CLASSES)].to_numpy(), g.k.to_numpy()
+        top, said = p.max(axis=1), p.argmax(axis=1)
+        for low, high in zip(edges, edges[1:]):
+            on = (top >= low) & (top < high)
+            n = spells(g.date[on], r.h)
+            row = {"item": r.item, "h": r.h, "model": r.model, "from": low, "to": min(high, 1), "days": int(on.sum()), "share": on.mean(),
+                   "windows": n, "stated": top[on].mean() if on.any() else np.nan, "right": (said == k)[on].mean() if on.any() else np.nan}
+            row |= {f"{c}_right": (k[on & (said == j)] == j).mean() if (on & (said == j)).any() else np.nan for j, c in enumerate(CLASSES)}
+            row["low95"], row["high95"] = wilson(row["right"], n)
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def judge_shock(d: pd.DataFrame) -> pd.DataFrame:
     """PR-AUC가 같은 달 빈도와 최근 7일 움직임 둘 다보다 높고 5년 중 4년 나으면 통과."""
     models, rows = ("base", "momentum", "logit", "lgbm", "mean"), []
@@ -285,6 +313,7 @@ def main() -> None:
     s.to_parquet(args.out / "shock.parquet", index=False)
     j = judge_direction(d)
     j.to_csv(args.out / "judge_D_direction.csv", index=False)
+    confidence_bins(d, j[j.challenger & (j.band == "3")]).to_csv(args.out / "direction_bins.csv", index=False)
     confidence(d, j[j.challenger & (j.band == "3")]).to_csv(args.out / "direction_confidence.csv", index=False)
     judge_shock(s).to_csv(args.out / "judge_D_shock.csv", index=False)
 

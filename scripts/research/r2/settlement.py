@@ -135,10 +135,11 @@ def projections(d: pd.DataFrame, extra: pd.DataFrame, item: str) -> pd.DataFrame
 
 
 def situations(d: pd.DataFrame, extra: pd.DataFrame, item: str) -> pd.DataFrame:
-    """A 가격↑거래량↓, B 가격↓거래량↑, C 둘 다↑, D 둘 다↓ 다음의 가격. 최근 한 주를 그 앞 네 주와 견준다."""
+    """A 거래량↑가격↑, B 거래량↑가격↓, C 거래량↓가격↑, D 거래량↓가격↓ 다음의 가격(지침 8.3의 이름)."""
     p = d.price
     up, more = extra.won_week > 0, extra.qty_week > 0
-    kind = np.select([up & ~more, ~up & more, up & more], ["A", "B", "C"], "D")
+    kind = np.select([up & more, ~up & more, up & ~more], ["A", "B", "C"], "D")
+    kind = np.where(extra.won_week.notna() & extra.qty_week.notna(), kind, None)
     f = pd.DataFrame({"kind": kind, "won_week": extra.won_week, "qty_week": extra.qty_week}, index=p.index)
     rows = []
     for h in (1, 3, 7, 14, 30):
