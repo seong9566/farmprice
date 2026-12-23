@@ -2,8 +2,8 @@
 
     python scripts/compare_cuts.py --data-dir data --out data/processed/comparison_cuts --ai-model amazon/chronos-2
 
-웹의 "지금 살까 기다릴까"는 부위 매입가가 낙찰가 예측과 같은 비율로 움직인다고 본다(same). 부위마다 그때까지의 자료로 잰
-비율만큼만 움직인다고 볼 때(part), 지금 값이 그대로라고 볼 때(flat)와 견준다. 낙찰가는 실제가 아니라 그때 한 예측을 쓴다.
+웹의 "지금 살까 기다릴까"는 부위 매입가가 낙찰가 예측과 같은 비율로 움직인다고 봤다(same). 부위마다 그때까지의 자료로 잰
+비율만큼만 움직인다고 볼 때(by_part), 지금 값이 그대로라고 볼 때(flat)와 견준다. 낙찰가는 실제가 아니라 그때 한 예측을 쓴다.
 raw/ekape_part_price/pork_part_price_month.csv(month와 부위별 원/kg)가 필요하다.
 """
 
@@ -19,16 +19,16 @@ from compare_farms import tested
 from farmprice.model import livestock as ls
 
 CUTS = ["삼겹살", "목심", "앞다리", "갈비", "등심", "안심", "뒷다리"]
-LEADS = (1, 2, 3)  # 화면에서 고를 수 있는 달
+LEADS = (2, 3, 4)  # 화면에서는 1~3달 뒤를 고르는데, 아는 가격이 지난달 것이라 2~4달 앞이 된다
 FIRST = 2022
 MIN_PAIRS = 24
 
 
-def slope(price: pd.Series, auction: pd.Series, h: int, cut: pd.Period) -> tuple[float, float]:
-    """cut까지 끝난 h개월 변화들로 잰 (낙찰가가 1% 움직일 때 부위 값이 움직인 %, 절편)."""
+def slope(price: pd.Series, auction: pd.Series, h: int, cut: pd.Period) -> float:
+    """cut까지 끝난 h개월 변화들로 잰, 낙찰가가 1% 움직일 때 부위 값이 움직인 %."""
     x, y = auction[:cut].diff(h), price[:cut].diff(h)
     ok = x.notna() & y.notna()
-    return tuple(np.polyfit(x[ok], y[ok], 1)) if ok.sum() >= MIN_PAIRS else (np.nan, np.nan)
+    return np.polyfit(x[ok], y[ok], 1)[0] if ok.sum() >= MIN_PAIRS else np.nan
 
 
 def main() -> None:
@@ -51,18 +51,22 @@ def main() -> None:
             now, actual = parts[name].get(t.cut), parts[name].get(t.month)
             if not np.isfinite([now, actual]).all():
                 continue
-            b, a = slope(parts[name], auction, t.h, t.cut)
+            b = slope(parts[name], auction, t.h, t.cut)
             move = t.design - auction[t.cut]
             rows.append({"part": name, "h": t.h, "year": t.year, "slope": b,
+                         "log_error": now + b * move - actual,
                          **{k: abs(np.exp(now + m - actual) - 1) * 100
-                            for k, m in (("same", move), ("by_part", a + b * move), ("flat", 0.0))}})
+                            for k, m in (("same", move), ("by_part", b * move), ("flat", 0.0))}})
     r = pd.DataFrame(rows).dropna()
     yearly = r.groupby(["part", "year"])[["same", "by_part", "flat"]].mean()
     out = r.groupby("part")[["same", "by_part", "flat"]].mean()
     out["better_years"] = (yearly.by_part < yearly.same).groupby("part").sum()
     out["n"] = r.groupby("part").size()
+    spread = r.assign(e=np.abs(r.log_error)).groupby(["part", "h"]).e.quantile(0.8).unstack()
     for h in LEADS:
-        out[f"slope_{h}"] = [slope(parts[p], auction, h, parts.index[-1])[0] for p in out.index]
+        out[f"slope_{h}"] = [slope(parts[p], auction, h, parts.index[-1]) for p in out.index]
+    for h in LEADS:
+        out[f"spread_{h}"] = spread[h]  # 예측의 80%가 이 안에 든 로그 오차. 화면의 범위에 쓴다
     out["pass"] = (out.by_part - out.same <= -0.3) & (out.better_years >= 4)
     out = out.reindex(CUTS)
     out.to_csv(args.out / "cuts.csv", float_format="%.3f")
