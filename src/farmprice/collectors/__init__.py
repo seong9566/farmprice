@@ -15,6 +15,7 @@ from farmprice.collectors.kamis import KamisRetailCollector, KamisWholesaleColle
 from farmprice.collectors.kosis import KosisCollector
 from farmprice.collectors.monthly_price import MonthlyPriceCollector
 from farmprice.collectors.nias_report import NiasReportCollector
+from farmprice.collectors.region_price import RegionPriceCollector
 from farmprice.collectors.retail_price import RetailPriceCollector
 from farmprice.collectors.livestock_farms import LivestockFarmsCollector
 from farmprice.collectors.mafra import MafraAuctionCollector, MafraSettlementCollector
@@ -29,6 +30,7 @@ COLLECTORS: dict[str, type[Collector]] = {
     for c in (
         RetailPriceCollector,
         MonthlyPriceCollector,
+        RegionPriceCollector,
         KamisRetailCollector,
         KamisWholesaleCollector,
         AtAuctionCollector,

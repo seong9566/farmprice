@@ -5,7 +5,7 @@
 예측 시점은 다음 달 8일, 15일, 22일, 28일이다. 지난달까지의 월 가격과 그날까지의 일별 소매가만 안다.
 - design: 지금 방식. 지난달 월평균에서 출발한다.
 - recent: 최근 7일이 지난달보다 오른 만큼을 지난달 월평균에 더해 이번 달 가격으로 보고 출발한다.
-도매 일별 가격은 아직 없어서 도매가도 소매가가 움직인 만큼 움직였다고 본다.
+도매가는 소매가가 움직인 만큼 움직였다고 본 것(wholesale)과, 양파·마늘은 도매 일별 가격(region_price)으로 본 것을 따로 채점한다.
 생산량은 지난달까지의 예측과 똑같이 쓴다(7월 중순에 7월 말 발표를 미리 쓰지 않는다).
 """
 
@@ -14,12 +14,12 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import compare_methods as cm
 import numpy as np
 import pandas as pd
 
-import compare_methods as cm
-import validate_algorithm as va
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
 from farmprice.model import weekly
 from farmprice.model.panel import load_raw
 
@@ -36,7 +36,7 @@ def restart(df: pd.DataFrame, item: str, last: pd.Series, move: pd.Series) -> pd
         if item in fc.ITEMS:
             parts.append(fc.restart(g, item, cut, now))
         else:
-            parts.append(now + va.SEASON_WEIGHT[item] * (g.season_move - g.season_move[g.h == 1].iloc[0]))
+            parts.append(now + ls.SEASON_WEIGHT[item] * (g.season_move - g.season_move[g.h == 1].iloc[0]))
     return pd.concat(parts).reindex(df.index)
 
 
@@ -82,6 +82,9 @@ def main() -> None:
     for item in ("onion", "garlic", "beef", "pork"):
         day = weekly.daily_retail(load_raw(args.data_dir, "retail_price", item))
         tables += [score(data, item, market, day) for i, market in cm.SERIES if i == item]
+        if item in fc.ITEMS:
+            own = weekly.daily_wholesale(load_raw(args.data_dir, "region_price", item), item)
+            tables.append(score(data, item, "wholesale", own).assign(market="wholesale (도매 일별)"))
     df = pd.concat(tables, ignore_index=True)
     args.out.mkdir(parents=True, exist_ok=True)
     total = summarize(df)

@@ -118,7 +118,7 @@ export function Report({ market }: { market: Market }) {
   const lastOld = future.filter((p) => p.season === "old").at(-1);
   const note = isCrop(item)
     ? [
-        `도매가는 ${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지, 소매가는 최근 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${item === "garlic" ? "통마늘" : INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
+        `${item === "garlic" ? `도매가는 ${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지, 소매가는 최근 가격까지 넣어 직접 만든 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} 과거에 같은 방법으로 예측해 보니 ${item === "garlic" ? "통마늘" : INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
         lastOld && `${monthOf(lastOld.month)}월까지는 달마다의 차이를 알기 어려워 같은 값으로 뒀어요.`,
         "단위는 원/kg이에요.",
       ]

@@ -139,7 +139,7 @@ function chartNote(market: Market) {
   }
   const carried = market.past.filter((p) => p.carried).map((p) => p.month.slice(2).replace("-", "."));
   const gap = carried.length ? `조사가 없던 달(${carried.join(", ")})의 통마늘 값은 앞달 값을 이었어요. ` : "";
-  return `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요. ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
+  return `${item === "garlic" ? `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
 }
 
 function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {

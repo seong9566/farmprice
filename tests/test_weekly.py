@@ -32,13 +32,23 @@ def test_only_finished_weeks_after_the_last_month(today, on):
 def test_move_compares_the_same_city():
     raw = _raw([("20261110", "A", 100), ("20261110", "B", 1000),
                 ("20261212", "A", 110), ("20261205", "A", 500), ("20261216", "A", 500)])
-    on, move = weekly.latest_move(raw, ym("2026-11"), date(2026, 12, 16))
+    on, move = weekly.latest_move(weekly.daily_retail(raw), ym("2026-11"), date(2026, 12, 16))
     assert on == 15 and move == pytest.approx(np.log(1.1))
 
 
 def test_no_survey_in_the_week_means_no_change():
     raw = _raw([("20261110", "A", 100), ("20261202", "A", 110)])
-    assert weekly.latest_move(raw, ym("2026-11"), date(2026, 12, 16)) is None
+    assert weekly.latest_move(weekly.daily_retail(raw), ym("2026-11"), date(2026, 12, 16)) is None
+
+
+def test_wholesale_uses_the_monthly_variety_and_grade():
+    rows = [("20261110", "상품", "깐마늘(대서)", 9000), ("20261212", "상품", "깐마늘(대서)", 9900),
+            ("20261212", "중품", "깐마늘(대서)", 1), ("20261212", "상품", "깐마늘(남도)", 1)]
+    raw = pd.DataFrame([{"se_nm": "중도매", "vrty_nm": variety, "grd_nm": grade, "sgg_cd": "1101", "unit": "kg",
+                         "unit_sz": "1", "exmn_ymd": day, "exmn_dd_avg_prc": str(price)}
+                        for day, grade, variety, price in rows])
+    on, move = weekly.latest_move(weekly.daily_prices(raw, "garlic", "wholesale"), ym("2026-11"), date(2026, 12, 16))
+    assert on == 15 and move == pytest.approx(np.log(1.1))
 
 
 def _predicted(seasons, supply=0.0):

@@ -94,7 +94,7 @@ def test_collect_ranges_end_with_last_month(tmp_path, monkeypatch):
         calls[self.source] = (start, end)
         return CollectResult(self.source, item.key, [{"a": 1}], [])
 
-    for source in ("monthly_price", "customs_trade", "kosis_area", "retail_price"):
+    for source in ("monthly_price", "customs_trade", "kosis_area", "retail_price", "region_price"):
         monkeypatch.setattr(cli.COLLECTORS[source], "collect", fake)
     settings = cli.Settings(None, None, None, None, tmp_path)
     refresh.collect_all(settings, date(2027, 1, 5))
@@ -103,6 +103,7 @@ def test_collect_ranges_end_with_last_month(tmp_path, monkeypatch):
         "customs_trade": (date(2020, 1, 1), date(2026, 12, 31)),
         "kosis_area": (date(2010, 1, 1), date(2026, 12, 31)),
         "retail_price": (date(2026, 11, 1), date(2027, 1, 5)),
+        "region_price": (date(2026, 11, 1), date(2027, 1, 5)),
     }
 
 

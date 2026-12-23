@@ -191,18 +191,59 @@ describe("한우·돼지와 정육점 계산기", () => {
   });
 
   it("고르지 않았으면 바로 계산되는 질문부터 보여 주고, 값을 고쳐도 다른 질문으로 넘어가지 않는다", () => {
-    const market = live("pork", 5000);
-    const { view } = liveView("pork", "shop", market, EMPTY_LIVE);
-    expect(view.choices.find((c) => c.on)?.id).toBe("wait");
-    expect(view.example).toContain("50kg을");
-    const input = editCurrent("pork", "shop", market, EMPTY_LIVE, "q", "");
-    expect(liveView("pork", "shop", market, input).view.choices.find((c) => c.on)?.id).toBe("wait");
+    // 예측 보류면 앞의 세 질문은 멈추고, 암소 질문은 빈칸이 있어 다섯째 질문이 먼저 나온다.
+    const market = { ...live("beef", 20000), hold: true };
+    const { view } = liveView("beef", "farm", market, EMPTY_LIVE);
+    expect(view.choices.find((c) => c.on)?.id).toBe("herd");
+    expect(view.example).toContain("5마리를");
+    const input = editCurrent("beef", "farm", market, EMPTY_LIVE, "n", "");
+    expect(liveView("beef", "farm", market, input).view.choices.find((c) => c.on)?.id).toBe("herd");
+  });
+
+  describe("지금 살까 기다릴까", () => {
+    // 낙찰가가 앞으로 20% 오른다고 예측한 때
+    const rising = (item: LiveItem): Market => {
+      const market = live(item, 5000);
+      return { ...market, future: market.future.map((f) => ({ ...f, wholesale: { mid: 6000, lo: 5500, hi: 6500 } })) };
+    };
+    const wait = (item: LiveItem, i: string, m = "1") =>
+      answer(rising(item), "shop", "wait", { i, m, p: "10,000", q: "100" }).view;
+
+    it("돼지는 부위마다 다른 비율로 움직인다", () => {
+      // 100만 원 × 1.2^0.63, 1.2^0.034, 1.2^0.756
+      expect(wait("pork", "0").rows[1]).toEqual(["1월에 사면", "112만 원"]);
+      expect(wait("pork", "3").rows[1]).toEqual(["1월에 사면", "101만 원"]);
+      expect(wait("pork", "0", "3").rows[1]).toEqual(["3월에 사면", "115만 원"]);
+    });
+
+    it("낙찰가를 거의 안 따르는 부위도 과거 오차만큼 범위를 보여 준다", () => {
+      // 100.6만 원 × e^±0.107
+      expect(wait("pork", "3").rows[2][1]).toBe("90만 원~112만 원");
+    });
+
+    it("한우는 낙찰가와 같은 비율로 움직인다", () => {
+      expect(
+        wait("beef", "0")
+          .rows.slice(1)
+          .map((r) => r[1]),
+      ).toEqual(["120만 원", "110만 원~130만 원"]);
+    });
   });
 
   it("비어 있는 필수 칸을 모두 표시한다", () => {
     const { view, overview } = answer(live("pork", 5000), "farm", "cow", {});
     expect(view.fields.filter((f) => f.missing).map((f) => f.key)).toEqual(["b", "p", "c"]);
-    expect(overview.filter((c) => c.ready).map((c) => c.id)).toEqual(["ship"]);
+    expect(overview.filter((c) => c.ready)).toEqual([]);
+  });
+
+  it("이용 허락을 확인하지 못한 값은 빈칸으로 두고 직접 적게 한다", () => {
+    const { view } = answer(live("pork", 5000), "shop", "wait", {});
+    expect(view.head).toBe("지금 매입가 칸을 채워 주세요");
+    expect(view.fields.find((f) => f.key === "p")).toMatchObject({
+      value: "",
+      placeholder: "직접 입력",
+      missing: true,
+    });
   });
 
   it("부위를 바꾸면 직접 적은 매입가를 지운다", () => {
