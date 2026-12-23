@@ -1,7 +1,7 @@
 """2차 연구를 처음부터 다시 돌리거나, 새 자료가 들어온 뒤 필요한 단계만 돌린다. 운영 코드와 화면은 건드리지 않는다.
 
     python scripts/research/r2/run_all.py --data-dir data --r1 data/processed/research-r1 --out data/processed/research-r2
-    python scripts/research/r2/run_all.py ... --only settlement livestock_daily record     # 자료가 늘어난 묶음만
+    python scripts/research/r2/run_all.py ... --only settlement_formal livestock_daily record  # 자료가 늘어난 묶음만
     python scripts/research/r2/run_all.py ... --shadow                                      # 채점하고 새 예측을 남긴다
 
 단계 하나가 실패하면 그 뒤를 돌리지 않는다. 예약 실행은 등록하지 않았다(사용자 승인 범위).
@@ -26,7 +26,7 @@ def steps(a: argparse.Namespace) -> list[tuple[str, list]]:
     return [
         ("short_term", [*data, *out]), ("champion", [*data, *out]), ("krei_test", [*data, "--reports-csv", a.out / "krei_reports.csv", *out]),
         ("krei_december", ["--crops", crops, "--reports-csv", a.out / "krei_reports.csv", *out]),
-        ("settlement", [*data, *out]), ("livestock_daily", [*data, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
+        ("settlement", [*data, *out]), ("settlement_formal", [*data, *out]), ("livestock_daily", [*data, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
         ("purchase", [*data, *out]), ("evaluate", [*r1, *out]), ("loop2", [*data, *r1, *out]),
         ("fetch_garak", ["--raw", a.data_dir / "raw/seoul_auction", *out]), ("auction_lead", [*data, *out]),
         ("frost_hourly", [*data, *out]), ("frost_orchard", [*data, *out]),

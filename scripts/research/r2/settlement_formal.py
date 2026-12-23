@@ -9,6 +9,7 @@ import argparse
 import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from unittest import mock
 
 import daily as D
 import judge as J
@@ -17,7 +18,7 @@ import pandas as pd
 import settlement as C
 import short_term as S
 
-J.SELECT, J.CONFIRM = (2021, 2022), (2023, 2026)
+PERIODS = {"SELECT": (2021, 2022), "CONFIRM": (2023, 2026), "MIN_YEARS": 3}  # 네 해 모두 나아야 통과, 세 해면 보류(decide)
 TARGETS = ("d1", "d3", "d7", "d14", "d21", "d30", "avg7", "avg30")
 START, FIRST, DELAY = "2020-03-15", 2021, 1
 SEEN = {"onion": (2023,), "garlic": (2023,)}  # 앞의 탐색에서 이미 본 확인 연도
@@ -153,10 +154,10 @@ def run(f: pd.DataFrame, item: str, target: str, best: str) -> pd.DataFrame:
 def decide(p: pd.DataFrame, item: str, target: str) -> pd.DataFrame:
     """00의 기준에 덧붙임 7의 햇수, 묶음 A, 처음 보는 해 조건을 더한다."""
     names = [h + n for n in signals_of(item) for h in ("", "best_")]
-    J.MIN_YEARS = 3
-    t = J.judge(p, target, names)
-    same = J.judge(p, target, names, base="model").set_index("candidate")
-    fresh = J.judge(p[~p.date.dt.year.isin(SEEN.get(item, ()))], target, names).set_index("candidate")
+    with mock.patch.multiple(J, **PERIODS):
+        t = J.judge(p, target, names)
+        same = J.judge(p, target, names, base="model").set_index("candidate")
+        fresh = J.judge(p[~p.date.dt.year.isin(SEEN.get(item, ()))], target, names).set_index("candidate")
     t["model_mape"], t["vs_model"] = t.candidate.map(same.confirm_base), t.candidate.map(same.relative_gain)
     t["years_vs_model"], t["fresh_gain"] = t.candidate.map(same.better_years), t.candidate.map(fresh.relative_gain)
     lose = (t.vs_model <= 0) | (t.years_vs_model < 3) | (t.fresh_gain <= 0)

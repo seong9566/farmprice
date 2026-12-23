@@ -156,7 +156,7 @@ def rows(out: Path) -> list[dict]:
                          hypothesis="통과한 후보가 쓰지 않은 기간에도 낫다", validation_method="2013~2016 채점(학습 자료가 짧아 불리함)", expected_improvement="기준보다 낮고 4년 중 3년",
                          decision="CONFIRMED" if ok else "NOT_CONFIRMED", failure_reason="" if ok else "쓰지 않은 기간에서 개선이 되풀이되지 않음",
                          next_hypothesis="Shadow로 확인", actual_improvement={"baseline_mape": r.base, "candidate_mape": r.mape, "relative_pct": r.relative_gain * 100, "better_years": r.better_years}))
-    return all_ + third(read, sha, daily)
+    return all_ + third(read, sha, daily) + fourth(read, sha, daily)
 
 
 def third(read, sha, daily: str) -> list[dict]:
@@ -212,6 +212,30 @@ def third(read, sha, daily: str) -> list[dict]:
                         failure_reason="" if r.decision == "PASS" else f"PR-AUC {r.pr:.3f}, 기준 {max(r.pr_base, r.pr_momentum):.3f}, {r.better_years}년 나음",
                         actual_improvement={"baseline_pr_auc": max(r.pr_base, r.pr_momentum), "pr_auc": r.pr, "better_years": r.better_years},
                         statistical_uncertainty={"event_spells": r.events_spells}))
+    return clean(out)
+
+
+def fourth(read, sha, daily: str) -> list[dict]:
+    """덧붙임 7: 정산정보 정식 시험."""
+    d = read("settlement_formal")
+    more = d.set_index(["item", "target", "candidate"])
+    out = []
+    for r in priced(d, "C3", f"{daily}, 정산정보 2020-01~2026-12 {sha('settlement_formal_daily.csv')}", "가락시장 거래량, 경락가, 등급, 크기", "현재 가격 유지"):
+        m = more.loc[(r["commodity"], r["forecast_horizon"], r["model"])]
+        if m.decision != "REJECT":
+            why = ""
+        elif m.vs_model <= 0:
+            why = f"가격만 쓰는 일별 모델({m.model})보다 {-m.vs_model * 100:.1f}% 나쁨"
+        elif m.challenger:
+            why = f"개선 {m.relative_gain * 100:.1f}%, 4년 중 {m.better_years}년, 일별 모델 대비 {m.years_vs_model}년"
+        else:
+            why = "고르는 기간 1등이 아니거나 그 기간에 나아지지 않음"
+        r["actual_improvement"].update(daily_model_mape=round(m.model_mape, 4), vs_daily_model_pct=round(m.vs_model * 100, 4))
+        fruit = r["commodity"] in ("apple", "pear")
+        out.append({**r, "failure_reason": why, "parent_experiment": "R2-W4" if fruit else f"R2-C-{r['commodity']}-{r['forecast_horizon']}",
+                    "hypothesis": "상품 공급량과 큰 과일 비중이 도매가보다 먼저 움직인다" if fruit else "가락시장 거래량이 도매가보다 먼저 움직인다",
+                    "validation_method": "고르기 2021~2022, 확인 2023~2026. 2020-03부터 배우고 신호는 하루 늦춤",
+                    "expected_improvement": "상대 5% 이상, 4년 모두(3년이면 HOLD), 일별 모델보다 나음"})
     return clean(out)
 
 

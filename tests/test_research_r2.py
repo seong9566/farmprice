@@ -29,6 +29,7 @@ import krei_test  # noqa: E402
 import purchase as P  # noqa: E402
 import record as R  # noqa: E402
 import settlement as T  # noqa: E402
+import settlement_formal as TF  # noqa: E402
 import shadow  # noqa: E402
 import shock_relative  # noqa: E402
 import short_term as S  # noqa: E402
@@ -129,6 +130,48 @@ def test_settlement_features_ignore_the_future(day):
     changed = t.copy()
     changed.loc[changed.index > cut, ["qty", "won"]] *= 5
     pd.testing.assert_frame_equal(T.features(t, d.price).loc[:cut], T.features(changed, d.price).loc[:cut])
+
+
+def fruit(date, kind, size, kg, won, box="10", level="특"):
+    return trade(date, kg, won, SMALLNAME=kind, SIZENAME=size, DANQ=box, LVNAME=level)
+
+
+def test_fruit_volume_is_split_by_variety_size_and_grade(tmp_path):
+    lines = [fruit("20250106", "후지", "35내", 100, 6000), fruit("20250106", "후지", "60내", 300, 3000), fruit("20250106", "후지", "20개이하", 50, 8000, "5"),
+             fruit("20250106", "후지", ".", 50, 5000), fruit("20250106", "후지", "40내(5단위)", 100, 5000, level="등외"),
+             fruit("20250106", "홍로", "35내", 400, 5000), fruit("20250106", "후지", "35내", 10, 900000)]
+    (tmp_path / "a.jsonl").write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines), encoding="utf-8")
+    d, quality = TF.read(tmp_path)
+    out = TF.by_day(d, "apple").iloc[0]
+    assert quality["odd_price"] == 1
+    assert out.main_kg == 600 and out.qty == 1000  # 후지만, 모든 품종
+    assert out.big_share == pytest.approx(150 / 550)  # 크기를 모르는 거래는 뺀다
+    assert out.good_kg == 200  # 특·상이면서 작지 않은 것
+    assert out.size_gap == pytest.approx(np.log((100 * 6000 + 50 * 8000) / 150) - np.log(3000))
+
+
+def test_vegetable_volume_leaves_out_imports_and_peeled(tmp_path):
+    lines = [trade("20250106", 100, 1000), trade("20250106", 50, 900, SMALLNAME="양파(수입)"), trade("20250106", 30, 1500, SMALLNAME="깐양파"),
+             trade("20250106", 20, 1500, SMALLNAME="자주양파")]
+    (tmp_path / "a.jsonl").write_text("\n".join(json.dumps(x, ensure_ascii=False) for x in lines), encoding="utf-8")
+    out = TF.by_day(TF.read(tmp_path)[0], "onion").iloc[0]
+    assert out.qty == 100 and out.won == 1000 and out.import_share == pytest.approx(50 / 200)
+
+
+def test_formal_signals_use_only_finished_days(day):
+    d = day.loc["2020":"2022"]
+    rng = np.random.default_rng(0)
+    names = ["qty", "won", "good_kg", "high_share", "top_share", "origin_hhi", "import_share", "big_share", "size_gap"]
+    t = pd.DataFrame(rng.uniform(0.2, 0.8, (len(d), len(names))), d.index, names)
+    cut = pd.Timestamp("2021-06-15")
+    changed = t.copy()
+    changed.loc[changed.index >= cut] *= 1.7  # 그날 거래도 그날에는 모른다
+    pd.testing.assert_frame_equal(TF.features(t, d.price, "pear").loc[:cut], TF.features(changed, d.price, "pear").loc[:cut])
+
+
+def test_holiday_window_ends_before_the_day():
+    days = pd.DatetimeIndex(["2025-08-31", "2025-09-06", "2025-10-05", "2025-10-06"])
+    assert TF.before_holiday(days).tolist() == [False, True, True, False]
 
 
 # ------------------------------------------------------------ 월보
