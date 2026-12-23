@@ -342,7 +342,7 @@ def chuseok_days(data_dir: Path) -> pd.Series:
 def chuseok(df: pd.DataFrame, days: pd.Series) -> pd.Series:
     """달마다 (추석이 앞선 5년보다 늦은 날수)로 지난 예측의 오차를 설명해 고친다. 기울기는 절반만 쓴다."""
     out = df.base.copy()
-    usual = pd.Series({y: days[y] - days.reindex(range(y - 5, y)).mean() for y in range(FIRST_YEAR, LAST_YEAR + 1)})
+    usual = pd.Series({y: days[y] - days.reindex(range(y - 5, y)).mean() for y in df.year.unique()})
     x = df.year.map(usual).astype(float)
     y = df.actual - df.base
     for m in HOLIDAY.get(df["item"].iloc[0], ()):
