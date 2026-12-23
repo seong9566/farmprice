@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | 1회차(묶음 A~F), 2회차(안 쓴 기간, 섞기, 창고 30일), 3회차(경락가) 끝. 자료를 기다리는 시험이 남음 |
-| 최고 성능 모델 | 운영 그대로. 예외: 깐마늘 다음 달은 "오늘 가격"이 낫다(승인 대기) |
+| 최고 성능 모델 | 운영 그대로. 예외: 깐마늘 다음 달은 "오늘 가격"이 나아 2026-12-23 승인을 받고 적용했다(`forecast.NEAR`) |
 | 실험 기록 | [experiments.jsonl](experiments.jsonl) 1,069줄. 새 시험 전에 `record.tried()`로 같은 조건을 찾는다 |
 | Shadow | [shadow/forecasts.jsonl](shadow/forecasts.jsonl) 100개, 기준일 2026-12-22 |
 
@@ -52,5 +52,5 @@ python -m pytest tests/test_research_r2.py
 
 ## 사용자가 정할 것
 
-- 깐마늘 다음 달 예측 바꾸기([15](15_FINAL_EVALUATION.md)).
+- 없음. 깐마늘 다음 달 예측은 2026-12-23 승인을 받고 바꿨다([적용 기록](../../algorithm-design.md)).
 - Shadow의 정기 실행 등록(지금은 손으로 돌린다).
