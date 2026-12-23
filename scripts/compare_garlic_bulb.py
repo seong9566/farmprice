@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from farmprice.model.forecast import CropModel, ym
-from farmprice.model.panel import _city_mean, _num, build_panel, load_raw
+from farmprice.model.panel import bulb_prices, build_panel, load_raw
 
 METHODS = {
     "design": "깐마늘과 같은 규칙을 통마늘 가격에 적용",
@@ -37,17 +37,6 @@ def reported_prices(path: Path) -> tuple[pd.Series, pd.Series]:
     prices = pd.Series(df.krw_per_kg.to_numpy(float), pd.PeriodIndex(df.month, freq="M"))
     # 연산 평균에 맞춰 채웠거나 그래프에서 읽은 달은 배우는 데만 쓴다.
     return prices, prices[df.method.isin(["reported", "derived"]).to_numpy()]
-
-
-def api_prices(raw: pd.DataFrame) -> pd.Series:
-    """aT 연월별 가격의 난지형 피마늘 중도매가(상품), 원/kg."""
-    df = raw.assign(month=pd.PeriodIndex(raw.exmn_ym, freq="M"),
-                    kg=_num(raw.pmm_avgprc) / _num(raw.unit_sz))
-    keep = ((df.se_nm == "중도매") & (df.grd_nm == "상품") & (df.unit == "kg") & (df.kg > 0)
-            & df.vrty_nm.str.contains("난지|대서|남도"))
-    if not keep.any():
-        raise ValueError(f"난지형 피마늘 중도매가가 없습니다: {sorted(df.vrty_nm.unique())}")
-    return _city_mean(df[keep])
 
 
 def predictions(panel: pd.DataFrame, scored: pd.Series, year: int, cut_month: int) -> pd.DataFrame:
@@ -128,7 +117,7 @@ def main() -> None:
     panel = build_panel(a.data_dir, weather=False)
     months = pd.PeriodIndex(panel[panel["item"] == "garlic"].month)
     try:
-        prices = scored = api_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
+        prices = scored = bulb_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
         print("자료: aT 연월별 가격")
     except FileNotFoundError:
         prices, scored = reported_prices(a.data_dir / "events" / "garlic_bulb_price.csv")

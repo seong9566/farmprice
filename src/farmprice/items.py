@@ -23,7 +23,7 @@ class Item:
     key: str  # 내부 식별자 (onion, garlic, beef, pork)
     name: str  # 한글명
     kamis: KamisCode | None = None
-    # crop(농산물) 또는 livestock(축산물). 수집기는 지원하는 kind만 받는다.
+    # crop(농산물), livestock(축산물), bulb(월별 가격만 받는 통마늘). 수집기는 지원하는 kind만 받는다.
     kind: str = "crop"
     # 관세청 수출입실적 HS 코드(앞자리). 수입 물량·단가 추적용.
     hs_codes: tuple[str, ...] = field(default_factory=tuple)
@@ -82,6 +82,13 @@ ITEMS: dict[str, Item] = {
             "189",  # 서귀포 (제주 남부)
             "285",  # 합천
         ),
+    ),
+    # 통마늘. aT 품목 이름은 피마늘이다. 재배면적·수입량은 마늘(garlic) 것을 같이 쓴다.
+    "garlic_bulb": Item(
+        key="garlic_bulb",
+        name="통마늘",
+        kind="bulb",
+        retail_codes=(("200", "244"),),
     ),
     # 축산물: 지금은 관세청 수입 실적만 받는다. 사육두수·경락가는 docs/data-sources.md 참고.
     "beef": Item(

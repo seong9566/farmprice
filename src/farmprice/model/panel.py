@@ -1,7 +1,8 @@
 """흩어진 원본을 품목·월별 표 하나로 합친다.
 
 가격은 모두 원/kg이다. 도매가는 aT 조사의 **중도매인 판매가격**(5대 도시)이라 농가가 받는
-경락가와 다르고, 마늘은 도·소매 모두 **깐마늘** 가격이다.
+경락가와 다르고, 마늘은 도·소매 모두 **깐마늘** 가격이다. 통마늘(난지형 피마늘) 도매가는 마늘 행의
+bulb 칸에 따로 넣는다.
 
 연 단위 통계(면적·생산량)는 그해 모든 달에 같은 값을 넣는다. 면적은 그해 봄, 생산량은 여름에
 발표되므로 예측 입력으로 쓸 때는 발표 시점을 따로 따져야 한다.
@@ -69,6 +70,17 @@ def monthly_prices(raw: pd.DataFrame, item: str) -> pd.DataFrame:
     return pd.DataFrame(out).round(0)
 
 
+def bulb_prices(raw: pd.DataFrame) -> pd.Series:
+    """난지형 피마늘(통마늘) 중도매가(상품), 원/kg."""
+    df = raw.assign(month=pd.PeriodIndex(raw.exmn_ym, freq="M"),
+                    kg=_num(raw.pmm_avgprc) / _num(raw.unit_sz))
+    keep = ((df.se_nm == "중도매") & (df.grd_nm == "상품") & (df.unit == "kg") & (df.kg > 0)
+            & df.vrty_nm.str.contains("난지|대서|남도"))
+    if not keep.any():
+        raise ValueError(f"난지형 피마늘 중도매가가 없습니다: {sorted(df.vrty_nm.unique())}")
+    return _city_mean(df[keep]).round(0)
+
+
 def yearly_supply(raw: pd.DataFrame) -> pd.DataFrame:
     df = raw[raw.C1 == "00"].assign(
         year=raw.PRD_DE.astype(int), value=_num(raw.DT),
@@ -116,6 +128,8 @@ def build_panel(data_dir: Path, weather: bool = True) -> pd.DataFrame:
     outlook = krei_december().set_index(["item", "target_year"])[["area_yoy_pct", "stock_yoy_pct"]]
     for item in ITEMS:
         prices = monthly_prices(load_raw(data_dir, "monthly_price", item), item)
+        if item == "garlic" and (data_dir / "raw" / "monthly_price" / "garlic_bulb").exists():
+            prices = prices.join(bulb_prices(load_raw(data_dir, "monthly_price", "garlic_bulb")).rename("bulb"))
         panel = prices.join(monthly_imports(load_raw(data_dir, "customs_trade", item)))
         if weather:
             panel = panel.join(

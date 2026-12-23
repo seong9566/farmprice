@@ -1,6 +1,6 @@
 import type { MonthRow } from "@/lib/calc/crop";
 import type { Overview } from "@/lib/calc/view";
-import { CUTS, CUTS_AS_OF, FEASTS, INFO, isOldNews, LIVE_TEXT, type News } from "@/lib/content";
+import { CUTS, CUTS_AS_OF, FEASTS, INFO, isOldNews, LIVE_TEXT, PRICE_NAME, type News } from "@/lib/content";
 import { fmt, pct, won } from "@/lib/format";
 import { isCrop, latestOf, monthOf, yearOf, type LiveItem, type Market, type Reason } from "@/lib/types";
 import { useToday } from "@/lib/today";
@@ -19,16 +19,26 @@ export function Kpis({ market }: { market: Market }) {
   const month = `${monthOf(now.month)}월`;
   const yearAgo = (a: number, b: number) => ({ note: `작년보다 ${pct(a / b - 1)}`, change: a - b });
 
-  const wholesaleName = item === "garlic" ? "깐마늘 도매가" : crop ? "도매가" : "경매 낙찰가(경락가)";
+  const name = PRICE_NAME[item];
   const items: { label: string; value: string; unit: string; note: string; change: number; next?: boolean }[] = [
     {
-      label: `${month} ${wholesaleName}`,
+      label: `${month} ${name.wholesale}`,
       value: fmt(now.wholesale),
       unit: "원/kg",
       ...yearAgo(now.wholesale, before.wholesale),
     },
+    ...(now.peeled && before.peeled
+      ? [
+          {
+            label: `${month} 깐마늘 도매가`,
+            value: fmt(now.peeled),
+            unit: "원/kg",
+            ...yearAgo(now.peeled, before.peeled),
+          },
+        ]
+      : []),
     {
-      label: `${month} 소매가${crop ? "" : ` (${LIVE_TEXT[item].cut})`}`,
+      label: `${month} ${name.retail}${crop ? "" : ` (${LIVE_TEXT[item].cut})`}`,
       value: fmt(now.retail),
       unit: crop ? "원/kg" : "원/100g",
       ...yearAgo(now.retail, before.retail),
@@ -92,7 +102,7 @@ function highestMonth(market: Market) {
   const name = same.length > 1 ? `${same[0]}~${same[same.length - 1]}월` : `${same[0]}월`;
   const { lo, hi } = market.future.find((p) => p.wholesale.mid === top && yearOf(p.month) === year)!.wholesale;
   return {
-    label: `가장 비쌀 때 예측 도매가 (${year}년 ${name})`,
+    label: `가장 비쌀 때 예측 ${PRICE_NAME[market.item].wholesale} (${year}년 ${name})`,
     value: `${fmt(lo)}~${fmt(hi)}`,
     unit: "원/kg",
     note: `가운데 값 ${won(top)} · 과거 평균 오차 ${market.errorPct}%`,
@@ -104,10 +114,11 @@ function highestMonth(market: Market) {
 export function Report({ market }: { market: Market }) {
   const { item, hold, future } = market;
   const range = (r: { lo: number; hi: number }) => `${fmt(r.lo)}~${fmt(r.hi)}`;
+  const peeled = future.some((p) => p.peeled);
   const lastOld = future.filter((p) => p.season === "old").at(-1);
   const note = isCrop(item)
     ? [
-        `도매가는 ${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지, 소매가는 최근 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
+        `도매가는 ${yearOf(latestOf(market).month)}년 ${monthOf(latestOf(market).month)}월 가격까지, 소매가는 최근 가격까지 넣어 직접 만든 예측이에요. 과거에 같은 방법으로 예측해 보니 ${item === "garlic" ? "통마늘" : INFO[item].name} 도매가는 평균 ${market.errorPct}% 빗나갔어요.`,
         lastOld && `${monthOf(lastOld.month)}월까지는 달마다의 차이를 알기 어려워 같은 값으로 뒀어요.`,
         "단위는 원/kg이에요.",
       ]
@@ -121,7 +132,14 @@ export function Report({ market }: { market: Market }) {
       <Table>
         <TableHeader>
           <TableRow>
-            {["달", "도매가", "범위", "소매가", "범위"].map((name, i) => (
+            {[
+              "달",
+              ...(isCrop(item) ? [PRICE_NAME[item].wholesale] : ["도매가"]),
+              "범위",
+              ...(peeled ? ["깐마늘 도매가", "범위"] : []),
+              PRICE_NAME[item].retail,
+              "범위",
+            ].map((name, i) => (
               <TableHead key={i}>{name}</TableHead>
             ))}
           </TableRow>
@@ -134,6 +152,12 @@ export function Report({ market }: { market: Market }) {
               </TableRowName>
               <TableCell className="font-bold">{hold ? "보류" : fmt(p.wholesale.mid)}</TableCell>
               <TableCell className="text-muted-foreground">{hold ? "보류" : range(p.wholesale)}</TableCell>
+              {p.peeled && (
+                <>
+                  <TableCell className="font-bold">{fmt(p.peeled.mid)}</TableCell>
+                  <TableCell className="text-muted-foreground">{range(p.peeled)}</TableCell>
+                </>
+              )}
               <TableCell className="font-bold">{p.retail ? fmt(p.retail.mid) : "준비 중"}</TableCell>
               <TableCell className="text-muted-foreground">{p.retail ? range(p.retail) : "준비 중"}</TableCell>
             </TableRow>

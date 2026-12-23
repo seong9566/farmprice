@@ -13,9 +13,18 @@ export type Range = { mid: number; lo: number; hi: number };
 export const SEASONS = ["old", "early", "main", "next"] as const;
 export type Season = (typeof SEASONS)[number];
 
-/** month는 "2026-11" 꼴 */
-export type PastPoint = { month: string; wholesale: number; retail: number };
-export type FuturePoint = { month: string; wholesale: Range; retail: Range | null; season: Season | null };
+/**
+ * month는 "2026-11" 꼴. 농가가 파는 것에 맞춰 마늘의 wholesale은 통마늘 도매가이고,
+ * peeled는 깐마늘 도매가다. 마늘 소매가는 깐마늘 값이다.
+ */
+export type PastPoint = { month: string; wholesale: number; retail: number; peeled?: number };
+export type FuturePoint = {
+  month: string;
+  wholesale: Range;
+  retail: Range | null;
+  season: Season | null;
+  peeled?: Range;
+};
 
 export type Reason = { kind: "오를 이유" | "내릴 이유" | "비슷"; text: string; detail: string };
 

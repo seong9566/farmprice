@@ -5,6 +5,8 @@ import pandas as pd
 import pytest
 
 pytest.importorskip("numpy")
+from farmprice.model.panel import bulb_prices  # noqa: E402
+
 spec = importlib.util.spec_from_file_location(
     "compare_garlic_bulb", Path(__file__).parents[1] / "scripts" / "compare_garlic_bulb.py")
 bulb = importlib.util.module_from_spec(spec)
@@ -25,17 +27,17 @@ def _row(**kw):
             "vrty_nm": "난지", "sgg_cd": "1101", "pmm_avgprc": "50000", **kw}
 
 
-def test_api_prices_keep_only_warm_type_top_grade_wholesale():
+def test_bulb_prices_keep_only_warm_type_top_grade_wholesale():
     raw = pd.DataFrame([_row(), _row(sgg_cd="2100", pmm_avgprc="60000"),
                         _row(vrty_nm="한지", pmm_avgprc="90000"),
                         _row(grd_nm="중품", pmm_avgprc="10000"),
                         _row(se_nm="소매", pmm_avgprc="99000")])
-    assert bulb.api_prices(raw).tolist() == [5500.0]
+    assert bulb_prices(raw).tolist() == [5500.0]
 
 
-def test_api_prices_refuse_unknown_varieties():
+def test_bulb_prices_refuse_unknown_varieties():
     with pytest.raises(ValueError, match="한지"):
-        bulb.api_prices(pd.DataFrame([_row(vrty_nm="한지")]))
+        bulb_prices(pd.DataFrame([_row(vrty_nm="한지")]))
 
 
 def test_storage_takes_off_the_weight_lost_in_store():

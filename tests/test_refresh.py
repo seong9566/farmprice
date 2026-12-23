@@ -149,3 +149,29 @@ def test_livestock_stops_on_a_gap():
     panel.loc[(panel["item"] == "pork") & (panel.month == ym("2023-05")), "retail"] = np.nan
     with pytest.raises(refresh.RefreshError, match="빈 달"):
         refresh.check_no_gap(panel, ym("2026-11"))
+
+
+def test_whole_garlic_is_forecast_checked_and_required_once_published(tmp_path):
+    panel = _panel()
+    panel["bulb"] = np.where(panel["item"] == "garlic", 500.0, np.nan)
+    assert fc.markets_of(panel, "garlic")[-1] == "bulb" and "bulb" not in fc.markets_of(panel, "onion")
+    history = tmp_path / "history.csv"
+    history.write_text("month,item,wholesale,retail,bulb\n2026-10,onion,1000,2000,\n2026-10,garlic,1000,2000,500\n")
+    refresh.check_against_published(panel, ym("2026-11"), history)
+    with pytest.raises(refresh.RefreshError, match="통마늘"):
+        refresh.check_against_published(panel.drop(columns="bulb"), ym("2026-11"), history)
+    late = (panel["item"] == "garlic") & (panel.month == ym("2026-11"))
+    panel.loc[late, "bulb"] = np.nan
+    assert refresh.latest_cut(panel, date(2026, 12, 22)) == ym("2026-10")
+    panel.loc[(panel["item"] == "garlic") & (panel.month == ym("2026-10")), "bulb"] = 700.0
+    with pytest.raises(refresh.RefreshError, match="bulb"):
+        refresh.check_against_published(panel, ym("2026-10"), history)
+
+
+def test_whole_garlic_gets_its_own_forecast_rows():
+    panel = _panel("2026-11")
+    panel["bulb"] = np.where(panel["item"] == "garlic", 500.0, np.nan)
+    tested = fc.backtest(panel, 2026, ym("2026-11"))
+    out = fc.forecast(panel, 2027, tested, ym("2026-11"))
+    assert set(out[out.market == "bulb"]["item"]) == {"garlic"}
+    assert out[out.market == "bulb"].mid.tolist() == pytest.approx([500] * 13, abs=60)
