@@ -5,9 +5,10 @@ export type Source = { label: string; url: string; weak?: boolean; hint?: string
 
 /** 자료가 없는 칸에 보이는 말. SOURCES의 이름이 아니면 그 글자를 그대로 보여 준다. */
 export const NONE = "참고할 자료를 못 찾았어요.";
+/** 참고할 자료는 있지만 이용 허락을 확인하지 못해 싣지 않은 칸(축산유통정보 다봄)에 보이는 말 */
+export const OWN_VALUE = "내 농장이나 가게 값을 적어 주세요.";
 
 const COST = "https://mods.go.kr/boardDownload.es?bid=227&list_no=445127&seq=3",
-  DABOM = "https://www.ekapepia.com/v3/price/livestock/",
   NH = "https://www.chuksannews.co.kr/news/article.html?no=274621",
   PIGP = "https://koreascience.kr/article/JAKO200616049040931.pdf",
   KMTA = "https://www.kmta.or.kr/kr/price/beef.php";
@@ -22,8 +23,6 @@ export const SOURCES: Record<string, Source> = {
   },
   cc: { label: "공식 통계로 계산, 2025년", url: COST, hint: "자기 노동비는 뺀 값이에요." },
   cr: { label: "공식 통계, 2025년", url: COST },
-  oc: { label: "공식 가격으로 계산, 2026년 10월", url: DABOM + "cow/producer.do" },
-  ob: { label: "공식 가축시장 값, 2026년 10월", url: DABOM + "cow/producer.do" },
   kc: { label: "농촌경제연구원 축산관측, 2026년 10월", url: KREI_COW },
   cs: {
     label: "축산과학원 권장 기준으로 계산",
@@ -36,7 +35,6 @@ export const SOURCES: Record<string, Source> = {
   qf: { label: "농촌경제연구원 2027년 전망의 가운데 값", url: KREI_PIG },
   pw: { label: "공식 통계, 2025년", url: COST },
   pg: { label: "논문, 2006년", url: PIGP, weak: true },
-  py: { label: "공식 환산 비율, 2026년 12월", url: DABOM + "pig/producer.do" },
   pc: { label: "2006년 논문과 2025년 사료값으로 계산", url: PIGP, weak: true, hint: "사료비만 넣었어요." },
   pp: {
     label: "업계 전언 보도, 2026년 2~4월",
@@ -52,6 +50,5 @@ export const SOURCES: Record<string, Source> = {
   pb: { label: "업계 자료 보도, 2025년", url: "https://www.chuksannews.co.kr/news/article.html?no=272208" },
   sb: { label: "업계 단체 시세, 2026년 12월", url: KMTA },
   sg: { label: "뼈 있는 갈비 값으로 보여요, 2026년 12월", url: KMTA, weak: true },
-  sp: { label: "공식 식육포장 가격, 2026년 11월", url: DABOM + "pig/wholesale/partPrice.do" },
   mg: { label: "공식 조사로 계산, 2018년", url: "https://www.mafra.go.kr/bbs/home/798/572920/download.do", weak: true },
 };

@@ -2,12 +2,12 @@ import { CUTS, FEASTS } from "../content";
 import { fmt, man, sign, won } from "../format";
 import { latestOf, monthOf, yearOf, type LiveItem, type Market } from "../types";
 import { F, S, range, type Choice, type RawInput } from "./choice";
-import { NONE } from "./sources";
+import { NONE, OWN_VALUE } from "./sources";
 
 /** 부위별 매입가 처음 값(원/kg). CUTS와 순서가 같고, 자료가 없으면 빈칸 */
 const BUY: Record<LiveItem, string[]> = {
   beef: ["66,200", "", "96,000", "39,000", "29,725", "20,000"],
-  pork: ["18,784", "16,815", "9,594", "8,856"],
+  pork: ["", "", "", ""],
 };
 
 /**
@@ -25,7 +25,7 @@ const PORK_CUTS = [
 export function shopChoices(item: LiveItem, market: Market): Choice[] {
   const cuts = CUTS[item].map((cut): [string, number] => [cut.name, cut.price]);
   const buyOf = (q: RawInput) => BUY[item][Number(q.i || 0)] ?? "";
-  const buyS = (q: RawInput) => (!buyOf(q) ? NONE : item === "pork" ? "sp" : q.i === "5" ? "sg" : "sb");
+  const buyS = (q: RawInput) => (item === "pork" ? OWN_VALUE : !buyOf(q) ? NONE : q.i === "5" ? "sg" : "sb");
   const now = latestOf(market).wholesale;
   const cutS = S(
     "i",

@@ -191,12 +191,13 @@ describe("한우·돼지와 정육점 계산기", () => {
   });
 
   it("고르지 않았으면 바로 계산되는 질문부터 보여 주고, 값을 고쳐도 다른 질문으로 넘어가지 않는다", () => {
-    const market = live("pork", 5000);
-    const { view } = liveView("pork", "shop", market, EMPTY_LIVE);
-    expect(view.choices.find((c) => c.on)?.id).toBe("wait");
-    expect(view.example).toContain("50kg을");
-    const input = editCurrent("pork", "shop", market, EMPTY_LIVE, "q", "");
-    expect(liveView("pork", "shop", market, input).view.choices.find((c) => c.on)?.id).toBe("wait");
+    // 예측 보류면 앞의 세 질문은 멈추고, 암소 질문은 빈칸이 있어 다섯째 질문이 먼저 나온다.
+    const market = { ...live("beef", 20000), hold: true };
+    const { view } = liveView("beef", "farm", market, EMPTY_LIVE);
+    expect(view.choices.find((c) => c.on)?.id).toBe("herd");
+    expect(view.example).toContain("5마리를");
+    const input = editCurrent("beef", "farm", market, EMPTY_LIVE, "n", "");
+    expect(liveView("beef", "farm", market, input).view.choices.find((c) => c.on)?.id).toBe("herd");
   });
 
   describe("지금 살까 기다릴까", () => {
@@ -232,7 +233,17 @@ describe("한우·돼지와 정육점 계산기", () => {
   it("비어 있는 필수 칸을 모두 표시한다", () => {
     const { view, overview } = answer(live("pork", 5000), "farm", "cow", {});
     expect(view.fields.filter((f) => f.missing).map((f) => f.key)).toEqual(["b", "p", "c"]);
-    expect(overview.filter((c) => c.ready).map((c) => c.id)).toEqual(["ship"]);
+    expect(overview.filter((c) => c.ready)).toEqual([]);
+  });
+
+  it("이용 허락을 확인하지 못한 값은 빈칸으로 두고 직접 적게 한다", () => {
+    const { view } = answer(live("pork", 5000), "shop", "wait", {});
+    expect(view.head).toBe("지금 매입가 칸을 채워 주세요");
+    expect(view.fields.find((f) => f.key === "p")).toMatchObject({
+      value: "",
+      placeholder: "직접 입력",
+      missing: true,
+    });
   });
 
   it("부위를 바꾸면 직접 적은 매입가를 지운다", () => {
