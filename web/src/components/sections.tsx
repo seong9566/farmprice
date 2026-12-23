@@ -10,6 +10,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRow
 
 const changeColor = (change: number) => (change > 0 ? "text-up" : change < 0 ? "text-down" : "text-[#555555]");
 
+type Kpi = { label: string; value: string; unit: string; note: string; change: number; next?: boolean };
+
 /** 제목 옆 큰 숫자 세 개 */
 export function Kpis({ market }: { market: Market }) {
   const { item, past, hold } = market;
@@ -20,7 +22,7 @@ export function Kpis({ market }: { market: Market }) {
   const yearAgo = (a: number, b: number) => ({ note: `작년보다 ${pct(a / b - 1)}`, change: a - b });
 
   const name = PRICE_NAME[item];
-  const items: { label: string; value: string; unit: string; note: string; change: number; next?: boolean }[] = [
+  const items: Kpi[] = [
     {
       label: `${month} ${name.wholesale}`,
       value: fmt(now.wholesale),
@@ -58,6 +60,10 @@ export function Kpis({ market }: { market: Market }) {
   } else {
     items.push(nextAverage(market));
   }
+  return <KpiList items={items} />;
+}
+
+export function KpiList({ items }: { items: Kpi[] }) {
   return (
     <dl className="flex flex-wrap gap-x-9 gap-y-4">
       {items.map((k) => (
@@ -335,6 +341,29 @@ const REASON_COLOR: Record<Reason["kind"], string> = {
   비슷: "bg-[#f2f2f2] text-[#555555]",
 };
 
+export function ReasonList({ reasons }: { reasons: Reason[] }) {
+  return (
+    <ul>
+      {reasons.map((r) => (
+        <li key={r.text} className="flex items-start gap-2.5 border-t py-3.5">
+          <span
+            className={cn(
+              "mt-px flex-none rounded px-[7px] py-0.5 text-sm leading-[22px] font-bold",
+              REASON_COLOR[r.kind],
+            )}
+          >
+            {r.kind}
+          </span>
+          <span className="flex flex-col gap-0.5">
+            <strong className="text-base leading-6 font-semibold">{r.text}</strong>
+            <span className="text-[15px] leading-[22px] text-muted-foreground">{r.detail}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ReasonsAndNews({ market }: { market: Market }) {
   const info = INFO[market.item];
   const today = useToday() ?? latestOf(market).month;
@@ -349,24 +378,7 @@ export function ReasonsAndNews({ market }: { market: Market }) {
     <div className="grid gap-6 md:grid-cols-2">
       <Card>
         <CardTitle className="mb-3">가격 변동 이유</CardTitle>
-        <ul>
-          {market.reasons.map((r) => (
-            <li key={r.text} className="flex items-start gap-2.5 border-t py-3.5">
-              <span
-                className={cn(
-                  "mt-px flex-none rounded px-[7px] py-0.5 text-sm leading-[22px] font-bold",
-                  REASON_COLOR[r.kind],
-                )}
-              >
-                {r.kind}
-              </span>
-              <span className="flex flex-col gap-0.5">
-                <strong className="text-base leading-6 font-semibold">{r.text}</strong>
-                <span className="text-[15px] leading-[22px] text-muted-foreground">{r.detail}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <ReasonList reasons={market.reasons} />
         <CardDescription className="pt-1">
           자료: {info.reasonSource}
           <br />

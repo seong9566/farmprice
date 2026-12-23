@@ -70,7 +70,7 @@ export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
 type ColumnsProps = { top: React.ReactNode; right: React.ReactNode; children: React.ReactNode };
 
 /** 넓으면 계산기를 오른쪽에 두고, 좁거나 화면을 확대하면 그래프 바로 아래로 내린다. */
-function Columns({ top, right, children }: ColumnsProps) {
+export function Columns({ top, right, children }: ColumnsProps) {
   return (
     <div className="grid items-start gap-6 min-[1120px]:grid-cols-[minmax(0,1.6fr)_minmax(380px,1fr)] min-[1120px]:grid-rows-[auto_1fr] min-[1120px]:gap-x-7">
       <div className="flex min-w-0 flex-col gap-6">{top}</div>
@@ -97,7 +97,13 @@ function CropBody({ item, market, ask }: { item: CropItem; market: Market; ask: 
     >
       <FieldOffer item={item} market={market} input={inputs[scope]} onEdit={edit} />
       {months && <Months {...months} onPick={(key) => edit("sel", String(key))} />}
-      <ScorecardCard market={market} />
+      {market.scorecard && (
+        <ScorecardCard
+          name={item === "garlic" ? "통마늘" : INFO[item].name}
+          scorecard={market.scorecard}
+          errorPct={market.errorPct}
+        />
+      )}
       <ReasonsAndNews market={market} />
     </Columns>
   );

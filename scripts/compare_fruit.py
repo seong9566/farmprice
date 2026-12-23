@@ -167,17 +167,17 @@ def choose(err: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def width(tested: pd.DataFrame, method: str) -> pd.Series:
-    """저장분·햇과일과 예측 거리별로 과거 예측의 80%가 들어오는 로그 오차 폭."""
+def width(tested: pd.DataFrame, method: str, quantile: float = 0.8) -> pd.Series:
+    """저장분·햇과일과 예측 거리별로 과거 예측의 quantile만큼이 들어오는 로그 오차 폭."""
     gap = (tested[method] - tested.actual).abs()
-    return gap.groupby([tested.stored, tested.h > 3]).quantile(0.8)
+    return gap.groupby([tested.stored, tested.h > 3]).quantile(quantile)
 
 
-def coverage(tested: pd.DataFrame, method: str) -> float:
+def coverage(tested: pd.DataFrame, method: str, quantile: float = 0.8) -> float:
     """앞선 해로만 폭을 구했을 때 실제 가격이 들어온 비율(%)."""
     hits = []
     for year in range(SELECT[0], CONFIRM[1] + 1):
-        w, d = width(tested[tested.year < year], method), tested[tested.year == year]
+        w, d = width(tested[tested.year < year], method, quantile), tested[tested.year == year]
         limit = np.array([w[k] for k in zip(d.stored, d.h > 3)])
         hits.extend((d[method] - d.actual).abs().to_numpy() <= limit)
     return float(np.mean(hits) * 100)

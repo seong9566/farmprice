@@ -19,7 +19,7 @@ export type LiveFiles = PriceFiles;
 type Row = Record<string, string>;
 
 /** 따옴표가 없는 단순한 CSV만 다룬다. 칸 수가 다르면 멈춘다. */
-function parseCsv(text: string, name: string, required: string[]): Row[] {
+export function parseCsv(text: string, name: string, required: string[]): Row[] {
   const [head, ...lines] = text
     .replace(/^\uFEFF/, "")
     .trim()
@@ -33,7 +33,7 @@ function parseCsv(text: string, name: string, required: string[]): Row[] {
   });
 }
 
-function price(text: string, where: string) {
+export function price(text: string, where: string) {
   const n = Number(text);
   if (!text || !Number.isFinite(n) || n <= 0) throw new Error(`${where}: 가격이 잘못됐어요 (${text})`);
   return Math.round(n);
@@ -44,10 +44,16 @@ const nextMonth = (month: string) => {
   return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 };
 
-function assertConsecutive(months: string[], name: string) {
+export function assertConsecutive(months: string[], name: string) {
   months.forEach((month, i) => {
     if (i && nextMonth(months[i - 1]) !== month) throw new Error(`${name}: ${months[i - 1]} 다음 달이 ${month}예요`);
   });
+}
+
+export function toRange(row: Row, where: string): Range {
+  const range = { mid: price(row.mid, where), lo: price(row.low, where), hi: price(row.high, where) };
+  if (range.lo > range.mid || range.mid > range.hi) throw new Error(`${where}: 범위가 뒤집혔어요`);
+  return range;
 }
 
 const REASON_TEXT: [RegExp, string][] = [
@@ -109,8 +115,7 @@ function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): P
         .filter((row) => row.market === market)
         .map((row): [string, { range: Range; season: Season | null }] => {
           const where = `forecast.csv ${item} ${row.month}`;
-          const range = { mid: price(row.mid, where), lo: price(row.low, where), hi: price(row.high, where) };
-          if (range.lo > range.mid || range.mid > range.hi) throw new Error(`${where}: 범위가 뒤집혔어요`);
+          const range = toRange(row, where);
           const season = SEASONS.find((s) => s === row.season) ?? null;
           if (total === "season" && !season) throw new Error(`${where}: 모르는 철이에요 (${row.season})`);
           return [row.month, { range, season }];

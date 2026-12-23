@@ -10,7 +10,8 @@ export function KakaoButton({
   className,
   children = "카카오 로그인",
 }: {
-  scope: Scope;
+  /** 로그인하는 동안 맡아 둘 계산값의 화면 */
+  scope?: Scope;
   className?: string;
   children?: React.ReactNode;
 }) {

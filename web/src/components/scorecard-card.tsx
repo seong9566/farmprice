@@ -1,13 +1,10 @@
-import { INFO } from "@/lib/content";
 import { fmt } from "@/lib/format";
-import type { Market } from "@/lib/types";
+import type { Scorecard } from "@/lib/types";
 import { Card, CardDescription, CardTitle } from "./ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowName } from "./ui/table";
 
 /** 예측 성적표: 지난 해들을 같은 방법으로 예측했다면 얼마나 맞았는지 */
-export function ScorecardCard({ market }: { market: Market }) {
-  const { scorecard, errorPct, item } = market;
-  if (!scorecard) return null;
+export function ScorecardCard({ name, scorecard, errorPct }: { name: string; scorecard: Scorecard; errorPct: number }) {
   const { madeIn, years } = scorecard;
   const worst = Math.max(...years.map((y) => y.errorPct));
   const when = madeIn === 12 ? "전해 12월 초" : `그해 ${madeIn}월 초`;
@@ -15,8 +12,8 @@ export function ScorecardCard({ market }: { market: Market }) {
     <Card>
       <CardTitle>예측 성적표</CardTitle>
       <CardDescription className="mt-1 mb-2">
-        지금 방법으로 {when}에 예측했다면 {item === "garlic" ? "통마늘" : INFO[item].name} 도매가가 얼마나 맞았을지 지난
-        가격으로 시험한 결과예요. 평균 {errorPct}% 빗나갔어요.
+        지금 방법으로 {when}에 예측했다면 {name} 도매가가 얼마나 맞았을지 지난 가격으로 시험한 결과예요. 평균 {errorPct}
+        % 빗나갔어요.
       </CardDescription>
       <Table>
         <TableHeader>

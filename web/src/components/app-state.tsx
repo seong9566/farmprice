@@ -17,7 +17,7 @@ type State = {
   setInput: <S extends Scope>(scope: S, update: (old: Inputs[S]) => Inputs[S]) => void;
   account: Account;
   loginError: string;
-  signIn: (scope: Scope) => Promise<void>;
+  signIn: (scope?: Scope) => Promise<void>;
   signOut: () => Promise<void>;
   /** 회원 탈퇴. 계정과 저장한 정보를 모두 지운다. */
   deleteAccount: () => Promise<boolean>;
@@ -185,9 +185,9 @@ export function AppState({ children }: { children: React.ReactNode }) {
     };
   }, [userId, keep]);
 
-  const signIn = useCallback(async (scope: Scope) => {
+  const signIn = useCallback(async (scope?: Scope) => {
     setLoginError("");
-    writeStorage(sessionStorage, DRAFT_KEY, { scope, input: latestInputs.current[scope] });
+    if (scope) writeStorage(sessionStorage, DRAFT_KEY, { scope, input: latestInputs.current[scope] });
     const supabase = await getSupabase();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "kakao",

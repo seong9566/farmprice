@@ -55,25 +55,13 @@ export function PriceChart({ market }: { market: Market }) {
   const retailName = PRICE_NAME[item].retail;
   const retailUnit = crop ? "원" : "원/100g";
   const tooltip = (row: ChartRow) => {
-    const line = (name: string, value: string) => (
-      <div key={name + value} className="flex justify-between gap-4">
-        <span className="text-[#dddddd]">{name}</span>
-        <strong>{value}</strong>
-      </div>
-    );
     const wholesale = row.isFuture ? row.nextWholesale : row.wholesale;
     const retail = row.isFuture ? row.nextRetail : row.retail;
-    return (
-      <div className="min-w-[170px] rounded-md bg-[#111111]/95 px-3 py-2.5 text-[15px] leading-[1.6] whitespace-nowrap text-white">
-        <div className="font-bold">
-          {yearOf(row.month)}년 {monthOf(row.month)}월{row.isFuture ? ` ${nextName}` : ""}
-        </div>
-        {line(wholesaleName, wholesale === undefined ? "예측 보류" : won(wholesale))}
-        {row.wholesaleRange && line("범위", `${fmt(row.wholesaleRange.lo)}~${won(row.wholesaleRange.hi)}`)}
-        {retail !== undefined && line(retailName, fmt(retail) + retailUnit)}
-        {row.retailRange && line("범위", `${fmt(row.retailRange.lo)}~${won(row.retailRange.hi)}`)}
-      </div>
-    );
+    const lines: [string, string][] = [[wholesaleName, wholesale === undefined ? "예측 보류" : won(wholesale)]];
+    if (row.wholesaleRange) lines.push(["범위", `${fmt(row.wholesaleRange.lo)}~${won(row.wholesaleRange.hi)}`]);
+    if (retail !== undefined) lines.push([retailName, fmt(retail) + retailUnit]);
+    if (row.retailRange) lines.push(["범위", `${fmt(row.retailRange.lo)}~${won(row.retailRange.hi)}`]);
+    return <TooltipBox row={row} nextName={nextName} lines={lines} />;
   };
 
   const shared = { rows, split, nextName, tooltip };
@@ -83,14 +71,7 @@ export function PriceChart({ market }: { market: Market }) {
         <CardTitle>
           {crop ? wholesaleName : "도매가"} · {retailName} 추이와 앞으로의 {nextName}
         </CardTitle>
-        <div role="group" aria-label="지난 기간" className="flex gap-1.5">
-          <Button variant="choice" size="sm" aria-pressed={!long} onClick={() => setLong(false)}>
-            최근 1년
-          </Button>
-          <Button variant="choice" size="sm" aria-pressed={long} onClick={() => setLong(true)}>
-            {yearOf(market.past[0].month)}년부터
-          </Button>
-        </div>
+        <PeriodButtons long={long} from={yearOf(market.past[0].month)} onChange={setLong} />
       </div>
       <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-[#666666]">
         <Legend mark="h-[3px] w-[18px] bg-primary">{crop ? wholesaleName : "도매가"}</Legend>
@@ -142,7 +123,46 @@ function chartNote(market: Market) {
   return `${item === "garlic" ? `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
 }
 
-function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {
+export function PeriodButtons({
+  long,
+  from,
+  onChange,
+}: {
+  long: boolean;
+  from: number;
+  onChange: (long: boolean) => void;
+}) {
+  return (
+    <div role="group" aria-label="지난 기간" className="flex gap-1.5">
+      <Button variant="choice" size="sm" aria-pressed={!long} onClick={() => onChange(false)}>
+        최근 1년
+      </Button>
+      <Button variant="choice" size="sm" aria-pressed={long} onClick={() => onChange(true)}>
+        {from}년부터
+      </Button>
+    </div>
+  );
+}
+
+type TooltipBoxProps = { row: ChartRow; nextName: string; lines: [name: string, value: string][] };
+
+export function TooltipBox({ row, nextName, lines }: TooltipBoxProps) {
+  return (
+    <div className="min-w-[170px] rounded-md bg-[#111111]/95 px-3 py-2.5 text-[15px] leading-[1.6] whitespace-nowrap text-white">
+      <div className="font-bold">
+        {yearOf(row.month)}년 {monthOf(row.month)}월{row.isFuture ? ` ${nextName}` : ""}
+      </div>
+      {lines.map(([name, value]) => (
+        <div key={name + value} className="flex justify-between gap-4">
+          <span className="text-[#dddddd]">{name}</span>
+          <strong>{value}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden className={mark} />
@@ -151,7 +171,7 @@ function Legend({ mark, children }: { mark: string; children: React.ReactNode })
   );
 }
 
-function Panel({ rows, split, series, height, title, emptyText, labels, dots, nextName, tooltip }: PanelProps) {
+export function Panel({ rows, split, series, height, title, emptyText, labels, dots, nextName, tooltip }: PanelProps) {
   const values = rows.flatMap((row) =>
     series.flatMap((s) => [
       ...[row[s], row[NEXT[s]]].filter((v) => v !== undefined),
