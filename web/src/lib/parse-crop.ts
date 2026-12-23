@@ -76,12 +76,19 @@ type Prices = { past: PastPoint[]; future: FuturePoint[]; errorPct: number };
 /** 지난 가격, 예측, 도매가 평균 오차를 읽는다. total은 accuracy.csv에서 전체 평균을 고르는 칸이다. */
 function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): Prices {
   const mine = (rows: Row[]) => rows.filter((row) => row.item === item);
+  const garlic = item === "garlic";
+  // 마늘은 농가가 파는 통마늘 도매가를 앞에 두고 깐마늘 도매가를 곁들인다.
+  const main = garlic ? "bulb" : "wholesale";
 
-  const past = mine(parseCsv(files.history, "history.csv", ["month", "item", "wholesale", "retail"]))
+  const past = mine(parseCsv(files.history, "history.csv", ["month", "item", "wholesale", "retail", main]))
     .map((row) => ({
       month: row.month,
-      wholesale: price(row.wholesale, `history.csv ${item} ${row.month}`),
+      wholesale: price(row[main], `history.csv ${item} ${row.month}`),
       retail: price(row.retail, `history.csv ${item} ${row.month}`),
+      ...(garlic && {
+        peeled: price(row.wholesale, `history.csv ${item} ${row.month}`),
+        carried: row.bulb_carried?.toLowerCase() === "true",
+      }),
     }))
     .sort((a, b) => a.month.localeCompare(b.month));
 
@@ -109,13 +116,16 @@ function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): P
           return [row.month, { range, season }];
         }),
     );
-  const wholesale = byMarket("wholesale");
+  const wholesale = byMarket(main);
+  const peeled = garlic ? byMarket("wholesale") : null;
   const retail = byMarket("retail");
   const future: FuturePoint[] = [...wholesale.keys()].sort().map((month) => {
     const w = wholesale.get(month)!;
     const r = retail.get(month);
     if (!r) throw new Error(`forecast.csv ${item} ${month}: 소매가가 없어요`);
-    return { month, wholesale: w.range, retail: r.range, season: w.season };
+    const p = peeled?.get(month);
+    if (garlic && !p) throw new Error(`forecast.csv ${item} ${month}: 깐마늘 도매가가 없어요`);
+    return { month, wholesale: w.range, retail: r.range, season: w.season, ...(p && { peeled: p.range }) };
   });
   if (past.length < 13 || !future.length) throw new Error(`${item}: 가격 자료가 모자라요`);
   assertConsecutive(
@@ -124,7 +134,7 @@ function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): P
   );
 
   const accuracy = parseCsv(files.accuracy, "accuracy.csv", ["item", "market", total, "model"]).find(
-    (row) => row.item === item && row.market === "wholesale" && row[total] === "all",
+    (row) => row.item === item && row.market === main && row[total] === "all",
   );
   if (!accuracy) throw new Error(`accuracy.csv: ${item} 도매가 오차가 없어요`);
 

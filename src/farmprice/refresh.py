@@ -1,7 +1,7 @@
 """예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
 
 GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날과
-소매가 기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
+기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
 이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
 """
 
@@ -38,11 +38,12 @@ def collect_all(settings: Settings, today: date) -> None:
         "monthly_price": date(PRICE_START, 1, 1),
         "customs_trade": date(last.year - IMPORT_YEARS, 1, 1),
         "kosis_area": date(PRICE_START, 1, 1),
-        "retail_price": (last - 1).start_time.date(),  # 월 가격이 한 달 늦어도 비교할 달이 있게
     }
+    daily = weekly.SOURCES.values()
+    starts |= {source: (last - 1).start_time.date() for source in daily}  # 월 가격이 한 달 늦어도 비교할 달이 있게
     for source, start in starts.items():
-        end = today if source == "retail_price" else last.end_time.date()
-        for key in fc.ITEMS:
+        end = today if source in daily else last.end_time.date()
+        for key in (*fc.ITEMS, "garlic_bulb") if source == "monthly_price" else fc.ITEMS:
             records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
             if not records:
                 raise RefreshError(f"{source}/{key}: 받은 자료가 없습니다")
@@ -51,17 +52,19 @@ def collect_all(settings: Settings, today: date) -> None:
 
 
 def recent_moves(data_dir: Path, cut: pd.Period, today: date) -> dict[tuple[str, str], float]:
-    """월 가격이 나온 달 뒤로 최근 소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
+    """월 가격이 나온 달 뒤로 최근 도매가·소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
     out = {}
     for item in fc.ITEMS:
-        found = weekly.latest_move(load_raw(data_dir, "retail_price", item), cut, today)
-        if found is None:
-            continue
-        on, move = found
-        if abs(move) > math.log(MAX_JUMP):
-            raise RefreshError(f"{item} 최근 소매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
-        print(f"[{item}] {cut + 1} {on}일까지 소매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
-        out[item, weekly.MARKET] = move
+        for market, source in weekly.SOURCES.items():
+            day = weekly.daily_prices(load_raw(data_dir, source, item), item, market)
+            found = weekly.latest_move(day, cut, today)
+            if found is None:
+                continue
+            on, move = found
+            if abs(move) > math.log(MAX_JUMP):
+                raise RefreshError(f"{item} {market} 최근 가격이 {cut} 평균의 {math.exp(move):.1f}배입니다")
+            print(f"[{item}] {cut + 1} {on}일까지 {market}: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
+            out[item, market] = move
     return out
 
 
@@ -102,11 +105,11 @@ def check_no_gap(panel: pd.DataFrame, cut: pd.Period) -> None:
 
 
 def latest_cut(panel: pd.DataFrame, today: date, items: tuple[str, ...] = fc.ITEMS) -> pd.Period:
-    """품목마다 도매가와 소매가가 모두 나온 마지막 달. 끝나지 않은 이번 달은 쓰지 않는다."""
+    """품목마다 도매가와 소매가(마늘은 통마늘 도매가도)가 모두 나온 마지막 달. 끝나지 않은 이번 달은 쓰지 않는다."""
     done = panel[panel.month < pd.Period(today, freq="M")]
     return min(
         done[done["item"] == item].dropna(subset=[market]).month.max()
-        for item in items for market in fc.MARKETS
+        for item in items for market in fc.markets_of(panel, item)
     )
 
 
@@ -144,10 +147,13 @@ def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
     old["month"] = pd.PeriodIndex(old.month, freq="M")
     if cut < old.month.max():
         raise RefreshError(f"받은 가격이 {cut}까지라 공개된 {old.month.max()}보다 오래됐습니다")
+    if fc.BULB in old and fc.BULB not in panel:
+        raise RefreshError("통마늘 가격을 받지 못했습니다")
     merged = old.merge(panel, on=["item", "month"], how="left", suffixes=("_old", ""))
-    for market in fc.MARKETS:
-        change = (merged[market] / merged[f"{market}_old"] - 1).abs()
-        bad = merged[~(change <= MAX_REVISION)]  # 빈칸도 걸린다
+    for market in (*fc.MARKETS, *([fc.BULB] if fc.BULB in old else [])):
+        published = merged[merged[f"{market}_old"].notna()]
+        change = (published[market] / published[f"{market}_old"] - 1).abs()
+        bad = published[~(change <= MAX_REVISION)]  # 빈칸도 걸린다
         if len(bad):
             row = bad.iloc[0]
             raise RefreshError(
@@ -155,7 +161,7 @@ def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
                 f"{row[f'{market}_old']} → {row[market]} (모두 {len(bad)}건)")
     for item in items:
         prices = panel[(panel["item"] == item) & (panel.month <= cut)].set_index("month")
-        for market in fc.MARKETS:
+        for market in fc.markets_of(panel, item):
             ratio = (prices[market] / prices[market].shift())[prices.index > old.month.max()]
             if ((ratio > MAX_JUMP) | (ratio < 1 / MAX_JUMP)).any():
                 raise RefreshError(f"{item} {market} 가격이 한 달 사이 {MAX_JUMP:.0f}배 넘게 움직였습니다")

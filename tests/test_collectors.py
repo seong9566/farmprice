@@ -370,3 +370,17 @@ def test_ekape_month_requests_whole_months_with_conditions(settings):
         ("20240201", "20240229"), ("20240301", "20240331")]
     assert beef[0].params["sexCd"] == "025003"
     assert c.build_requests(ITEMS["pork"], date(2024, 2, 1), date(2024, 2, 1))[0].params["skinYn"] == "Y"
+
+
+def test_region_price_one_request_per_city_and_year(settings):
+    from farmprice.collectors.region_price import RegionPriceCollector, WHOLESALE_CITIES
+
+    reqs = RegionPriceCollector(settings).plan(GARLIC, date(2024, 6, 1), date(2025, 1, 31))
+    assert len(reqs) == 2 * len(WHOLESALE_CITIES) * len(GARLIC.retail_codes or [1])
+    p = reqs[0].params
+    assert reqs[0].url.endswith("/B552845/perRegion/price")
+    assert p["cond[exmn_ymd::GTE]"] == "20240601"
+    assert p["cond[exmn_ymd::LTE]"] == "20241231"
+    assert p["cond[sgg_cd::EQ]"] == "1101"
+    assert p["cond[se_cd::EQ]"] == "02"
+    assert p["cond[item_cd::EQ]"] == "258"

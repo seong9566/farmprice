@@ -14,7 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartRows, monthLabels, niceTicks, type ChartRow } from "@/lib/chart";
-import { INFO, LIVE_TEXT } from "@/lib/content";
+import { INFO, LIVE_TEXT, PRICE_NAME } from "@/lib/content";
 import { fmt, won } from "@/lib/format";
 import { isCrop, latestOf, monthOf, yearOf, type Market } from "@/lib/types";
 import { Button } from "./ui/button";
@@ -51,7 +51,8 @@ export function PriceChart({ market }: { market: Market }) {
   const { rows, split } = useMemo(() => chartRows(market, long ? market.past.length : 12), [market, long]);
   const labels = useMemo(() => monthLabels(rows, !long), [rows, long]);
 
-  const wholesaleName = crop ? "도매가" : "경매 낙찰가";
+  const wholesaleName = crop ? PRICE_NAME[item].wholesale : "경매 낙찰가";
+  const retailName = PRICE_NAME[item].retail;
   const retailUnit = crop ? "원" : "원/100g";
   const tooltip = (row: ChartRow) => {
     const line = (name: string, value: string) => (
@@ -69,7 +70,7 @@ export function PriceChart({ market }: { market: Market }) {
         </div>
         {line(wholesaleName, wholesale === undefined ? "예측 보류" : won(wholesale))}
         {row.wholesaleRange && line("범위", `${fmt(row.wholesaleRange.lo)}~${won(row.wholesaleRange.hi)}`)}
-        {retail !== undefined && line("소매가", fmt(retail) + retailUnit)}
+        {retail !== undefined && line(retailName, fmt(retail) + retailUnit)}
         {row.retailRange && line("범위", `${fmt(row.retailRange.lo)}~${won(row.retailRange.hi)}`)}
       </div>
     );
@@ -79,7 +80,9 @@ export function PriceChart({ market }: { market: Market }) {
   return (
     <Card>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <CardTitle>도매가 · 소매가 추이와 앞으로의 {nextName}</CardTitle>
+        <CardTitle>
+          {crop ? wholesaleName : "도매가"} · {retailName} 추이와 앞으로의 {nextName}
+        </CardTitle>
         <div role="group" aria-label="지난 기간" className="flex gap-1.5">
           <Button variant="choice" size="sm" aria-pressed={!long} onClick={() => setLong(false)}>
             최근 1년
@@ -90,8 +93,8 @@ export function PriceChart({ market }: { market: Market }) {
         </div>
       </div>
       <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-[#666666]">
-        <Legend mark="h-[3px] w-[18px] bg-primary">도매가</Legend>
-        <Legend mark="h-[3px] w-[18px] bg-[#333333]">소매가</Legend>
+        <Legend mark="h-[3px] w-[18px] bg-primary">{crop ? wholesaleName : "도매가"}</Legend>
+        <Legend mark="h-[3px] w-[18px] bg-[#333333]">{retailName}</Legend>
         <Legend mark="w-[18px] border-t-[3px] border-dashed border-primary">{nextName}</Legend>
         <Legend mark="h-3 w-[18px] bg-[#d5e7cd]">도매가가 오르내릴 수 있는 범위</Legend>
       </div>
@@ -134,7 +137,9 @@ function chartNote(market: Market) {
     const compare = market.future.some((p) => yearOf(p.month) === outlook.year) ? ` ${outlook.text}` : "";
     return `${yearOf(latest)}년 ${monthOf(latest)}월 가격까지 넣은 예측이에요. 도매가는 ${basis}. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요.${compare}`;
   }
-  return `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요. ${item === "garlic" ? "마늘은 껍질을 깐 깐마늘 값이에요. " : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
+  const carried = market.past.filter((p) => p.carried).map((p) => p.month.slice(2).replace("-", "."));
+  const gap = carried.length ? `조사가 없던 달(${carried.join(", ")})의 통마늘 값은 앞달 값을 이었어요. ` : "";
+  return `${item === "garlic" ? `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
 }
 
 function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {
