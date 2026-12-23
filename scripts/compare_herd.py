@@ -3,6 +3,7 @@
     python scripts/compare_herd.py --data-dir data --out data/processed/comparison_herd
 
 자료는 KOSIS에서 내려받아 raw/herd_age/pork/*.xlsx(DT_1EO312)와 raw/herd_age/beef/*.csv(시도별 소의 품종별 성별 출생두수)에 둔다.
+한우를 앞 기간(2017~2021년)에서도 보려고 연령별 마릿수(raw/kosis_cattle_age/beef/DT_1EO093, DT_1EO222)로 한 번 더 시험한다.
 
 `--ai <폴더 또는 이름>`을 주면 도매가를 지금 공개하는 방식(계절 + Chronos-2 반씩)과도 비교한다.
 """
@@ -26,6 +27,8 @@ RELEASED = 1  # 3월 1일 조사가 4월 하순에 나온다. 4월 가격까지 
 STEER_AGE = 30  # 거세우는 약 30개월에 출하한다
 MIN_YEARS = 3  # 자료가 2017년부터라 다른 요인(5년)보다 짧게 배운다
 DRAWS = 500
+LONG_MIN_YEARS = 5  # 2003년부터 있는 연령별 마릿수는 다른 요인만큼 길게 배운다
+CALF_MONTHS = 6  # 1세 미만 소의 평균 월령
 
 
 def read_herd(path: Path) -> pd.DataFrame:
@@ -55,6 +58,19 @@ def read_births(folder: Path) -> pd.DataFrame:
     quarter = np.log(male.rolling(3, center=True).sum())  # 출하 월령이 한 달쯤 앞뒤로 퍼지는 것을 감안한다
     total = np.log(both.rolling(12).sum())
     return pd.DataFrame({"steer": quarter - quarter.shift(12), "level": year, "born": total - total.shift(12)})
+
+
+def read_calves(folder: Path) -> pd.Series:
+    """전국 1세 미만 한우 수소의 전년 같은 분기 대비 변화(로그). 분기 사이는 잇는다. 색인은 조사한 달."""
+    change = []
+    for table in ("DT_1EO093", "DT_1EO222"):  # 2014년까지는 옛 표, 그 뒤는 새 표
+        d = pd.read_json(folder / f"{table}.jsonl", lines=True, dtype=str)
+        d = d[(d.C1_NM == "전국") & (d.ITM_NM == "1세미만") & (d.C2_NM == "수컷")]
+        month = [pd.Period(year=int(q[:4]), month=int(q[4:]) * 3, freq="M") for q in d.PRD_DE]
+        heads = pd.Series(np.log(d.DT.astype(float).to_numpy()), pd.PeriodIndex(month, freq="M")).sort_index()
+        change.append(heads - heads.shift(4))
+    y = pd.concat([change[0][:"2014-12"], change[1]["2015-01":]]).dropna()
+    return y.reindex(pd.period_range(y.index[0], y.index[-1], freq="M")).interpolate()
 
 
 def cohort(k: int) -> str:
@@ -129,6 +145,25 @@ def test(item: str, herd: pd.DataFrame, inputs, args) -> list[dict]:
     return rows
 
 
+def test_long(calves: pd.Series, args) -> list[dict]:
+    """한우를 두 기간에서 본다. 오차 변화(%p)가 음수면 좋아진 것이다."""
+    prices = cm.va.livestock(args.data_dir, "beef")
+    data = argparse.Namespace(prices={("beef", m): prices[m] for m in ls.MARKETS})
+    rows = []
+    for market in ls.MARKETS:
+        single = cf.Single(cm.pairs(data, "beef", market))
+        single.where = np.arange(len(single.d))
+        for age in (STEER_AGE - 2, STEER_AGE, STEER_AGE + 2):
+            months = pd.PeriodIndex(single.d.month - (age - CALF_MONTHS), freq="M")
+            g = cf.gains(single, single.predict(calves.reindex(months).to_numpy(float)))
+            row = {"market": market, "age": age}
+            for name, (first, last) in {"select": cm.SELECT, "confirm": cm.CONFIRM}.items():
+                part = g.loc[first:last]
+                row |= {name: float(part.mean()), f"{name}_better_years": int((part < 0).sum())}
+            rows.append(row)
+    return rows
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-dir", type=Path, default=Path("data"))
@@ -143,6 +178,10 @@ def main() -> None:
     out = pd.DataFrame(test("pork", pork, pork_inputs, args) + test("beef", read_births(folder / "beef"), beef_inputs, args))
     out.to_csv(args.out / "total.csv", index=False, float_format="%.3f")
     print(out.round(2).to_string())
+    cf.MIN_YEARS = LONG_MIN_YEARS
+    long = pd.DataFrame(test_long(read_calves(args.data_dir / "raw" / "kosis_cattle_age" / "beef"), args))
+    long.to_csv(args.out / "beef_long.csv", index=False, float_format="%.3f")
+    print(long.round(2).to_string())
 
 
 if __name__ == "__main__":
