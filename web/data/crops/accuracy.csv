@@ -1,7 +1,7 @@
 item,market,season,model,same_month_last_year,five_year_mean,current_price
-garlic,bulb,all,10.1,22.6,21.0,12.4
-garlic,bulb,main,15.5,22.5,20.7,19.5
-garlic,bulb,old,2.6,22.7,21.6,2.6
+garlic,bulb,all,9.8,21.8,20.6,11.8
+garlic,bulb,main,14.4,21.1,19.4,17.8
+garlic,bulb,old,3.0,22.8,22.4,3.0
 garlic,retail,all,9.0,15.9,14.4,11.6
 garlic,retail,main,10.5,15.7,13.2,15.0
 garlic,retail,old,6.9,16.1,15.9,6.9

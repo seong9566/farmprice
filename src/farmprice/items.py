@@ -83,7 +83,7 @@ ITEMS: dict[str, Item] = {
             "285",  # 합천
         ),
     ),
-    # 통마늘. aT 품목 이름은 피마늘이다. 재배면적·수입량은 마늘(garlic) 것을 같이 쓴다.
+    # 통마늘. aT 품목 이름은 피마늘이다(2026-12 실제 응답으로 확인). 재배면적·수입량은 마늘(garlic) 것을 같이 쓴다.
     "garlic_bulb": Item(
         key="garlic_bulb",
         name="통마늘",

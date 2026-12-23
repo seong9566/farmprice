@@ -175,3 +175,13 @@ def test_whole_garlic_gets_its_own_forecast_rows():
     out = fc.forecast(panel, 2027, tested, ym("2026-11"))
     assert set(out[out.market == "bulb"]["item"]) == {"garlic"}
     assert out[out.market == "bulb"].mid.tolist() == pytest.approx([500] * 13, abs=60)
+
+
+def test_carried_whole_garlic_months_are_not_scored():
+    panel = _panel("2026-11")
+    garlic = panel["item"] == "garlic"
+    panel["bulb"] = np.where(garlic, 500.0, np.nan)
+    panel["bulb_carried"] = pd.Series(np.where(garlic, panel.month == ym("2025-03"), None))
+    tested = fc.backtest(panel, 2026, ym("2026-11"))
+    months = tested[(tested.market == "bulb") & (tested.target_year == 2025)].month
+    assert ym("2025-03") not in set(months) and ym("2025-04") in set(months)

@@ -28,7 +28,13 @@ function pastPrices(name, forecast) {
   const [header, ...rows] = read(name).trim().split(/\r?\n/);
   const columns = header.split(",");
   // bulb는 통마늘 도매가로 마늘에만 값이 있다.
-  const names = ["month", "item", "wholesale", "retail", ...(columns.includes("bulb") ? ["bulb"] : [])];
+  const names = [
+    "month",
+    "item",
+    "wholesale",
+    "retail",
+    ...["bulb", "bulb_carried"].filter((column) => columns.includes(column)),
+  ];
   const keep = names.map((column) => {
     const index = columns.indexOf(column);
     if (index < 0) throw new Error(`${name}에 ${column} 칸이 없어요.`);

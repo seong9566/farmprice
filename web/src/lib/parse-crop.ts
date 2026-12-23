@@ -85,7 +85,10 @@ function parsePrices(item: Item, files: PriceFiles, total: "season" | "lead"): P
       month: row.month,
       wholesale: price(row[main], `history.csv ${item} ${row.month}`),
       retail: price(row.retail, `history.csv ${item} ${row.month}`),
-      ...(garlic && { peeled: price(row.wholesale, `history.csv ${item} ${row.month}`) }),
+      ...(garlic && {
+        peeled: price(row.wholesale, `history.csv ${item} ${row.month}`),
+        carried: row.bulb_carried?.toLowerCase() === "true",
+      }),
     }))
     .sort((a, b) => a.month.localeCompare(b.month));
 

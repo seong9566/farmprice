@@ -15,9 +15,9 @@ export type Season = (typeof SEASONS)[number];
 
 /**
  * month는 "2026-11" 꼴. 농가가 파는 것에 맞춰 마늘의 wholesale은 통마늘 도매가이고,
- * peeled는 깐마늘 도매가다. 마늘 소매가는 깐마늘 값이다.
+ * peeled는 깐마늘 도매가다. carried는 통마늘 조사가 없어 앞달 값을 이은 달이다. 마늘 소매가는 깐마늘 값이다.
  */
-export type PastPoint = { month: string; wholesale: number; retail: number; peeled?: number };
+export type PastPoint = { month: string; wholesale: number; retail: number; peeled?: number; carried?: boolean };
 export type FuturePoint = {
   month: string;
   wholesale: Range;

@@ -117,7 +117,8 @@ def main() -> None:
     panel = build_panel(a.data_dir, weather=False)
     months = pd.PeriodIndex(panel[panel["item"] == "garlic"].month)
     try:
-        prices = scored = bulb_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
+        scored = bulb_prices(load_raw(a.data_dir, "monthly_price", "garlic_bulb"))
+        prices = scored.reindex(pd.period_range(scored.index.min(), scored.index.max(), freq="M")).ffill()
         print("자료: aT 연월별 가격")
     except FileNotFoundError:
         prices, scored = reported_prices(a.data_dir / "events" / "garlic_bulb_price.csv")

@@ -215,11 +215,15 @@ def backtest(panel: pd.DataFrame, last_year: int, cut: pd.Period | None = None) 
         for market in markets_of(panel, item):
             model = CropModel(panel, item, market)
             prices = model.prices
+            scored = prices
+            if market == BULB and "bulb_carried" in panel:  # 조사가 없던 달은 채점하지 않는다
+                carried = panel[(panel["item"] == item) & panel.bulb_carried.eq(True)].month
+                scored = prices.drop(carried, errors="ignore")
             for year in range(FIRST_BACKTEST_YEAR, last_year + 1):
                 then = cut - 12 * (last_year + 1 - year)
                 df = model.predict(year, then)
                 known = prices[prices.index <= then]
-                df["actual"] = np.exp(df.month.map(prices))
+                df["actual"] = np.exp(df.month.map(scored))
                 df["model"] = np.exp(df.log_price)
                 # 아직 모르는 달은 현재 가격으로 대신한다.
                 df["same_month_last_year"] = np.exp(
