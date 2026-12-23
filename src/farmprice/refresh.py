@@ -1,7 +1,7 @@
 """예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
 
 GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날과
-기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
+기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지·배는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
 이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
 """
 
@@ -109,6 +109,29 @@ def collect_fruit(settings: Settings, today: date) -> None:
                 raise RefreshError(f"{source}/{key}: 받은 자료가 없습니다")
             path = raw_path(settings.data_dir, source, key, start.isoformat(), end.isoformat())
             print(f"[{source}/{key}] {save_records(path, records)}건")
+    start = (pd.Period(today, freq="M") - 1).start_time.date()  # 월 가격이 늦으면 지난달이 기준일의 달이다
+    for key in fr.WEEKLY:
+        records = COLLECTORS["region_price"](settings).collect(get_item(key), start, today).records
+        if not records:
+            raise RefreshError(f"region_price/{key}: 받은 자료가 없습니다")
+        path = raw_path(settings.data_dir, "region_price", key, start.isoformat(), today.isoformat())
+        print(f"[region_price/{key}] {save_records(path, records)}건")
+
+
+def fruit_recent(data_dir: Path, fruit: fr.Fruit, cut: pd.Period, today: date) -> float | None:
+    """cut 다음 달의 최근 7일 도매가(로그). 매주 갱신하지 않는 과일이거나 아직 기준일 전이면 None."""
+    on = weekly.usable_day(cut, today)
+    if fruit.item not in fr.WEEKLY or on is None:
+        return None
+    day = fr.daily_wholesale(load_raw(data_dir, "region_price", fruit.item), fruit.item)
+    now = fr.recent_price(day, on).get(cut + 1)
+    if now is None:
+        return None
+    move = float(now - fruit.prices[cut])
+    if abs(move) > math.log(MAX_JUMP):
+        raise RefreshError(f"{fruit.item} 최근 도매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
+    print(f"[{fruit.item}] {cut + 1} {on}일까지 도매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
+    return float(now)
 
 
 def fruit_cut(fruits: dict[str, fr.Fruit], today: date) -> pd.Period:

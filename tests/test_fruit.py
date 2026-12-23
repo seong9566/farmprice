@@ -63,3 +63,28 @@ def test_web_tables_use_the_chosen_method(fruit):
     table = fr.web_tables(fruit, 2024, cut)["fruit_forecast"]
     chosen = fruit.predict(2024, cut, (fr.METHOD["apple"],))
     assert table.mid.to_numpy() == pytest.approx(np.exp(chosen[fr.METHOD["apple"]]).to_numpy(), abs=5.01)
+
+
+def test_restart_starts_from_the_recent_price_and_ignores_later_news(fruit):
+    methods, cut, now = ("first_season",), ym(2024, 7), 8.5
+    before = fr.restart(fruit, 2024, cut, now, methods)
+    assert before.first_season.iloc[0] == now
+    assert list(before.h) == list(fruit.predict(2024, cut, methods).h)
+    fruit.prices[fruit.prices.index > cut] += 1
+    fruit.supply["est_9_kt"] = 900.0  # 8월에는 아직 모르는 9월호 전망
+    after = fr.restart(fruit, 2024, cut, now, methods)
+    assert after.first_season.to_numpy() == pytest.approx(before.first_season.to_numpy())
+
+
+def test_december_changes_only_the_running_month(fruit):
+    cut = ym(2023, 11)
+    base = fruit.predict(2024, cut, ("first_season",)).first_season
+    weekly = fr.weekly_predict(fruit, 2024, cut, 8.5, "first_season").first_season
+    assert weekly.iloc[0] == 8.5 and (weekly.iloc[1:] == base.iloc[1:]).all()
+
+
+def test_recent_price_needs_every_city():
+    rows = [(f"c{c}", pd.Timestamp(2026, month, day), 8.0 + day / 100) for month in (11, 12) for c in range(5)
+            for day in (10, 20) if not (month == 12 and c == 4)]
+    day = pd.DataFrame(rows, columns=["city", "date", "p"])
+    assert fr.recent_price(day, 22).to_dict() == {ym(2026, 11): pytest.approx(8.2)}

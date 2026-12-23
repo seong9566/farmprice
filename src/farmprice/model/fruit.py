@@ -13,6 +13,7 @@ import pandas as pd
 
 from farmprice.model.forecast import _normal_price, ym
 from farmprice.model.panel import _city_mean, load_raw, yearly_supply
+from farmprice.model.weekly import WINDOW
 
 ITEMS = ("apple", "pear")
 OLD_LAST = 7  # 전년도 저장분이 팔리는 마지막 달. 8월부터 햇과일이다.
@@ -27,6 +28,8 @@ METHODS = (*SIMPLE, "mean_now_5y", "season_full", "season_half", "supply_calc", 
            "season_supply", "season_fade")
 # 도매가 방법. 배는 docs/fruit.md, 사과는 docs/error-reduction.md에서 정했다.
 METHOD = {"apple": "first_season", "pear": "season_supply"}
+WEEKLY = ("apple",)  # 최근 7일 도매가로 매주 다시 예측하는 과일. 배는 시험에서 떨어졌다(docs/error-reduction.md)
+CITIES = 5
 QUANTILE = 0.9  # 0.8로는 사과가 실제로 71%만 들어와 넓혔다
 FIRST_MONTH = "2024-01"  # 저장소가 공개라 화면에 쓰는 달만 옮긴다
 
@@ -137,6 +140,50 @@ class Fruit:
         return pd.DataFrame(rows)
 
 
+def daily_wholesale(raw: pd.DataFrame, item: str) -> pd.DataFrame:
+    """그달에 쓰는 품종의 도시별 일별 중도매가(상품, 로그 원/kg)."""
+    date = pd.to_datetime(raw.exmn_ymd.astype(str))
+    price = pd.to_numeric(raw.exmn_dd_avg_prc, errors="coerce") / pd.to_numeric(raw.unit_sz, errors="coerce")
+    keep = ((raw.se_nm == "중도매") & (raw.grd_nm == "상품") & (raw.unit == "kg") & (price > 0)
+            & (raw.vrty_nm == date.dt.month.map(lambda m: variety_of(item, m))))
+    return pd.DataFrame({"city": raw.sgg_cd.astype(str), "date": date, "p": np.log(price.where(price > 0))})[keep]
+
+
+def recent_price(day: pd.DataFrame, on: int) -> pd.Series:
+    """달마다 on일까지 최근 7일의 다섯 도시 평균 가격(로그)."""
+    d = day.date.dt.day
+    use = day[(d <= on) & (d > on - WINDOW)]
+    by_city = use.p.groupby([use.date.dt.to_period("M"), use.city]).mean().unstack()
+    return by_city[by_city.count(axis=1) == CITIES].mean(axis=1)  # 도시가 빠진 달은 평균이 흔들려 쓰지 않는다
+
+
+def restart(fruit: Fruit, year: int, cut: pd.Period, now: float, methods=METHODS) -> pd.DataFrame:
+    """cut 다음 달 가격이 now(로그)인 것으로 보고 한 달 뒤에서 다시 예측한다.
+
+    생산량은 cut까지 나온 것만 쓴다. 결과의 h는 처음 predict와 같이 cut부터 센다.
+    """
+    at = cut + 1
+    ahead = Fruit(np.exp(fruit.prices[fruit.prices.index <= cut]), fruit.supply, fruit.item, fruit.market)
+    ahead.prices[at] = now
+    ahead.production = lambda y, c: fruit.production(y, min(c, cut))
+    first = fruit.predict(year, cut, methods).iloc[:1]
+    first = first.assign(**dict.fromkeys(methods, now))
+    if at == ym(year, 12):
+        return first
+    later = ahead.predict(year, at, methods)
+    later = later.assign(cut=cut, h=later.h + 1, actual=[fruit.prices.get(m, np.nan) for m in later.month])
+    return pd.concat([first, later], ignore_index=True)
+
+
+def weekly_predict(fruit: Fruit, year: int, cut: pd.Period, now: float, method: str) -> pd.DataFrame:
+    """12월에는 이번 달 값만 최근 가격으로 바꾼다. 그 뒤 달까지 바꾸면 계절을 넣은 12월 초 예측보다 나빴다."""
+    if cut.month != 11:
+        return restart(fruit, year, cut, now, (method,))
+    out = fruit.predict(year, cut, (method,))
+    out.loc[out.h == 1, method] = now
+    return out
+
+
 def backtest(fruit: Fruit, last_year: int, methods=METHODS) -> pd.DataFrame:
     """전년 12월 초(11월 가격까지)부터 그해 11월 초까지 매달 예측한다."""
     frames = [fruit.predict(year, cut, methods) for year in range(FIRST_YEAR, last_year + 1)
@@ -158,11 +205,14 @@ def _whole(log: pd.Series) -> pd.Series:
     return np.exp(log).round().astype(int)
 
 
-def web_tables(fruit: Fruit, year: int, cut: pd.Period) -> dict[str, pd.DataFrame]:
-    """cut 가격까지 알고 그해 12월까지 예측한 결과와, 화면에 함께 보일 지난 가격·성적·생산량."""
+def web_tables(fruit: Fruit, year: int, cut: pd.Period, now: float | None = None) -> dict[str, pd.DataFrame]:
+    """cut 가격까지 알고 그해 12월까지 예측한 결과와, 화면에 함께 보일 지난 가격·성적·생산량.
+
+    now(로그)는 cut 다음 달의 최근 7일 도매가다. 있으면 그 가격에서 출발한다.
+    """
     item, method = fruit.item, METHOD[fruit.item]
     tested = backtest(fruit, year - 1, (method,))
-    future = fruit.predict(year, cut, (method,))
+    future = fruit.predict(year, cut, (method,)) if now is None else weekly_predict(fruit, year, cut, now, method)
     limit = width(tested, method, QUANTILE)
     shift = np.array([limit[k] for k in zip(future.stored, future.h > 3)])
     past = fruit.prices[(fruit.prices.index >= FIRST_MONTH) & (fruit.prices.index <= cut)]

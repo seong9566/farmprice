@@ -119,7 +119,8 @@ def cmd_fruit(args: argparse.Namespace, settings: Settings) -> int:
                   for i in fr.ITEMS}
         cut = refresh.fruit_cut(fruits, today)
         year = refresh.fruit_year(fruits, cut)
-        parts = [fr.web_tables(f, year, cut) for f in fruits.values()]
+        parts = [fr.web_tables(f, year, cut, refresh.fruit_recent(settings.data_dir, f, cut, today))
+                 for f in fruits.values()]
         tables = {name: pd.concat([p[name] for p in parts], ignore_index=True) for name in parts[0]}
         if not args.accept_changes:
             history = tables["fruit_history"].assign(month=lambda d: pd.PeriodIndex(d.month, freq="M"))
