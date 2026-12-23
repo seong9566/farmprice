@@ -8,6 +8,8 @@ const KEEP_DATE = `${keepYear}년 ${keepMonth}월 ${keepDay}일`;
 
 /** ai가 true면 AI 상담을 켠 뒤의 처리방침, false면 그 전의 처리방침 */
 export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
+  // 회사 이름은 법에서 요구하는 4번 표의 "받는 회사와 연락처" 줄에만 적는다. 이전 처리방침은 그때 쓴 말 그대로 둔다.
+  const host = past ? "Vercel" : "이 회사";
   return (
     <PlainPage title={past ? `이전 개인정보 처리방침 (${past} 시행)` : "개인정보 처리방침"}>
       <div className="flex flex-col gap-9 text-base leading-7 text-[#333333]">
@@ -46,7 +48,7 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
                       "AI 시세 상담에 질문할 때",
                       "질문 글, 보고 있는 품목, 바로 앞 질문에서 알아들은 내용(품목, 양, 달 등), 접속 IP 주소",
                       "질문 알아듣기. IP 주소는 짧은 시간에 너무 많이 묻는 것을 막는 데만 써요.",
-                      "팜프라이스는 저장하지 않아요. IP 주소는 서버 메모리에 잠시만 두고, Anthropic의 보관 기간은 4번에 있어요.",
+                      `팜프라이스는 저장하지 않아요. IP 주소는 서버 메모리에 잠시만 두고, ${past ? "Anthropic" : "AI 회사"}의 보관 기간은 4번에 있어요.`,
                     ],
                   ]
                 : []),
@@ -54,7 +56,7 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
                 "사이트를 열 때 자동으로",
                 "접속 IP 주소, 브라우저 종류, 접속 시각",
                 "화면 전송, 오류 확인, 공격 막기",
-                "화면을 전송하는 Vercel의 보관 기준에 따름",
+                `화면을 전송하는 ${past ? "Vercel" : "회사"}의 보관 기준에 따름`,
               ],
             ]}
           />
@@ -89,7 +91,11 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
             국외로 옮겨질 수 있어요. 「개인정보 보호법」 제28조의8 제1항 제3호에 따라 알려 드려요.
           </p>
           <Table
-            head={["", "Supabase", "Vercel", ...(ai ? ["Anthropic"] : [])]}
+            head={
+              past
+                ? ["", "Supabase", "Vercel", ...(ai ? ["Anthropic"] : [])]
+                : ["", "로그인과 저장", "화면 전송", ...(ai ? ["AI 상담"] : [])]
+            }
             rows={[
               [
                 "받는 회사와 연락처",
@@ -114,7 +120,7 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
               [
                 "나라",
                 "싱가포르, 미국(지원과 운영에 필요할 때), 유럽연합(서버 기록 보관)",
-                "미국과 Vercel이 서버를 두는 나라",
+                `미국과 ${past ? "Vercel이" : "이 회사가"} 서버를 두는 나라`,
                 ...(ai ? ["미국"] : []),
               ],
               [
@@ -126,7 +132,7 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
               [
                 "보관 기간",
                 "1번 표와 같음",
-                "Vercel의 보관 기준에 따름",
+                `${host}의 보관 기준에 따름`,
                 ...(ai
                   ? [
                       "받은 날부터 30일 안에 지워요. 이용 정책을 어긴 것으로 표시된 글은 최대 2년까지 보관할 수 있어요. AI 학습에는 쓰지 않아요.",
@@ -202,8 +208,8 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
             {ai && (
               <>
                 <br />
-                바뀐 점: AI 시세 상담을 시작하면서 질문 글을 Anthropic에 맡기는 내용을 1번과 4번에 더했어요.{" "}
-                <Go href="/privacy/2026-12-22">이전 처리방침 보기</Go>
+                바뀐 점: AI 시세 상담을 시작하면서 질문 글을 {past ? "Anthropic" : "외국 AI 회사"}에 맡기는 내용을 1번과
+                4번에 더했어요. <Go href="/privacy/2026-12-22">이전 처리방침 보기</Go>
               </>
             )}
           </p>
