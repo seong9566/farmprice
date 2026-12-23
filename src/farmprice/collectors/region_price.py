@@ -35,7 +35,7 @@ class RegionPriceCollector(Collector):
     rows_param = "numOfRows"
     rows_per_page = 1000
     strict_total = True
-    item_kinds = ("crop",)
+    item_kinds = ("crop", "fruit")
 
     cities: tuple[str, ...] = WHOLESALE_CITIES
     # None이면 소매·중도매를 모두 받는다.
