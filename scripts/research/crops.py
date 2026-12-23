@@ -243,6 +243,8 @@ def build(data_dir: Path, item: str) -> tuple[pd.DataFrame, np.ndarray, np.ndarr
     frames, news, olds = [], [], []
     for year in range(FIRST_YEAR, LAST_YEAR + 1):
         for cut in pd.period_range(ym(year - 1, 11), ym(year, 10), freq="M"):
+            if cut not in crop.prices.index:
+                continue  # 아직 가격이 나오지 않은 달
             try:
                 base = crop.production(year, cut)
                 meta, new, old = crop.grid(year, cut)

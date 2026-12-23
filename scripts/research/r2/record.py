@@ -1,0 +1,183 @@
+"""묶음 A~F와 2회차의 결과 csv를 실험 기록(experiments.jsonl)으로 옮긴다. 떨어진 것과 보류한 것도 모두 적는다.
+
+    python scripts/research/r2/record.py --out data/processed/research-r2
+
+같은 실험 번호는 새 결과로 바뀌고, 새로 시험하기 전에 tried()로 같은 조건을 이미 돌렸는지 확인한다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import pandas as pd
+from judge import record
+
+LEDGER = Path("docs/research/round2/experiments.jsonl")
+PERIOD = "고르기 2017~2021, 확인 2022~2026. 해마다 다시 배우고 정답이 나온 예측만 씀"
+WHY = {
+    "season": "지난 다섯 해의 같은 때 움직임이 이어진다", "season_half": "지난 다섯 해 움직임의 절반만 이어진다",
+    "ridge": "최근 움직임, 평년과의 차이, 등급·지역 차이가 앞날을 말한다(선형)",
+    "lgbm": "같은 특징의 비선형 관계를 네 품목이 함께 배운다", "blend": "선형과 나무의 평균이 더 안정적이다",
+    "last": "모델 없이 오늘 가격이 운영 예측보다 낫다", "champ_w": "배도 매주 갱신하면 낫다", "mix": "운영 월 예측과 일별 모델은 서로 보완한다",
+    "ridge_krei": "월보의 재고·출하·가격 전망이 가격만 본 모델보다 낫다", "krei_price": "월보의 다음 달 가격 전망이 현재 가격보다 낫다",
+    "gap": "경락가가 중도매가보다 먼저 움직인다(계수 하나)", "gap_more": "경락가 움직임, 등급 차이, 산지 구성이 더 말한다",
+    "best_gap": "경락가 신호가 일별 모델의 남은 오차를 줄인다", "krei_only": "월보 자료만으로도 현재 가격보다 낫다(참고)",
+}
+NEXT = {"PASS": "Shadow로 새 자료에서 확인", "HOLD": "자료가 늘면 같은 기준으로 다시 채점", "REJECT": "같은 조건으로 되풀이하지 않음",
+        "기준": "대조군"}
+
+
+def clean(x):
+    if isinstance(x, dict):
+        return {k: clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [clean(v) for v in x]
+    if hasattr(x, "item"):
+        x = x.item()
+    return None if isinstance(x, float) and x != x else round(x, 4) if isinstance(x, float) else x
+
+
+def reason(r) -> str:
+    """가격 후보가 떨어진 까닭을 기준 순서대로 적는다."""
+    if r.decision == "PASS":
+        return ""
+    if r.select >= r.select_base:
+        return "고르는 기간에 기준보다 나쁨"
+    out = []
+    if r.relative_gain < 0.05:
+        out.append(f"개선 {r.relative_gain * 100:.1f}%로 5%에 못 미침")
+    if r.better_years < 4:
+        out.append(f"5년 중 {r.better_years}년만 나음")
+    if r.gain_high >= 0:
+        out.append("90% 구간이 0을 넘음")
+    if r.tail_change > 0.05:
+        out.append("큰 오차가 커짐")
+    if r.decision == "HOLD":
+        out.append(f"겹치지 않는 기간이 {r.windows}개뿐(자료 부족)")
+    elif not r.challenger:
+        out.append("고르는 기간 1등이 아님")
+    return ", ".join(out) or "같은 예측 시점에서 묶음 A 후보나 오늘 가격을 못 이김"
+
+
+def line(eid, version, features, base, r, **more) -> dict:
+    row = {"experiment_id": eid, "parent_experiment": None, "hypothesis": WHY.get(getattr(r, "candidate", ""), ""),
+           "commodity": getattr(r, "item", None), "forecast_horizon": getattr(r, "target", None), "dataset_version": version,
+           "feature_set": features, "model": getattr(r, "candidate", None), "baseline": base, "validation_method": PERIOD,
+           "expected_improvement": "상대 5% 이상, 5년 중 4년", "actual_improvement": None, "statistical_uncertainty": None,
+           "business_value": None, "leakage_check": "PASS", "decision": r.decision, "failure_reason": "",
+           "next_hypothesis": NEXT.get(r.decision, "")}
+    return clean({**row, **more})
+
+
+def priced(d: pd.DataFrame, group: str, version: str, features: str, base: str) -> list[dict]:
+    return [line(f"R2-{group}-{r.item}-{r.target}-{r.candidate}", version, features, base, r, failure_reason=reason(r),
+                 actual_improvement={"baseline_mape": r.confirm_base, "candidate_mape": r.confirm, "relative_pct": r.relative_gain * 100,
+                                     "better_years": r.better_years, "select_baseline_mape": r.select_base, "select_mape": r.select},
+                 statistical_uncertainty={"gain_90pct_pp": [r.gain_low, r.gain_high], "forecasts": r.n, "windows": r.windows})
+            for r in d.itertuples()]
+
+
+def rows(out: Path) -> list[dict]:
+    read = lambda f: pd.read_csv(out / f"{f}.csv")  # noqa: E731
+    sha = lambda f: hashlib.sha256((out / f).read_bytes()).hexdigest()[:12]  # noqa: E731
+    daily = f"aT 일별 도매가 2010-01~2026-12-22, 예측 파일 {sha('short_term.parquet')}"
+    krei = f"{daily}, 월보 추출 {sha('krei_reports.csv')}"
+    all_ = priced(read("judge_A"), "A", daily, "일별 가격(움직임, 평년, 등급·도시 차이, 변동성)", "현재 가격 유지")
+    all_ += priced(read("judge_B"), "B", krei, "일별 가격 + 월보 재고·출하·가격 전망", "현재 가격 유지")
+    c = read("champion")
+    c["item"] += c.scope.map({"모든 조사일": "-all", "갱신한 날만": "-fresh"})
+    all_ += priced(c, "OP", f"{daily}, 운영 다시 만들기 {sha('next_month.parquet')}", "일별 가격", "운영 월 예측(다음 달)")
+    all_ += priced(read("path"), "PATH", daily, "일별 가격", "운영 월 예측(목표 날짜가 든 달, 달 중 갱신 없음)")
+    all_ += priced(read("loop2_mix"), "L2", daily, "운영 월 예측 + 일별 모델", "운영 월 예측")
+
+    all_ += [{**r, "validation_method": "고르기 2020~2021, 확인 2022~2026. 2018-07부터 배움", "parent_experiment": "R2-C"}
+             for r in priced(read("loop3_auction"), "L3A", f"{daily}, 가락시장 경매 결과 {sha('garak_daily.csv')}", "경락가 신호", "현재 가격 유지")]
+
+    k = read("krei_december")
+    for item, g in k[k.year.between(2017, 2026)].dropna(subset=["krei", "actual"]).groupby("item"):
+        con = g[g.year >= 2022]
+        a, b = con.ape_base.mean(), con.ape_krei.mean()
+        y = con.groupby("year")[["ape_base", "ape_krei"]].mean()
+        all_.append(clean({"experiment_id": f"R2-B-{item}-december", "parent_experiment": "R1 운영 방식", "commodity": item,
+                           "hypothesis": "12월호 재고·출하 전망이 이듬해 저장분 가격 예측을 고친다", "forecast_horizon": "12월 초 고정, 저장분 달",
+                           "dataset_version": krei, "feature_set": "운영 예측 + 재고·출하 전년 대비", "model": "ridge 보정", "baseline": "운영 월 예측",
+                           "validation_method": PERIOD, "expected_improvement": "0.3%p 이상, 5년 중 4년",
+                           "actual_improvement": {"baseline_mape": a, "candidate_mape": b, "better_years": int((y.ape_krei < y.ape_base).sum())},
+                           "statistical_uncertainty": "한 해가 독립 표본 하나라 5개", "business_value": None, "leakage_check": "PASS",
+                           "decision": "PASS" if b < a - 0.3 else "REJECT", "failure_reason": "운영 예측보다 나빠짐",
+                           "next_hypothesis": "실제 저장량 조사를 구해야 다시 볼 만함"}))
+    for r in read("settlement_scores").itertuples():
+        tested = {c: getattr(r, c) for c in ("last", "M0_price", "M1_auction", "M2_volume", "M3_both", "M4_quality")}
+        all_.append(clean({"experiment_id": f"R2-C-{r.item}-{r.target}", "parent_experiment": None, "commodity": r.item,
+                           "hypothesis": "가락시장 경락가와 거래량이 도매가보다 먼저 움직인다", "forecast_horizon": r.target,
+                           "dataset_version": f"정산정보 2020~2022, {sha('settlement_daily.csv')}", "feature_set": "M0~M4 순차 추가",
+                           "model": "ridge", "baseline": "현재 가격 유지", "validation_method": "2020~2021 학습, 2022 채점(탐색, 채택 불가로 미리 정함)",
+                           "expected_improvement": "M1~M4가 M0보다 낮음", "actual_improvement": tested,
+                           "statistical_uncertainty": f"한 해, 예측 {r.n}개", "business_value": None, "leakage_check": "PASS", "decision": "HOLD",
+                           "failure_reason": "자료 부족(3년). 단기 선행 관계는 보이나 현재 가격 유지를 못 이김",
+                           "next_hypothesis": "2023~2026년 자료로 on_top 정식 채점"}))
+    for r in read("livestock_daily").itertuples():
+        all_.append(clean({"experiment_id": f"R2-F-{r.item}-{r.target}", "parent_experiment": None, "commodity": r.item,
+                           "hypothesis": "일별 경락가 움직임과 경매두수가 단기 가격을 말한다", "forecast_horizon": r.target,
+                           "dataset_version": f"축평원 일별 경락가 {sha('livestock_daily.parquet')}", "feature_set": "일별 가격 + 경매두수",
+                           "model": "ridge_heads", "baseline": "현재 가격 유지", "validation_method": f"{r._3}~{r.to} 채점(탐색)",
+                           "expected_improvement": "상대 5% 이상", "actual_improvement": {"baseline_mape": r.last, "candidate_mape": r.ridge_heads},
+                           "statistical_uncertainty": f"예측 {r.n}개, 확인 기간(2022~2026) 자료가 비어 있음", "business_value": None,
+                           "leakage_check": "PASS", "decision": "HOLD", "failure_reason": "자료 부족",
+                           "next_hypothesis": "2019-07~2026-12 자료가 들어오면 묶음 A 기준으로 채점"}))
+    d = read("judge_D_direction")
+    for r in d[d.band.astype(str) == "3"].itertuples():
+        why = "" if r.decision == "PASS" else f"Brier 개선 {r.bss * 100:.1f}%, 5년 중 {r.better_years}년" + ("" if r.challenger else ", 고르는 기간 1등이 아님")
+        all_.append(line(f"R2-D-{r.item}-d{r.h}-{r.model}", f"방향 예측 {sha('direction.parquet')}", "일별 가격", "같은 달 과거 비율", r,
+                         forecast_horizon=f"d{r.h}", model=r.model, hypothesis="오르고 내릴 확률을 과거 비율보다 잘 말한다(±3%)", failure_reason=why,
+                         expected_improvement="Brier 5% 이상, 5년 중 4년", statistical_uncertainty={"forecasts": r.n, "ece": r.ece},
+                         actual_improvement={"baseline_brier": r.brier_base, "brier": r.brier, "relative_pct": r.bss * 100,
+                                             "better_years": r.better_years, "accuracy": r.accuracy}))
+    for r in read("judge_D_shock").itertuples():
+        all_.append(line(f"R2-D-{r.item}-{r.shock}-{r.model}", f"급등락 예측 {sha('shock.parquet')}", "일별 가격", "같은 달 과거 빈도와 7일 움직임", r,
+                         forecast_horizon=r.shock, model=r.model, hypothesis="큰 오름과 내림을 미리 알린다", expected_improvement="PR-AUC가 두 기준보다 높고 4년",
+                         failure_reason="" if r.decision == "PASS" else f"PR-AUC {r.pr:.3f}, 기준 {max(r.pr_base, r.pr_momentum):.3f}, {r.better_years}년 나음",
+                         actual_improvement={"baseline_pr_auc": max(r.pr_base, r.pr_momentum), "pr_auc": r.pr, "better_years": r.better_years},
+                         statistical_uncertainty={"event_spells": r.events_spells}))
+    for name, tag in (("judge_E", "E"), ("loop2_purchase", "L3")):
+        for r in read(name).itertuples():
+            all_.append(line(f"R2-{tag}-{r.item}-{r.business.replace(' ', '')}-{r.strategy}", daily, "방향 확률, 예상 가격, 보관비", "A(매주 같은 양)", r,
+                             forecast_horizon="사업자별", model=f"전략 {r.strategy}", hypothesis="예측 신호로 사면 총비용이 준다" + (" (30일 신호)" if tag == "L3" else ""),
+                             parent_experiment="R2-D" if tag == "E" else "R2-E", expected_improvement="총비용 1% 이상, 5년 중 4년",
+                             actual_improvement={"cost_saving_pct": r.saving * 100, "better_years": r.better_years, "worst_year_pct": r.worst_year * 100},
+                             business_value={"saving_won_per_year": r.saving_won_per_year}, statistical_uncertainty="다섯 해",
+                             failure_reason="총비용이 1% 이상 꾸준히 줄지 않음" if r.decision == "REJECT" else ""))
+    for r in read("loop2_unseen").itertuples():
+        ok = r.decision == "확인"
+        all_.append(line(f"R2-L1-{r.item}-{r.target}-{r.candidate}", daily, "일별 가격", "현재 가격 유지", r, parent_experiment=f"R2-A-{r.item}-{r.target}-{r.candidate}",
+                         hypothesis="통과한 후보가 쓰지 않은 기간에도 낫다", validation_method="2013~2016 채점(학습 자료가 짧아 불리함)", expected_improvement="기준보다 낮고 4년 중 3년",
+                         decision="CONFIRMED" if ok else "NOT_CONFIRMED", failure_reason="" if ok else "쓰지 않은 기간에서 개선이 되풀이되지 않음",
+                         next_hypothesis="Shadow로 확인", actual_improvement={"baseline_mape": r.base, "candidate_mape": r.mape, "relative_pct": r.relative_gain * 100, "better_years": r.better_years}))
+    return all_
+
+
+def tried(path: Path, commodity: str, horizon: str, model: str, features: str) -> list[str]:
+    """같은 품목, 기간, 모델, 자료 묶음으로 이미 돌린 실험 번호."""
+    old = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+    return [r["experiment_id"] for r in old
+            if (r["commodity"], r["forecast_horizon"], r["model"], r["feature_set"]) == (commodity, horizon, model, features)]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--ledger", type=Path, default=LEDGER)
+    args = parser.parse_args()
+    new = rows(args.out)
+    ids = [r["experiment_id"] for r in new]
+    if len(ids) != len(set(ids)):
+        raise ValueError("실험 번호가 겹칩니다")
+    record(args.ledger, new)
+    print(pd.Series([r["decision"] for r in new]).value_counts().to_string(), "\n모두", len(new))
+
+
+if __name__ == "__main__":
+    main()

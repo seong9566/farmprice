@@ -2,6 +2,8 @@
 
 마지막 갱신: 2026-12-23, 1회차 묶음(R1~R3) 끝. 다음 사람은 이 문서부터 읽는다. 지침은 [RESEARCH_MISSION.md](../../RESEARCH_MISSION.md).
 
+**2차 연구가 이어지고 있다. 새 작업은 [round2/RESEARCH_STATE.md](round2/RESEARCH_STATE.md)에서 시작한다.** 아래는 1차 기록이라 그대로 둔다.
+
 | 항목 | 내용 |
 |---|---|
 | 현재 단계 | P0(1~8) 끝. P1은 11(품종 분리)과 9(반입량)가 남음 |
