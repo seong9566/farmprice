@@ -37,6 +37,7 @@
 | C2 | 도매가 최근 (1~2개월, 경매 건별) | [15141808 aT 실시간 경매정보](https://www.data.go.kr/data/15141808/openapi.do) | API | 완료 | 가능 | P1 | 구현·실수집 확인, `at_auction` |
 | C3 | **소매가** (KAMIS 조사가격, 일별) | [15156065 aT 기간별 소매가격](https://www.data.go.kr/data/15156065/openapi.do) | API | 활용신청 | 가능 | P1 | **구현·실수집**, `retail_price`. 2010-01부터 나옴 (서울 등 전국 조사 시장별, kg 환산가 포함) |
 | C4 | 소매·도매 월별 통계 | [15156060 aT 연월별 도,소매가격](https://www.data.go.kr/data/15156060/openapi.do) | API | 완료 | 가능 | P2 | **구현·실수집**, `monthly_price` (`/B552845/perYearMonth/price`). 2010~, 소매·중도매 월평균·최고·최저·변동계수 |
+| C4b | 지역별 중도매 일별 가격 | [15156062 aT 지역별 품목별 도·소매가격](https://www.data.go.kr/data/15156062/openapi.do) | API | 완료 | 가능 | P2 | **구현·실수집(Mac)**, `region_price` (`/B552845/perRegion/price`). 2010-01~, 중도매는 서울·부산·대구·광주·대전 5개 도시만, 지역코드 필수 |
 | C5 | 기상 (주산지 일별) | [15059093 기상청 ASOS 일자료](https://www.data.go.kr/data/15059093/openapi.do) | API | 완료 | 가능 | P1 | 구현·실수집 확인, `asos` |
 | C6 | 농업기상 (농진청 관측소) | [15078057 농업기상 기본 관측데이터](https://www.data.go.kr/data/15078057/openapi.do) | API | 완료 | 가능 | P3 | **구현·실수집**, `agri_weather` (`getWeatherMonDayList3`, 월마다 주산지 시군 이름으로 검색). 토양수분·결로시간 포함 |
 | C7 | **재배면적·10a당 생산량·생산량** (연) | KOSIS 통계청 「농작물생산조사」 채소(양파·마늘) | API (또는 KOSIS 화면에서 CSV 내려받기) | KOSIS 키 | 가능 | P1 | **구현·실수집**, `kosis_area`. DT_1ET0291 채소생산량(조미채소), 1980~, 시도별 |
