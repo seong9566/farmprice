@@ -358,7 +358,7 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
       spreadNote,
       adviceNote,
       early && "일찍 캐는 조생종은 6월까지만 비교했어요.",
-      !onion && "깐마늘 시세가 움직이는 비율만큼 받는 값도 움직인다고 봤어요.",
+      !onion && "통마늘 도매가가 움직이는 비율만큼 받는 값도 움직인다고 봤어요.",
       "운임, 수수료, 포장비는 빠져 있어요.",
     ]
       .filter(Boolean)

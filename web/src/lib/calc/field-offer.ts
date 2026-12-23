@@ -74,7 +74,7 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
   const note = [
     `${month}에 캐서 바로 팔 때와 비교했어요.`,
     onion && !mine && "도매가는 중도매인이 파는 값이라 농가가 받는 값은 이보다 낮을 수 있어요.",
-    !onion && "깐마늘 시세가 움직이는 비율만큼 통마늘 값도 움직인다고 봤어요.",
+    !onion && "통마늘 도매가가 움직이는 비율만큼 받는 값도 움직인다고 봤어요.",
     "밭떼기 잔금을 늦게 받거나 못 받을 위험은 계산에 없어요.",
   ]
     .filter(Boolean)

@@ -27,7 +27,15 @@ const firstMonth = (forecast) => {
 function pastPrices(name, forecast) {
   const [header, ...rows] = read(name).trim().split(/\r?\n/);
   const columns = header.split(",");
-  const keep = ["month", "item", "wholesale", "retail"].map((column) => {
+  // bulb는 통마늘 도매가로 마늘에만 값이 있다.
+  const names = [
+    "month",
+    "item",
+    "wholesale",
+    "retail",
+    ...["bulb", "bulb_carried"].filter((column) => columns.includes(column)),
+  ];
+  const keep = names.map((column) => {
     const index = columns.indexOf(column);
     if (index < 0) throw new Error(`${name}에 ${column} 칸이 없어요.`);
     return index;
@@ -36,7 +44,7 @@ function pastPrices(name, forecast) {
   const past = rows
     .map((row) => keep.map((index) => row.split(",")[index]))
     .filter(([month, , wholesale, retail]) => month >= "2024-01" && month < first && wholesale && retail);
-  return [["month", "item", "wholesale", "retail"], ...past].map((row) => row.join(",")).join("\n") + "\n";
+  return [names, ...past].map((row) => row.join(",")).join("\n") + "\n";
 }
 function save(folder, files) {
   const target = join(import.meta.dirname, "..", "data", folder);
@@ -52,19 +60,19 @@ if (year) {
     "accuracy.csv": read(`accuracy_${year}.csv`),
   };
 
-  // 예측 성적표: 도매가를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
+  // 예측 성적표: 도매가(마늘은 통마늘 도매가)를 해마다 같은 철에 예측했다고 치고 실제 값과 비교한 것
   const [testHead, ...tests] = read(`backtest_${year}.csv`).trim().split(/\r?\n/);
   const testColumns = testHead.split(",");
-  const scoreKeep = ["item", "target_year", "month", "h", "actual", "model"];
-  const scoreIndex = [...scoreKeep, "market"].map((name) => {
+  const scoreKeep = ["item", "market", "target_year", "month", "h", "actual", "model"];
+  const scoreIndex = scoreKeep.map((name) => {
     const index = testColumns.indexOf(name);
     if (index < 0) throw new Error(`backtest_${year}.csv에 ${name} 칸이 없어요.`);
     return index;
   });
   const scores = tests
     .map((row) => scoreIndex.map((index) => row.split(",")[index]))
-    .filter((cells) => cells.at(-1) === "wholesale")
-    .map((cells) => cells.slice(0, -1).join(","));
+    .filter(([item, market]) => market === (item === "garlic" ? "bulb" : "wholesale"))
+    .map((cells) => cells.join(","));
   files["backtest.csv"] = [scoreKeep.join(","), ...scores].join("\n") + "\n";
 
   files["history.csv"] = pastPrices("monthly_panel.csv", files["forecast.csv"]);
