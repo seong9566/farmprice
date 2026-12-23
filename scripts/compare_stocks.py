@@ -19,6 +19,7 @@ from compare_farms import tested
 from farmprice.model import livestock as ls
 
 STOCK_RELEASED = 2
+IMPORT_FROM = "2019-01"  # 이때 수입 재고가 절반으로 줄었다가 1년 동안 두 배로 늘었다. 조사 범위가 바뀐 것으로 보여 앞은 버린다.
 
 
 def monthly(s: pd.Series) -> pd.Series:
@@ -31,6 +32,7 @@ def stock_factors(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     d = pd.read_csv(folder / "pork_stock.csv")
     d["month"] = pd.PeriodIndex(d.month, freq="M")
     home, abroad = (d[d.origin == o].pivot(index="month", columns="part", values="ton") for o in ("국내산", "수입산"))
+    abroad = abroad[IMPORT_FROM:]
     meat = abroad["합계"] - abroad["부산물"].fillna(0)
     total = monthly(home["합계"])
     stock = {"국내산 재고": total.diff(12),
