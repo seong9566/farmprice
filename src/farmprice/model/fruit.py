@@ -25,7 +25,8 @@ AT_KIND = {"wholesale": ("중도매", "kg"), "retail": ("소매", "개")}
 SIMPLE = ("current", "last_year", "five_year_mean")
 METHODS = (*SIMPLE, "mean_now_5y", "season_full", "season_half", "supply_calc", "onion_rule", "garlic_rule",
            "season_supply", "season_fade")
-METHOD = {"apple": "onion_rule", "pear": "season_supply"}  # docs/fruit.md에서 정한 도매가 방법
+# 도매가 방법. 배는 docs/fruit.md, 사과는 docs/error-reduction.md에서 정했다.
+METHOD = {"apple": "first_season", "pear": "season_supply"}
 QUANTILE = 0.9  # 0.8로는 사과가 실제로 71%만 들어와 넓혔다
 FIRST_MONTH = "2024-01"  # 저장소가 공개라 화면에 쓰는 달만 옮긴다
 
@@ -129,14 +130,16 @@ class Fruit:
                 "season_supply": n + now_dev if stored else s + 0.8 ** h * now_gap,
                 "season_fade": n + 0.9 ** h * now_dev,
             }
+            # 11월은 햇사과가 몰려 싼 달이라 그 가격이 이어진다고 보면 이듬해 봄·여름을 늘 낮게 예측한다.
+            values["first_season"] = values["season_full" if stored and cut.month == 11 else "onion_rule"]
             rows.append({"item": self.item, "market": self.market, "year": year, "cut": cut, "month": m, "h": h,
                          "stored": stored, "actual": self.prices.get(m, np.nan), **{k: values[k] for k in methods}})
         return pd.DataFrame(rows)
 
 
-def backtest(fruit: Fruit, last_year: int) -> pd.DataFrame:
+def backtest(fruit: Fruit, last_year: int, methods=METHODS) -> pd.DataFrame:
     """전년 12월 초(11월 가격까지)부터 그해 11월 초까지 매달 예측한다."""
-    frames = [fruit.predict(year, cut) for year in range(FIRST_YEAR, last_year + 1)
+    frames = [fruit.predict(year, cut, methods) for year in range(FIRST_YEAR, last_year + 1)
               for cut in pd.period_range(ym(year - 1, 11), ym(year, 10), freq="M")]
     return pd.concat(frames, ignore_index=True).dropna(subset=["actual"])
 
@@ -158,8 +161,8 @@ def _whole(log: pd.Series) -> pd.Series:
 def web_tables(fruit: Fruit, year: int, cut: pd.Period) -> dict[str, pd.DataFrame]:
     """cut 가격까지 알고 그해 12월까지 예측한 결과와, 화면에 함께 보일 지난 가격·성적·생산량."""
     item, method = fruit.item, METHOD[fruit.item]
-    tested = backtest(fruit, year - 1)
-    future = fruit.predict(year, cut)
+    tested = backtest(fruit, year - 1, (method,))
+    future = fruit.predict(year, cut, (method,))
     limit = width(tested, method, QUANTILE)
     shift = np.array([limit[k] for k in zip(future.stored, future.h > 3)])
     past = fruit.prices[(fruit.prices.index >= FIRST_MONTH) & (fruit.prices.index <= cut)]

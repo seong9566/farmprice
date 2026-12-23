@@ -46,3 +46,20 @@ def test_at_prices_follow_the_variety_of_the_month(tmp_path):
                  ).to_json(folder / "a.jsonl", orient="records", lines=True)
     assert fr.load_prices(tmp_path, "apple", "wholesale").tolist() == [10, 20, 30]
     assert fr.load_prices(tmp_path, "apple", "retail").tolist() == [20, 40, 60]
+
+
+def test_apple_uses_the_season_only_from_november(fruit):
+    methods = ("current", "season_full", "onion_rule", "first_season")
+    november, december = (fruit.predict(2024, cut, methods) for cut in (ym(2023, 11), ym(2023, 12)))
+    stored = november[november.stored]
+    assert (stored.first_season == stored.season_full).all() and (stored.first_season != stored.current).any()
+    fresh = november[~november.stored]
+    assert (fresh.first_season == fresh.onion_rule).all()
+    assert (december.first_season == december.onion_rule).all()
+
+
+def test_web_tables_use_the_chosen_method(fruit):
+    cut = ym(2023, 11)
+    table = fr.web_tables(fruit, 2024, cut)["fruit_forecast"]
+    chosen = fruit.predict(2024, cut, (fr.METHOD["apple"],))
+    assert table.mid.to_numpy() == pytest.approx(np.exp(chosen[fr.METHOD["apple"]]).to_numpy(), abs=5.01)
