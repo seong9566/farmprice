@@ -2,6 +2,7 @@
 
 import json
 import sys
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -11,13 +12,16 @@ import pytest
 pytest.importorskip("lightgbm")
 pytest.importorskip("sklearn")
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts" / "research" / "r2"))
+import auction_lead as G  # noqa: E402
 import daily as D  # noqa: E402
 import direction as X  # noqa: E402
+import fetch_garak  # noqa: E402
 import fetch_krei  # noqa: E402
 import judge as J  # noqa: E402
 import krei_reports as K  # noqa: E402
 import krei_test  # noqa: E402
 import purchase as P  # noqa: E402
+import record as R  # noqa: E402
 import settlement as T  # noqa: E402
 import shadow  # noqa: E402
 import short_term as S  # noqa: E402
@@ -296,3 +300,43 @@ def test_revised_input_changes_the_data_version(day):
     revised = day.copy()
     revised.iloc[100, 0] += 0.01
     assert shadow.data_version(day) == shadow.data_version(day.copy()) != shadow.data_version(revised)
+
+
+# ------------------------------------------------------------ 가락시장 경매 결과와 실험 기록
+
+
+def test_auction_files_with_different_separators(tmp_path):
+    """해마다 구분 기호가 다르다. 수입, 깐 양파, 다른 품종은 국산 상품 경락가에 섞지 않는다."""
+    old = '"품목명";"단위";"등급";"가격";"산지";"친환경구분";"입력일"\n"[양파]저장양파";"15kg";"특(1등)";"15000";"전남 무안군";"일반";"20190103"\n'
+    new = ("품목명,단위,등급,가격,산지,친환경구분,입력일,\n양파,12kg,특(1등),12000,전라남도 무안군,일반,20241202,\n"
+           "양파,12kg,특(1등),6000,중국,일반,20241202,\n배추,10kg,특(1등),9000,전라남도 해남군,일반,20241202,\n")
+    wrong = '"품목명","단위","등급"\n"[양파]깐양파","10kg","특(1등)","30000","전남 무안군","일반","20210105"\n'
+    with zipfile.ZipFile(tmp_path / "a.zip", "w") as z:
+        for name, text in {"old.csv": old, "new.csv": new, "wrong.csv": wrong}.items():
+            z.writestr(name, text.encode("cp949"))
+    d = fetch_garak.extract(tmp_path)
+    onion = G.pick(d, "onion")
+    assert sorted(onion.won) == [1000, 1000]  # 상자 가격이 아니라 kg당
+    assert set(onion.date.dt.year) == {2019, 2024}
+
+
+def test_auction_signals_ignore_the_future(day):
+    rng = np.random.default_rng(3)
+    auction = pd.DataFrame({"won": np.exp(day.price - 0.2 + rng.normal(0, 0.03, len(day))), "low_won": np.exp(day.price - 0.5),
+                            "origin_hhi": rng.uniform(0.2, 0.6, len(day))})
+    cut = pd.Timestamp("2023-05-10")
+    changed, price = auction.copy(), day.price.copy()
+    changed.loc[changed.index > cut] *= 5
+    price[price.index > cut] += 2
+    pd.testing.assert_frame_equal(G.signals(auction, day.price).loc[:cut], G.signals(changed, price).loc[:cut])
+
+
+def test_experiments_are_found_before_repeating_and_never_doubled(tmp_path):
+    path = tmp_path / "experiments.jsonl"
+    row = {"experiment_id": "R2-A-onion-d7-ridge", "commodity": "onion", "forecast_horizon": "d7", "model": "ridge", "feature_set": "일별 가격",
+           "decision": "REJECT"}
+    J.record(path, [row])
+    J.record(path, [{**row, "decision": "HOLD"}])
+    assert [json.loads(x)["decision"] for x in path.read_text(encoding="utf-8").splitlines()] == ["HOLD"]
+    assert R.tried(path, "onion", "d7", "ridge", "일별 가격") == ["R2-A-onion-d7-ridge"]
+    assert R.tried(path, "onion", "d7", "ridge", "일별 가격 + 거래량") == []

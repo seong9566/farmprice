@@ -23,7 +23,8 @@ WHY = {
     "lgbm": "같은 특징의 비선형 관계를 네 품목이 함께 배운다", "blend": "선형과 나무의 평균이 더 안정적이다",
     "last": "모델 없이 오늘 가격이 운영 예측보다 낫다", "champ_w": "배도 매주 갱신하면 낫다", "mix": "운영 월 예측과 일별 모델은 서로 보완한다",
     "ridge_krei": "월보의 재고·출하·가격 전망이 가격만 본 모델보다 낫다", "krei_price": "월보의 다음 달 가격 전망이 현재 가격보다 낫다",
-    "krei_only": "월보 자료만으로도 현재 가격보다 낫다(참고)",
+    "gap": "경락가가 중도매가보다 먼저 움직인다(계수 하나)", "gap_more": "경락가 움직임, 등급 차이, 산지 구성이 더 말한다",
+    "best_gap": "경락가 신호가 일별 모델의 남은 오차를 줄인다", "krei_only": "월보 자료만으로도 현재 가격보다 낫다(참고)",
 }
 NEXT = {"PASS": "Shadow로 새 자료에서 확인", "HOLD": "자료가 늘면 같은 기준으로 다시 채점", "REJECT": "같은 조건으로 되풀이하지 않음",
         "기준": "대조군"}
@@ -91,6 +92,9 @@ def rows(out: Path) -> list[dict]:
     all_ += priced(c, "OP", f"{daily}, 운영 다시 만들기 {sha('next_month.parquet')}", "일별 가격", "운영 월 예측(다음 달)")
     all_ += priced(read("path"), "PATH", daily, "일별 가격", "운영 월 예측(목표 날짜가 든 달, 달 중 갱신 없음)")
     all_ += priced(read("loop2_mix"), "L2", daily, "운영 월 예측 + 일별 모델", "운영 월 예측")
+
+    all_ += [{**r, "validation_method": "고르기 2020~2021, 확인 2022~2026. 2018-07부터 배움", "parent_experiment": "R2-C"}
+             for r in priced(read("loop3_auction"), "L3A", f"{daily}, 가락시장 경매 결과 {sha('garak_daily.csv')}", "경락가 신호", "현재 가격 유지")]
 
     k = read("krei_december")
     for item, g in k[k.year.between(2017, 2026)].dropna(subset=["krei", "actual"]).groupby("item"):
