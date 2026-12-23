@@ -72,6 +72,28 @@ describe("예측 파일 읽기", () => {
     });
   });
 
+  it("마늘은 통마늘 도매가를 앞에 두고 깐마늘은 따로 둔다", () => {
+    const swap = (text: string) => text.replaceAll("onion", "garlic").replaceAll("early", "main");
+    const past = Array.from({ length: 23 }, (_, i) => `${month(i)},garlic,9000,11000,5900`);
+    const files = {
+      ...cropFiles,
+      reasons: swap(cropFiles.reasons),
+      history: ["month,item,wholesale,retail,bulb", ...past].join("\n"),
+      forecast: [
+        ...swap(cropFiles.forecast).split("\n"),
+        ...Array.from({ length: 13 }, (_, i) => `garlic,bulb,${month(23 + i)},main,5900,5000,7000`),
+      ].join("\n"),
+      accuracy: "item,market,season,model\ngarlic,wholesale,all,8.3\ngarlic,bulb,all,10.1",
+      backtest: "item,target_year,month,h,actual,model\ngarlic,2026,2026-01,2,1000,900",
+    };
+    const market = parseCrop("garlic", files);
+    expect(market.past[0]).toMatchObject({ wholesale: 5900, peeled: 9000, retail: 11000 });
+    expect(market.future[0]).toMatchObject({ wholesale: { mid: 5900 }, peeled: { mid: 1000 } });
+    expect(market.errorPct).toBe(10.1);
+    const noBulb = files.forecast.replaceAll(/\ngarlic,bulb.*/g, "");
+    expect(() => parseCrop("garlic", { ...files, forecast: noBulb })).toThrow();
+  });
+
   it("이유와 오차를 화면 글로 바꾼다", () => {
     expect(onion.reasons[0]).toEqual({
       kind: "오를 이유",

@@ -15,7 +15,7 @@ export function ScorecardCard({ market }: { market: Market }) {
     <Card>
       <CardTitle>예측 성적표</CardTitle>
       <CardDescription className="mt-1 mb-2">
-        지금 방법으로 {when}에 예측했다면 {item === "garlic" ? "깐마늘" : INFO[item].name} 도매가가 얼마나 맞았을지 지난
+        지금 방법으로 {when}에 예측했다면 {item === "garlic" ? "통마늘" : INFO[item].name} 도매가가 얼마나 맞았을지 지난
         가격으로 시험한 결과예요. 평균 {errorPct}% 빗나갔어요.
       </CardDescription>
       <Table>

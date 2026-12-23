@@ -3,7 +3,7 @@
 https://www.data.go.kr/data/15156060/openapi.do
 - 엔드포인트: https://apis.data.go.kr/B552845/perYearMonth/price (2026-12-22 실제 호출로 확인)
 - 필터: cond[exmn_ym::GTE] / cond[exmn_ym::LTE] (조사연월 YYYYMM), cond[ctgry_cd::EQ], cond[item_cd::EQ]
-  (품목코드는 KAMIS·기간별 소매가격과 같다. 양파 245, 마늘 258. 축산은 닭고기·계란뿐)
+  (품목코드는 KAMIS·기간별 소매가격과 같다. 양파 245, 깐마늘 258, 피마늘(통마늘) 244. 축산은 닭고기·계란뿐)
 - 응답 필드: exmn_ym 조사연월, se_cd/nm 구분(소매·중도매), sgg_cd/nm 지역, ctgry/item/vrty/grd_cd·nm,
   unit·unit_sz 단위, pmm_avgprc/hgprc/lwprc/stddvtn 월별 평균·최고·최저가·표준편차,
   pmm_cfcntvrtn 변동계수, pmm_cfcntrng 진폭계수, pyy_* 같은 값의 연별 통계, orgnl_reg_dt 등록일시
@@ -33,7 +33,7 @@ class MonthlyPriceCollector(Collector):
     rows_per_page = 300
     strict_total = True
     # 축산물 부류(500)에는 닭고기·계란만 있고 소·돼지는 없다 (2026-12 확인).
-    item_kinds = ("crop",)
+    item_kinds = ("crop", "bulb")
 
     def build_requests(self, item: Item, start: date, end: date) -> list[Request]:
         codes = item.retail_codes or (
