@@ -221,3 +221,11 @@ def test_published_fruit_prices_guard(tmp_path):
     refresh.check_against_published(panel, ym("2026-11"), path, fr.ITEMS, ("wholesale",))
     with pytest.raises(refresh.RefreshError, match="크게 다릅니다"):
         refresh.check_against_published(panel.assign(wholesale=1500), ym("2026-11"), path, fr.ITEMS, ("wholesale",))
+
+
+def test_fruit_collectors_accept_the_items_they_are_asked_for(tmp_path):
+    settings = cli.Settings("key", "key", "key", "key", tmp_path)
+    for source in refresh.FRUIT_STARTS:
+        for item in fr.ITEMS:
+            reqs = cli.COLLECTORS[source](settings).plan(refresh.get_item(item), date(2025, 1, 1), date(2026, 11, 30))
+            assert reqs, (source, item)
