@@ -1,7 +1,7 @@
-// `farmprice forecast`와 `farmprice livestock`이 만든 결과를 웹이 읽는
-// data/crops/와 data/livestock/으로 옮긴다. 있는 것만 옮긴다.
+// `farmprice forecast`, `farmprice livestock`, `farmprice refresh-fruit`이 만든 결과를 웹이 읽는
+// data/crops/, data/livestock/, data/fruit/으로 옮긴다. 있는 것만 옮긴다.
 // 사용법: npm run data:sync -- <결과 폴더> [연도]
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const [source, yearArg] = process.argv.slice(2);
@@ -91,7 +91,14 @@ if (liveYear) {
   console.log(`한우·돼지 예측을 옮겼어요. 첫 예측 달 ${firstMonth(forecast)}`);
 }
 
-if (!year && !liveYear) {
-  console.error(`${source}에 forecast_YYYY.csv나 livestock_forecast_YYYY.csv가 없어요.`);
+const fruit = existsSync(join(source, "fruit_forecast.csv"));
+if (fruit) {
+  const names = ["history", "forecast", "backtest", "supply"];
+  save("fruit", Object.fromEntries(names.map((name) => [`${name}.csv`, read(`fruit_${name}.csv`)])));
+  console.log(`사과·배 예측을 옮겼어요. 첫 예측 달 ${firstMonth(read("fruit_forecast.csv"))}`);
+}
+
+if (!year && !liveYear && !fruit) {
+  console.error(`${source}에 forecast_YYYY.csv, livestock_forecast_YYYY.csv, fruit_forecast.csv가 모두 없어요.`);
   process.exit(1);
 }

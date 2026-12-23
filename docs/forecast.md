@@ -91,8 +91,8 @@ farmprice livestock --year 2027          # --as-of YYYY-MM으로 기준 달을 �
 
 ## 자동 갱신
 
-`.github/workflows/refresh-forecast.yml`이 매일 오전 7시 17분, 10시 43분, 오후 1시 43분(한국 시간)쯤 양파·마늘(`farmprice refresh`)과
-한우·돼지(`farmprice refresh-livestock`)를 따로 실행합니다. 한쪽이 실패해도 다른 쪽은 갱신됩니다.
+`.github/workflows/refresh-forecast.yml`이 매일 오전 7시 17분, 10시 43분, 오후 1시 43분(한국 시간)쯤 양파·마늘(`farmprice refresh`),
+사과·배(`farmprice refresh-fruit`), 한우·돼지(`farmprice refresh-livestock`)를 따로 실행합니다. 한쪽이 실패해도 다른 쪽은 갱신됩니다.
 월 가격, 최근 일별 도매가와 소매가, 수입량, 생산량을 새로 받아 다시 예측하고, 웹 파일이 바뀐 날에만 `main`에 커밋합니다. Vercel이 그 커밋을
 배포합니다. aT 월별 가격이 나오는 날은 일정하지 않습니다(2026년 11월분은 12월 3일, 8월분은 9월 16일 등록).
 
@@ -106,10 +106,10 @@ farmprice livestock --year 2027          # --as-of YYYY-MM으로 기준 달을 �
   - 받은 자료가 비었거나 덜 왔을 때
   - 이미 공개한 달의 가격이 10% 넘게 바뀌었거나, 한 달 사이(최근 일별 가격 포함) 3배 넘게 움직였을 때. 맞는 값이면 Run workflow에서
     `accept_changes`를 켜고 다시 돌립니다.
-  - 한우·돼지 가격의 중간 달이 비었을 때
-  - 7월 가격이 나왔는데 그해 생산량이 없을 때, 12월 가격이 나왔는데 다음 해 재배면적 전망이 없을 때
+  - 한우·돼지나 사과·배 가격의 중간 달이 비었을 때
+  - 7월 가격이 나왔는데 그해 생산량이 없을 때, 12월 가격이 나왔는데 다음 해 재배면적 전망이 없을 때(뒤쪽은 사과·배도 같음)
 
-한우·돼지의 이유와 계산기 처음 값, 소식 글(`web/src/lib/content.ts`), 전염병 안내(`web/src/lib/outbreaks.ts`), 아래 두 파일은 자동으로 바뀌지 않습니다.
+한우·돼지의 이유와 계산기 처음 값, 소식 글(`web/src/lib/content.ts`), 전염병 안내(`web/src/lib/outbreaks.ts`), 아래 세 파일은 자동으로 바뀌지 않습니다.
 
 ## 매년 손으로 채우는 파일
 
@@ -117,4 +117,6 @@ farmprice livestock --year 2027          # --as-of YYYY-MM으로 기준 달을 �
 
 - `krei_december.csv`: 농업관측센터 양념채소 12월호의 다음 해 재배면적과 11월 말 재고
   (`https://aglook.krei.re.kr/main/uObserveMonth/OVR0000000036/download/{download_id}/ORGTEXT_FILE`)
+- `fruit_supply.csv`: 농업관측센터 과일 월보의 다음 해 재배면적(12월호, `planned_area_ha`)과 7~12월호의 그해 생산량 전망(`est_7_kt`~`est_12_kt`, 천 톤).
+  면적(`area_ha`)과 생산량(`production_kt`)은 KOSIS에 올라오면 그 값이 우선합니다. 새해가 되기 전에 다음 해 줄을 넣어야 합니다.
 - `supply_supplement.csv`: KOSIS에 아직 없는 최근 연도의 생산량. KOSIS에 올라오면 그 값이 우선합니다.

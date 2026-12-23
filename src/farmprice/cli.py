@@ -51,7 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더 (기본: amazon/chronos-2)")
     a.add_argument("--year", type=int, required=True, help="예측할 해")
     a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
-    for name, items, folder in (("refresh", "양파·마늘", "crops"), ("refresh-livestock", "한우·돼지", "livestock")):
+    for name, items, folder in (("refresh", "양파·마늘", "crops"), ("refresh-fruit", "사과·배", "fruit"),
+                                ("refresh-livestock", "한우·돼지", "livestock")):
         r = sub.add_parser(name, help=f"{items}을 새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
         r.add_argument("--published", type=Path, required=True, help=f"공개된 예측 폴더 (web/data/{folder})")
         r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
@@ -99,6 +100,35 @@ def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
         return 1
     print("평균 오차율(%)")
     print(accuracy.to_string(index=False))
+    save_tables(tables, settings.data_dir / "processed")
+    return 0
+
+
+def cmd_fruit(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        import pandas as pd
+
+        from farmprice import refresh
+        from farmprice.model import fruit as fr
+    except ModuleNotFoundError as exc:
+        print(f'오류: {exc.name}이 없습니다. pip install -e ".[model]"', file=sys.stderr)
+        return 2
+    try:
+        today = _collect_for_refresh(args, settings, refresh.collect_fruit)
+        fruits = {i: fr.Fruit(fr.load_prices(settings.data_dir, i), fr.load_supply(settings.data_dir, i), i)
+                  for i in fr.ITEMS}
+        cut = refresh.fruit_cut(fruits, today)
+        year = refresh.fruit_year(fruits, cut)
+        parts = [fr.web_tables(f, year, cut) for f in fruits.values()]
+        tables = {name: pd.concat([p[name] for p in parts], ignore_index=True) for name in parts[0]}
+        if not args.accept_changes:
+            history = tables["fruit_history"].assign(month=lambda d: pd.PeriodIndex(d.month, freq="M"))
+            refresh.check_against_published(
+                history, cut, args.published / "history.csv", fr.ITEMS, ("wholesale",))
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    print(f"{cut} 가격까지 반영해 {year}년을 예측합니다")
     save_tables(tables, settings.data_dir / "processed")
     return 0
 
@@ -256,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sources(settings)
     if args.command in ("panel", "forecast", "refresh"):
         return cmd_model(args, settings)
+    if args.command == "refresh-fruit":
+        return cmd_fruit(args, settings)
     if args.command in ("livestock", "refresh-livestock"):
         return cmd_livestock(args, settings)
     return cmd_collect(args, settings)
