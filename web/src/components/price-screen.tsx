@@ -13,6 +13,7 @@ import { AskPanel } from "./ask-panel";
 import { Calculator } from "./calculator";
 import { FieldOffer } from "./field-offer";
 import { OutbreakCard } from "./outbreak-card";
+import { OutlookCard } from "./outlook-card";
 import { PriceChart } from "./price-chart";
 import { CutPrices, FarmOverview, FeastPrices, Kpis, Months, ReasonsAndNews, Report } from "./sections";
 import { ScorecardCard } from "./scorecard-card";
@@ -124,6 +125,7 @@ function LiveBody({ item, role, market, ask }: { item: LiveItem; role: Role; mar
       }
       right={<Calculator item={item} role={role} view={view} onChoose={pick} onEdit={edit} />}
     >
+      <OutlookCard market={market} />
       <OutbreakCard item={item} />
       {role === "shop" ? (
         <>
