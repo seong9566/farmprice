@@ -57,7 +57,7 @@ AI 켜는 순서:
 1. AI를 켜기 전에 이 코드를 먼저 배포해 처리방침의 "곧 바뀌는 내용"이 보이게 합니다.
 2. [Claude Console](https://platform.claude.com)에서 크레딧을 조금만 충전하고 자동 충전(auto-reload)은 켜지 않습니다. 크레딧이 떨어지면 AI만 멈추고 규칙으로 답하므로, 누가 질문을 쏟아부어도 충전한 금액까지만 나갑니다.
 3. API 키를 만들어 Vercel의 Environment Variables에 `ANTHROPIC_API_KEY`(Sensitive로 표시)와 `AI_START_DATE`(처리방침 시행일)를 Production에만 넣고 다시 배포합니다.
-4. 상담 카드 제목이 "AI 시세 상담"으로 바뀌고, 처리방침에 Anthropic 칸이 생겼는지 확인합니다.
+4. 상담 카드 제목이 "AI 시세 상담"으로 바뀌고, 처리방침 4번 표에 "AI 상담" 칸이 생겼는지 확인합니다.
 
 키는 코드, 저장소, 채팅에 남기지 않습니다. 끄려면 `ANTHROPIC_API_KEY`를 지우고 다시 배포합니다.
 

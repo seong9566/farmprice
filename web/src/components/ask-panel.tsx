@@ -36,7 +36,9 @@ export function AskPanel({ item, role, markets, ai }: Props) {
   const router = useRouter();
   const [text, setText] = useState("");
   const [waiting, setWaiting] = useState(false);
+  const [more, setMore] = useState(false);
   const noteId = useId();
+  const moreId = useId();
 
   const send = async (question: string) => {
     const trimmed = question.trim();
@@ -85,18 +87,30 @@ export function AskPanel({ item, role, markets, ai }: Props) {
         </Button>
       </form>
       <CardDescription id={noteId} className="mt-2">
-        {ai ? (
-          <>
-            질문은 미국 Anthropic의 AI로 보내 알아들어요. 이름이나 전화번호는 적지 마세요.{" "}
-            <Link href="/privacy" className="underline underline-offset-[3px]">
-              자세히
-            </Link>
-          </>
-        ) : (
-          "질문은 이 브라우저 안에서만 읽고 밖으로 보내지 않아요."
-        )}{" "}
-        가격과 금액은 이 사이트의 예측과 계산기로 답해요.
+        {ai ? "이름이나 전화번호는 적지 마세요." : "질문은 이 브라우저 안에서만 읽고 밖으로 보내지 않아요."} 가격과
+        금액은 이 사이트의 예측과 계산기로 답해요.{" "}
+        {ai && (
+          <button
+            type="button"
+            aria-expanded={more}
+            aria-controls={moreId}
+            onClick={() => setMore(!more)}
+            className="underline underline-offset-[3px]"
+          >
+            {more ? "접기" : "자세히"}
+          </button>
+        )}
       </CardDescription>
+      {ai && (
+        <CardDescription id={moreId} hidden={!more} className="mt-2 rounded bg-muted px-3.5 py-3">
+          질문 글은 외국에 있는 AI 서비스로 보내 알아듣는 데만 써요. 회원 정보는 보내지 않고, 팜프라이스는 질문을
+          저장하지 않아요. AI 서비스에 남은 글은 보통 30일 안에 지워져요. 보관 기간과 맡긴 곳은{" "}
+          <Link href="/privacy" className="underline underline-offset-[3px]">
+            개인정보 처리방침
+          </Link>
+          에 있어요.
+        </CardDescription>
+      )}
       {talks.length === 0 && (
         <Questions list={startersFor(item, role, markets[item])} disabled={waiting} onPick={send} />
       )}
