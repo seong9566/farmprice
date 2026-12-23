@@ -1,7 +1,7 @@
 import { fmt, man, sign, won } from "../format";
 import { latestOf, monthOf, type LiveItem, type Market } from "../types";
 import { F, S, range, type Choice } from "./choice";
-import { NONE } from "./sources";
+import { NONE, OWN_VALUE } from "./sources";
 
 const PIGC = "30kg부터 드는 비용 자료를 못 찾았어요. 참고: 2025년 통계 302,469원(시작 무게를 몰라 넣지 않았어요).";
 const WEAN = "젖 뗀 새끼 값은 못 찾았어요. 30kg 값을 넣으면 이익이 부풀어요.";
@@ -155,7 +155,7 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
           "1",
           range(1, 3).map((y) => [String(y), y + "년"]),
         ),
-        F("w", "암소 도체(잡은 뒤) 무게", "kg", "358", "oc"),
+        F("w", "암소 도체(잡은 뒤) 무게", "kg", "", OWN_VALUE),
         F("s", "암소 경매 낙찰가", "원/kg", "21,298", "kn"),
         F("p", "송아지 한 마리 값", "만 원", "475", "kc"),
         F("r", "한 해 송아지 낳는 비율", "%", "65.1", "cr"),
@@ -200,8 +200,8 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
           "b",
           "들이거나 파는 암소 값",
           "만 원",
-          (q) => (q.z === "down" ? "712" : "398"),
-          (q) => (q.z === "down" ? "ob" : "kc"),
+          (q) => (q.z === "down" ? "" : "398"),
+          (q) => (q.z === "down" ? OWN_VALUE : "kc"),
         ),
         F("m", "첫 송아지 팔 때까지", "개월", "24", "cs"),
         F("p", "송아지 한 마리 값", "만 원", "475", "kc"),
@@ -242,7 +242,7 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
                 ["자기 노동비·자본비까지 넣으면", "한 해 " + sign(-v.n * (yr - 12 * OWN.cow))],
               ],
               last: ["줄인 뒤 한 해 차이", sign(-v.n * yr)],
-              note: "암소 값은 600kg 큰암소가 가축시장에서 팔린 값이에요. 2027년 하반기부터 사육 마릿수가 다시 늘 전망이에요.",
+              note: "2027년 하반기부터 사육 마릿수가 다시 늘 전망이에요.",
             };
       },
     },
@@ -267,7 +267,7 @@ function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
         ),
         F("w", "지금 살아 있는 무게", "kg", "115", "pw"),
         F("g", "하루에 느는 무게", "kg", "0.81", "pg"),
-        F("y", "잡은 뒤 남는 무게", "%", "76.7", "py"),
+        F("y", "잡은 뒤 남는 무게", "%", "", OWN_VALUE),
         F("c", "한 마리 하루 사육비", "원", "2,480", "pc"),
         F("s", "지금 경매 낙찰가", "원/kg", fmt(now), "an"),
       ],

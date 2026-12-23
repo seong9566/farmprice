@@ -2,18 +2,30 @@ import { CUTS, FEASTS } from "../content";
 import { fmt, man, sign, won } from "../format";
 import { latestOf, monthOf, yearOf, type LiveItem, type Market } from "../types";
 import { F, S, range, type Choice, type RawInput } from "./choice";
-import { NONE } from "./sources";
+import { NONE, OWN_VALUE } from "./sources";
 
 /** 부위별 매입가 처음 값(원/kg). CUTS와 순서가 같고, 자료가 없으면 빈칸 */
 const BUY: Record<LiveItem, string[]> = {
   beef: ["66,200", "", "96,000", "39,000", "29,725", "20,000"],
-  pork: ["18,784", "16,815", "9,594", "8,856"],
+  pork: ["", "", "", ""],
 };
+
+/**
+ * 돼지 부위 매입가가 경매 낙찰가를 따라 움직인 정도. CUTS와 순서가 같고, 칸은 마지막 실제 가격에서 2·3·4달 뒤다.
+ * follow: 낙찰가가 1% 움직일 때 매입가가 움직인 %, spread: 과거 예측의 80%가 이 안에 든 로그 오차.
+ * scripts/compare_cuts.py 결과(2018-10~2026-11). 한우는 시험하지 않아 낙찰가와 같은 비율로 본다.
+ */
+const PORK_CUTS = [
+  { follow: [0.63, 0.709, 0.756], spread: [0.095, 0.111, 0.106] },
+  { follow: [0.707, 0.814, 0.876], spread: [0.116, 0.143, 0.137] },
+  { follow: [0.306, 0.31, 0.33], spread: [0.087, 0.095, 0.098] },
+  { follow: [0.034, 0.051, 0.093], spread: [0.107, 0.096, 0.09] },
+];
 
 export function shopChoices(item: LiveItem, market: Market): Choice[] {
   const cuts = CUTS[item].map((cut): [string, number] => [cut.name, cut.price]);
   const buyOf = (q: RawInput) => BUY[item][Number(q.i || 0)] ?? "";
-  const buyS = (q: RawInput) => (!buyOf(q) ? NONE : item === "pork" ? "sp" : q.i === "5" ? "sg" : "sb");
+  const buyS = (q: RawInput) => (item === "pork" ? OWN_VALUE : !buyOf(q) ? NONE : q.i === "5" ? "sg" : "sb");
   const now = latestOf(market).wholesale;
   const cutS = S(
     "i",
@@ -98,8 +110,13 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
         const p = market.future[v.m].wholesale,
           l = Math.min(v.l, 95) / 100,
           a = v.q * (v.p / (1 - l) + v.c * v.m),
-          b = (x: number) => (v.q * v.p * x) / now,
-          d = b(p.mid) - a,
+          cut = item === "pork" ? PORK_CUTS[v.i] : null,
+          follow = cut?.follow[v.m - 1] ?? 1,
+          mid = v.q * v.p * (p.mid / now) ** follow,
+          [lo, hi] = cut
+            ? [-1, 1].map((side) => mid * Math.exp(side * cut.spread[v.m - 1]))
+            : [p.lo, p.hi].map((x) => (v.q * v.p * x) / now),
+          d = mid - a,
           r = a ? d / a : 0;
         return {
           label: "경매 낙찰가 예측 " + won(now) + "에서 " + won(p.mid) + "으로",
@@ -112,11 +129,13 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
                 : "기다렸다 사면 " + man(-d) + " 아껴요",
           rows: [
             ["지금 사서 보관하면", man(a)],
-            [at(v.m) + "월에 사면", man(b(p.mid))],
-            [at(v.m) + "월에 살 때 범위", man(b(p.lo)) + "~" + man(b(p.hi))],
+            [at(v.m) + "월에 사면", man(mid)],
+            [at(v.m) + "월에 살 때 범위", man(lo) + "~" + man(hi)],
           ],
           last: ["지금 샀을 때 차이", sign(d)],
-          note: "부위 매입가가 경매 낙찰가와 같은 비율로 움직인다고 봤어요. 실제로는 부위마다 다를 수 있어요.",
+          note: cut
+            ? `지난 기록에서 경매 낙찰가가 10% 움직일 때 ${cuts[v.i][0]} 매입가는 ${(follow * 10).toFixed(1)}% 움직여서, 그만큼만 반영했어요. 거래처 값은 다를 수 있어요.`
+            : "부위 매입가가 경매 낙찰가와 같은 비율로 움직인다고 봤어요. 실제로는 부위마다 다를 수 있어요.",
         };
       },
     },
