@@ -172,10 +172,10 @@ def third(read, sha, daily: str) -> list[dict]:
                         failure_reason="평지 관측소에서 한계온도 아래로 내려간 날이 거의 없어 수확량과 관계가 없음",
                         next_hypothesis="과수원 안 관측(농진청 농업기상)으로만 다시 볼 만함"))
     for r in read("frost_orchard").itertuples():
-        after = r.candidate == "orchard_down"
+        after = {"orchard_down": "냉해는 생산을 줄이는 쪽으로만 쓴다", "orchard_bloom": "실제 만개일에 맞춘 개화기로 재면 냉해가 더 잘 보인다"}.get(r.candidate)
         out.append(line(f"R2-W1b-{r.item}-{r.candidate}", f"농진청 농업기상 2011~2026, {sha('frost_orchard_years.csv')}", f"산지 냉해 지수 {r.candidate}", "운영 월 예측", r,
                         parent_experiment=f"R2-W1b-{r.item}-orchard_margin" if after else "R2-W1", forecast_horizon="5월 초·6월 초 예측, 햇과일 8~12월",
-                        model="수확량 회귀(원점)", hypothesis="냉해는 생산을 줄이는 쪽으로만 쓴다" if after else "산지 안 관측소의 최저기온이 그해 생산 감소를 먼저 말한다",
+                        model="수확량 회귀(원점)", hypothesis=after or "산지 안 관측소의 최저기온이 그해 생산 감소를 먼저 말한다",
                         expected_improvement="0.3%p 이상, 5년 중 4년(최고 HOLD)", actual_improvement={**mape(r), "yield_corr": r.corr, "yield_years": r.corr_years},
                         statistical_uncertainty={"gain_90pct_pp": [r.gain_low, r.gain_high]},
                         failure_reason="해마다 고르지 않음" + (". 수확량과는 맞지만 냉해가 온 해가 드묾" if r.item == "apple" else ""),

@@ -413,6 +413,13 @@ def test_orchard_stations_match_their_own_county(tmp_path):
     assert list(frost_orchard.load(tmp_path, "apple").stn_Cd) == ["1"]
 
 
+def test_bloom_warmth_uses_only_bloom_dates_before_the_first_forecast():
+    dates = pd.date_range("2018-02-01", "2018-04-30").append(pd.date_range("2019-02-01", "2019-04-30"))
+    d = pd.DataFrame({"search_area": "거창", "stn_Cd": "1", "date": dates, "temp": 10.0, "lowst_Artmp": 1.0})
+    bloom = pd.Series({("거창", 2018): 41.0, ("거창", 2019): 90.0})  # 2월 10일, 열흘째
+    assert frost_orchard.warmth_at_bloom(d, bloom) == pytest.approx(50)
+
+
 def test_frost_effect_learns_from_past_years_and_can_only_cut_output():
     def model(kind, late=0.0):
         m = kind.__new__(kind)

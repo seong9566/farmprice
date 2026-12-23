@@ -6,7 +6,7 @@
 |---|---|
 | 단계 | 1회차(묶음 A~F), 2회차(안 쓴 기간, 섞기, 창고 30일), 3회차(경락가), 4회차(지침에서 빠졌던 것: 냉해, 수입 원가, 부위별 시차, 사과 등급, 상대 급등락) 끝. 자료를 기다리는 시험이 남음. 지침과의 대조는 [17](17_MISSION_CHECK.md) |
 | 최고 성능 모델 | 운영 그대로. 예외: 깐마늘 다음 달은 "오늘 가격"이 나아 2026-12-23 승인을 받고 적용했다(`forecast.NEAR`) |
-| 실험 기록 | [experiments.jsonl](experiments.jsonl) 1,213줄. 새 시험 전에 `record.tried()`로 같은 조건을 찾는다 |
+| 실험 기록 | [experiments.jsonl](experiments.jsonl) 1,214줄. 새 시험 전에 `record.tried()`로 같은 조건을 찾는다 |
 | Shadow | [shadow/forecasts.jsonl](shadow/forecasts.jsonl) 100개, 기준일 2026-12-22. 돼지 부위별은 [shadow/pork_cuts.jsonl](shadow/pork_cuts.jsonl) |
 
 ## 끝난 것
@@ -27,6 +27,7 @@
 | 정산정보 양파·마늘 | 2023-12-31, 2026년 일부 | Mac이 받는 중(드라이브, 해마다 zip). 12/27 새벽 예상 |
 | 정산정보 사과·배 | 없음 | 양파·마늘 다음. 2027-01-03 새벽 예상 |
 | 농업기상 사과·배 산지(raw/agri_weather_fruit) | 2026-05-31 | 있음. 2011년부터, 2~5월 하루 최저·평균 |
+| 사과 만개일(raw/apple_growth) | 2026 | 있음. 2000년부터, 품종 이름 없음 |
 | NOAA 시간별 기온(raw/isd), 원/유로(raw/fred) | 2025-04, 2026-11 | 있음 |
 | 축산 일별 경락가 | 돼지 2019-06, 한우 2022-12, 거세 한우 2026년 | 12/24부터 받는 중. 돼지 12/27, 한우 12/29 새벽 예상 |
 
@@ -55,5 +56,4 @@ python -m pytest tests/test_research_r2.py
 
 ## 사용자가 정할 것
 
-- 농장별 만개일([15041539](https://www.data.go.kr/data/15041539/openapi.do)) 활용신청. 없어도 연구는 이어진다.
 - Shadow의 정기 실행 등록(지금은 손으로 돌린다).
