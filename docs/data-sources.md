@@ -62,6 +62,8 @@
 | L11 | 축산 가격동향 보고서 | [15102029 국립축산과학원 축산 가격 동향](https://www.data.go.kr/data/15102029/openapi.do) | API (보고서 목록·파일) | **활용신청 필요** | 가능 | P3 | **구현**, `nias_report` (`getList_api1`). 신청 전이라 '등록되지 않은 서비스키' |
 | L12 | **돼지고기 재고(국내산·수입산 부위별), 월별 도축 마릿수** | [한국육류유통수출협회](https://www.kmta.or.kr/kr/info/pork_stock.php) | 웹 화면 | 불필요 | 가능 | P2 | **구현·실수집**, `scripts/fetch_kmta.py`. L5의 재고보다 범위가 넓음. 이용 조건 미확인 |
 | L13 | 돼지 부위별 식육포장가격 (주·월) | [축산유통정보 다봄](https://www.ekapepia.com/v3/price/livestock/pig/wholesale/partPrice.do) | 웹 화면 | 불필요 | 가능 | P2 | 월별 값 한 번 받음(2018-10~). 영리 목적 이용은 사전 승낙 필요 |
+| L14 | 돼지 도매가 전망 (월보) | [농업관측센터 축산관측](https://aglook.krei.re.kr/main/uObserveMonth/OVR0000000017) | PDF, 수작업 표 | 불필요 | 가능 | P2 | 2018-07~2026-12 옮김. 1년에 네 번(3·6·9·12월) 나옴 |
+| L15 | 미국·유럽 돼지 가격 (월·주) | [IMF(FRED)](https://fred.stlouisfed.org/series/PPORKUSDM), [유럽연합 집행위원회](https://agridata.ec.europa.eu/extensions/API_Documentation/Pigmeat.html) | CSV, API | 불필요 | 가능 | P2 | `scripts/fetch_world_pork.py`. 시험 결과 예측에 쓰지 않음 |
 
 ## 4. 이벤트 표 (수작업) 형식
 
