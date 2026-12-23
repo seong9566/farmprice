@@ -47,11 +47,11 @@ export function PriceChart({ market }: { market: Market }) {
   const [long, setLong] = useState(false);
   const { item, hold } = market;
   const crop = isCrop(item);
-  const nextName = crop ? "예측" : "전망";
+  const nextName = "예측";
   const { rows, split } = useMemo(() => chartRows(market, long ? market.past.length : 12), [market, long]);
   const labels = useMemo(() => monthLabels(rows, !long), [rows, long]);
 
-  const wholesaleName = crop ? "도매가" : "도매가(경락가)";
+  const wholesaleName = crop ? "도매가" : "경매 낙찰가";
   const retailUnit = crop ? "원" : "원/100g";
   const tooltip = (row: ChartRow) => {
     const line = (name: string, value: string) => (
@@ -63,7 +63,7 @@ export function PriceChart({ market }: { market: Market }) {
     const wholesale = row.isFuture ? row.nextWholesale : row.wholesale;
     const retail = row.isFuture ? row.nextRetail : row.retail;
     return (
-      <div className="min-w-[170px] rounded-md bg-[#111111]/95 px-3 py-2.5 text-[13px] leading-[1.6] whitespace-nowrap text-white">
+      <div className="min-w-[170px] rounded-md bg-[#111111]/95 px-3 py-2.5 text-[15px] leading-[1.6] whitespace-nowrap text-white">
         <div className="font-bold">
           {yearOf(row.month)}년 {monthOf(row.month)}월{row.isFuture ? ` ${nextName}` : ""}
         </div>
@@ -78,10 +78,8 @@ export function PriceChart({ market }: { market: Market }) {
   const shared = { rows, split, nextName, tooltip };
   return (
     <Card>
-      <div className="mb-2 flex items-center justify-between gap-4">
-        <CardTitle>
-          도매가 · 소매가 추이와 {crop ? "앞으로의" : "내년"} {nextName}
-        </CardTitle>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <CardTitle>도매가 · 소매가 추이와 앞으로의 {nextName}</CardTitle>
         <div role="group" aria-label="지난 기간" className="flex gap-1.5">
           <Button variant="choice" size="sm" aria-pressed={!long} onClick={() => setLong(false)}>
             최근 1년
@@ -91,23 +89,20 @@ export function PriceChart({ market }: { market: Market }) {
           </Button>
         </div>
       </div>
-      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-[#666666]">
+      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-[#666666]">
         <Legend mark="h-[3px] w-[18px] bg-primary">도매가</Legend>
         <Legend mark="h-[3px] w-[18px] bg-[#333333]">소매가</Legend>
         <Legend mark="w-[18px] border-t-[3px] border-dashed border-primary">{nextName}</Legend>
-        <Legend mark="h-3 w-[18px] bg-[#d5e7cd]">오르내릴 수 있는 범위</Legend>
+        <Legend mark="h-3 w-[18px] bg-[#d5e7cd]">도매가가 오르내릴 수 있는 범위</Legend>
       </div>
-      <div
-        role="img"
-        aria-label={`${INFO[item].name} 월별 도매가와 소매가 그래프. 같은 숫자가 예측 리포트 표에 있어요.`}
-      >
+      <div role="img" aria-label={`${INFO[item].name} 월별 도매가와 소매가 그래프. 같은 숫자가 달별 예측표에 있어요.`}>
         {crop ? (
           <Panel {...shared} series={["retail", "wholesale"]} height={280} dots={!long} labels={labels} />
         ) : (
           <>
             <Panel
               {...shared}
-              title="도매가(경락가) · 원/kg"
+              title="도매가: 경매 낙찰가(경락가) · 원/kg"
               series={["wholesale"]}
               height={190}
               dots={!long}
@@ -120,7 +115,7 @@ export function PriceChart({ market }: { market: Market }) {
               height={130}
               dots={false}
               labels={labels}
-              emptyText={hold ? "큰 질병 발생으로 예측을 멈췄어요" : "소매가 전망은 준비 중이에요"}
+              emptyText={hold ? "큰 질병 발생으로 예측을 멈췄어요" : undefined}
             />
           </>
         )}
@@ -133,9 +128,13 @@ export function PriceChart({ market }: { market: Market }) {
 function chartNote(market: Market) {
   const { item, hold } = market;
   const latest = latestOf(market).month;
-  if (hold) return "예측을 멈춘 동안에는 지난 가격만 보여 드려요. 도매가는 평균 경락가예요.";
-  if (!isCrop(item)) return LIVE_TEXT[item].chartNote;
-  return `${yearOf(latest)}년 ${monthOf(latest)}월 가격까지 넣은 예측이에요. ${item === "garlic" ? "마늘은 껍질을 깐 깐마늘 값이에요. " : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경락가보다 높을 수 있어요. 색칠한 폭은 열 번 중 여덟 번이 들어가는 범위예요.`;
+  if (hold) return "예측을 멈춘 동안에는 지난 가격만 보여 드려요. 도매가는 경매에서 낙찰된 값의 평균이에요.";
+  if (!isCrop(item)) {
+    const { basis, outlook } = LIVE_TEXT[item];
+    const compare = market.future.some((p) => yearOf(p.month) === outlook.year) ? ` ${outlook.text}` : "";
+    return `${yearOf(latest)}년 ${monthOf(latest)}월 가격까지 넣은 예측이에요. 도매가는 ${basis}. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요.${compare}`;
+  }
+  return `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요. ${item === "garlic" ? "마늘은 껍질을 깐 깐마늘 값이에요. " : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
 }
 
 function Legend({ mark, children }: { mark: string; children: React.ReactNode }) {
@@ -149,14 +148,17 @@ function Legend({ mark, children }: { mark: string; children: React.ReactNode })
 
 function Panel({ rows, split, series, height, title, emptyText, labels, dots, nextName, tooltip }: PanelProps) {
   const values = rows.flatMap((row) =>
-    series.flatMap((s) => [...(row[s] === undefined ? [] : [row[s]]), ...(row[BAND[s]] ?? [])]),
+    series.flatMap((s) => [
+      ...[row[s], row[NEXT[s]]].filter((v) => v !== undefined),
+      ...(s === "wholesale" ? (row[BAND[s]] ?? []) : []),
+    ]),
   );
   const ticks = niceTicks(values);
   const end = rows.length - 0.5;
   return (
     // 위아래 그래프가 함께 움직일 때 풍선말은 마우스가 있는 쪽에만 보인다.
     <div className="[&:not(:hover)_.recharts-tooltip-wrapper]:hidden">
-      {title && <div className="mt-1 mb-2.5 ml-[60px] text-[13px] font-semibold text-[#444444]">{title}</div>}
+      {title && <div className="mt-1 mb-2.5 ml-[60px] text-[15px] font-semibold text-[#444444]">{title}</div>}
       <ResponsiveContainer width="100%" height={height + (labels ? 60 : 20)}>
         <ComposedChart
           data={rows}
@@ -174,7 +176,7 @@ function Panel({ rows, split, series, height, title, emptyText, labels, dots, ne
               value: `${nextName} 구간`,
               position: "insideTopLeft",
               fill: "var(--primary)",
-              fontSize: 12,
+              fontSize: 14,
               fontWeight: 700,
             }}
           />
@@ -183,7 +185,7 @@ function Panel({ rows, split, series, height, title, emptyText, labels, dots, ne
               x1={split}
               x2={end}
               fill="none"
-              label={{ value: emptyText, position: "center", fill: "var(--muted-foreground)", fontSize: 13 }}
+              label={{ value: emptyText, position: "center", fill: "var(--muted-foreground)", fontSize: 15 }}
             />
           )}
           <ReferenceLine x={split} stroke="var(--brand)" strokeOpacity={0.5} strokeDasharray="3 3" />
@@ -196,7 +198,7 @@ function Panel({ rows, split, series, height, title, emptyText, labels, dots, ne
             axisLine={false}
             tickLine={false}
             hide={!labels}
-            height={52}
+            height={56}
             tick={<MonthTick labels={labels ?? []} />}
           />
           <YAxis
@@ -208,7 +210,7 @@ function Panel({ rows, split, series, height, title, emptyText, labels, dots, ne
             tickLine={false}
             tickMargin={8}
             tickFormatter={fmt}
-            tick={{ fontSize: 12, fill: "var(--muted-foreground)" }}
+            tick={{ fontSize: 14, fill: "var(--muted-foreground)" }}
           />
           <Tooltip
             isAnimationActive={false}
@@ -218,18 +220,21 @@ function Panel({ rows, split, series, height, title, emptyText, labels, dots, ne
               active && payload?.length ? tooltip(payload[0].payload as ChartRow) : null
             }
           />
-          {series.map((s) => (
-            <Area
-              key={`${s}-band`}
-              dataKey={BAND[s]}
-              type="linear"
-              stroke="none"
-              fill={COLOR[s]}
-              fillOpacity={0.13}
-              activeDot={false}
-              isAnimationActive={false}
-            />
-          ))}
+          {/* 두 범위가 겹치면 읽기 어려워 도매가의 범위만 칠한다. */}
+          {series
+            .filter((s) => s === "wholesale")
+            .map((s) => (
+              <Area
+                key={`${s}-band`}
+                dataKey={BAND[s]}
+                type="linear"
+                stroke="none"
+                fill={COLOR[s]}
+                fillOpacity={0.13}
+                activeDot={false}
+                isAnimationActive={false}
+              />
+            ))}
           {series.flatMap((s) => {
             const line = {
               type: "linear" as const,
@@ -263,18 +268,18 @@ function MonthTick({
 }) {
   const label = labels.find((l) => l.x === payload?.value);
   if (!label) return null;
-  const pill = (label.feast?.length ?? 0) * 11 + 10;
+  const pill = (label.feast?.length ?? 0) * 13 + 12;
   return (
-    <g transform={`translate(${x},${y})`} textAnchor="middle" fontSize={12}>
+    <g transform={`translate(${x},${y})`} textAnchor="middle" fontSize={14}>
       {label.feast && (
         <>
-          <rect x={-pill / 2} y={0} width={pill} height={18} rx={3} fill="var(--notice)" />
-          <text y={13} fontWeight={700} fill="var(--notice-foreground)">
+          <rect x={-pill / 2} y={0} width={pill} height={20} rx={3} fill="var(--notice)" />
+          <text y={15} fontWeight={700} fill="var(--notice-foreground)">
             {label.feast}
           </text>
         </>
       )}
-      <text y={35} fontWeight={label.now ? 700 : 400} fill={label.now ? "#111111" : "var(--muted-foreground)"}>
+      <text y={38} fontWeight={label.now ? 700 : 400} fill={label.now ? "#111111" : "var(--muted-foreground)"}>
         {label.text}
       </text>
     </g>

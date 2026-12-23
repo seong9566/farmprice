@@ -178,6 +178,20 @@ class CropModel:
         return pd.DataFrame(rows)
 
 
+def restart(df: pd.DataFrame, item: str, cut: pd.Period, now: float) -> pd.Series:
+    """predict 결과를 cut 다음 달 가격이 now(로그)인 것으로 보고 한 달 뒤에서 다시 시작한다.
+
+    생산량은 predict에 쓴 것을 그대로 쓴다. 7월 중순에 7월 말 발표를 미리 쓰지 않기 위해서다.
+    """
+    gap = now - df.supply_only[df.h == 1].iloc[0]
+    out = df.supply_only + CARRY[item] ** (df.h - 1) * gap
+    out = out.where(df.season != "next", (now + df.supply_only) / 2 if cut.month < 11 else now)
+    keeps = (df.season == "old") | (df.h == 1)
+    if item == "garlic" and PRODUCTION_KNOWN <= cut.month < 11:
+        keeps |= True
+    return out.where(~keeps, now)
+
+
 def first_cut(year: int) -> pd.Period:
     return ym(year - 1, 11)
 
@@ -245,11 +259,22 @@ def interval_coverage(tested: pd.DataFrame) -> pd.DataFrame:
 
 
 def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
-             cut: pd.Period | None = None) -> pd.DataFrame:
-    """중간값과 낮은값·높은값(원/kg, 10원 단위)."""
+             cut: pd.Period | None = None,
+             moves: dict[tuple[str, str], float] | None = None) -> pd.DataFrame:
+    """중간값과 낮은값·높은값(원/kg, 10원 단위).
+
+    moves는 (품목, 시장)별로 cut 다음 달의 최근 가격이 cut보다 오른 정도(로그). 있으면 그 가격에서 출발한다.
+    """
     cut = cut or first_cut(year)
     spread = _spread(tested)
-    frames = [CropModel(panel, item, market).predict(year, cut) for item in ITEMS for market in MARKETS]
+    frames = []
+    for item in ITEMS:
+        for market in MARKETS:
+            part = CropModel(panel, item, market).predict(year, cut)
+            move = (moves or {}).get((item, market))
+            if move is not None:
+                part["log_price"] = restart(part, item, cut, part.log_current.iloc[0] + move)
+            frames.append(part)
     df = pd.concat(frames, ignore_index=True)
     width = np.array([spread[key] for key in zip(df["item"], df.market, df.season)])
     for column, shift in (("mid", 0), ("low", -width), ("high", width)):

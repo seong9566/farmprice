@@ -1,11 +1,13 @@
-"""양파·마늘 예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
+"""예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
 
-GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날에만 결과가
-바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이 이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
+GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날과
+소매가 기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
+이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
 """
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from pathlib import Path
 
@@ -15,6 +17,9 @@ from farmprice.collectors import COLLECTORS
 from farmprice.config import Settings
 from farmprice.items import get_item
 from farmprice.model import forecast as fc
+from farmprice.model import livestock as ls
+from farmprice.model import weekly
+from farmprice.model.panel import load_raw
 from farmprice.storage import raw_path, save_records
 
 PRICE_START = 2010  # 품종·도시를 고르는 기준이 전체 기간이라 줄이면 안 된다
@@ -29,13 +34,14 @@ class RefreshError(ValueError):
 
 def collect_all(settings: Settings, today: date) -> None:
     last = pd.Period(today, freq="M") - 1
-    end = last.end_time.date()
     starts = {
         "monthly_price": date(PRICE_START, 1, 1),
         "customs_trade": date(last.year - IMPORT_YEARS, 1, 1),
         "kosis_area": date(PRICE_START, 1, 1),
+        "retail_price": (last - 1).start_time.date(),  # 월 가격이 한 달 늦어도 비교할 달이 있게
     }
     for source, start in starts.items():
+        end = today if source == "retail_price" else last.end_time.date()
         for key in fc.ITEMS:
             records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
             if not records:
@@ -44,12 +50,63 @@ def collect_all(settings: Settings, today: date) -> None:
             print(f"[{source}/{key}] {save_records(path, records)}건")
 
 
-def latest_cut(panel: pd.DataFrame, today: date) -> pd.Period:
-    """네 가격(양파·마늘 × 도매·소매)이 모두 나온 마지막 달. 끝나지 않은 이번 달은 쓰지 않는다."""
+def recent_moves(data_dir: Path, cut: pd.Period, today: date) -> dict[tuple[str, str], float]:
+    """월 가격이 나온 달 뒤로 최근 소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
+    out = {}
+    for item in fc.ITEMS:
+        found = weekly.latest_move(load_raw(data_dir, "retail_price", item), cut, today)
+        if found is None:
+            continue
+        on, move = found
+        if abs(move) > math.log(MAX_JUMP):
+            raise RefreshError(f"{item} 최근 소매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
+        print(f"[{item}] {cut + 1} {on}일까지 소매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
+        out[item, weekly.MARKET] = move
+    return out
+
+
+# 지난 해 원본은 캐시에서 다시 쓴다. 매일 모두 받으면 900건이 넘어 하루 한도에 걸릴 수 있다.
+LIVESTOCK_STARTS = {"ekape_auction_month": 2005, "ekape_consumer": 2011}
+LIVESTOCK_MONTH = {"ekape_auction_month": "reqStartYmd", "ekape_consumer": "standYm"}
+
+
+def collect_livestock(settings: Settings, today: date) -> None:
+    """한 해를 파일 하나로 받는다. 최근 두 해는 고쳐질 수 있어 매번 다시 받는다."""
+    last = pd.Period(today, freq="M") - 1
+    for source, first_year in LIVESTOCK_STARTS.items():
+        for key in ls.ITEMS:
+            fetched = 0
+            for year in range(first_year, last.year + 1):
+                start, end = date(year, 1, 1), min(date(year, 12, 31), last.end_time.date())
+                path = raw_path(settings.data_dir, source, key, str(year), "all")
+                if path.exists() and year < last.year - 1:
+                    continue
+                records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
+                found = {r[LIVESTOCK_MONTH[source]][:6] for r in records}
+                wanted = pd.period_range(start, end, freq="M")
+                # 지난달 값은 아직 안 나왔을 수 있다. 그보다 앞이 비면 덜 받은 것이다.
+                missing = [str(m) for m in wanted if m != last and m.strftime("%Y%m") not in found]
+                if missing:
+                    raise RefreshError(f"{source}/{key}: {missing[0]} 자료가 없습니다")
+                fetched += save_records(path, records)
+            print(f"[{source}/{key}] 새로 {fetched}건")
+
+
+def check_no_gap(panel: pd.DataFrame, cut: pd.Period) -> None:
+    """중간에 빈 달이 있으면 예측이 그 앞을 버려 값이 달라지므로 멈춘다."""
+    for item in ls.ITEMS:
+        for market in ls.MARKETS:
+            months = panel[(panel["item"] == item) & (panel.month <= cut)].dropna(subset=[market]).month
+            if len(months) != (cut - months.min()).n + 1:
+                raise RefreshError(f"{item} {market}: 중간에 빈 달이 있습니다")
+
+
+def latest_cut(panel: pd.DataFrame, today: date, items: tuple[str, ...] = fc.ITEMS) -> pd.Period:
+    """품목마다 도매가와 소매가가 모두 나온 마지막 달. 끝나지 않은 이번 달은 쓰지 않는다."""
     done = panel[panel.month < pd.Period(today, freq="M")]
     return min(
         done[done["item"] == item].dropna(subset=[market]).month.max()
-        for item in fc.ITEMS for market in fc.MARKETS
+        for item in items for market in fc.MARKETS
     )
 
 
@@ -80,7 +137,8 @@ def _has_outlook(panel: pd.DataFrame, item: str, year: int) -> bool:
         return False
 
 
-def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path) -> None:
+def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
+                            items: tuple[str, ...] = fc.ITEMS) -> None:
     """이미 공개한 지난 가격과 비교해 잘못 받은 자료가 웹에 나가지 않게 한다."""
     old = pd.read_csv(history)
     old["month"] = pd.PeriodIndex(old.month, freq="M")
@@ -95,7 +153,7 @@ def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path) 
             raise RefreshError(
                 f"공개된 가격과 크게 다릅니다: {row['item']} {row.month} {market} "
                 f"{row[f'{market}_old']} → {row[market]} (모두 {len(bad)}건)")
-    for item in fc.ITEMS:
+    for item in items:
         prices = panel[(panel["item"] == item) & (panel.month <= cut)].set_index("month")
         for market in fc.MARKETS:
             ratio = (prices[market] / prices[market].shift())[prices.index > old.month.max()]

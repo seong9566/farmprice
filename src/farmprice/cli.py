@@ -5,6 +5,7 @@
   farmprice collect -s all -i garlic --start 2024-01-01 --end 2024-12-31 --dry-run
   farmprice panel                         # 원본을 월별 표로 합치기 (양파·마늘)
   farmprice forecast --year 2027          # 다음 해 월별 도매가·소매가 예측
+  farmprice livestock --year 2027         # 한우·돼지의 다음 해 월별 도매가·소매가 예측
   farmprice refresh --published web/data/crops   # 새로 받아 가장 최근 달 기준으로 다시 예측
 """
 
@@ -46,12 +47,60 @@ def build_parser() -> argparse.ArgumentParser:
     f = sub.add_parser("forecast", help="한 해의 월별 시세 예측")
     f.add_argument("--year", type=int, required=True, help="예측할 해")
     f.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
-    r = sub.add_parser("refresh", help="새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
-    r.add_argument("--published", type=Path, required=True, help="공개된 예측 폴더 (web/data/crops)")
-    r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
-    r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
-    r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
+    a = sub.add_parser("livestock", help="한우·돼지의 한 해 월별 시세 예측")
+    a.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더 (기본: amazon/chronos-2)")
+    a.add_argument("--year", type=int, required=True, help="예측할 해")
+    a.add_argument("--as-of", metavar="YYYY-MM", help="이 달 가격까지 알고 예측 (기본: 전년 11월)")
+    for name, items, folder in (("refresh", "양파·마늘", "crops"), ("refresh-livestock", "한우·돼지", "livestock")):
+        r = sub.add_parser(name, help=f"{items}을 새로 받아 가장 최근 달 기준으로 다시 예측 (자동 갱신용)")
+        r.add_argument("--published", type=Path, required=True, help=f"공개된 예측 폴더 (web/data/{folder})")
+        r.add_argument("--today", type=_parse_date, default=None, help="오늘 날짜 (기본: 한국 날짜)")
+        r.add_argument("--skip-collect", action="store_true", help="받아 둔 원본으로만 계산")
+        r.add_argument("--accept-changes", action="store_true", help="공개된 가격과의 비교를 건너뛴다")
+        if name == "refresh-livestock":
+            r.add_argument("--ai-model", help="돼지 도매가에 섞는 AI 모델 이름이나 받아 둔 폴더")
     return p
+
+
+def save_tables(tables: dict, out_dir: Path) -> None:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, table in tables.items():
+        path = out_dir / f"{name}.csv"
+        table.to_csv(path, index=False)
+        print(f"{len(table)}행 저장 → {path}")
+
+
+def cmd_livestock(args: argparse.Namespace, settings: Settings) -> int:
+    try:
+        from farmprice.model import forecast as fc
+        from farmprice.model import livestock as ls
+        ai = ls.load_ai(args.ai_model or ls.AI_MODEL)
+    except ModuleNotFoundError as exc:
+        print(f'오류: {exc.name}이 없습니다. pip install -e ".[ai]"', file=sys.stderr)
+        return 2
+    try:
+        if args.command == "refresh-livestock":
+            panel, cut = _refresh_livestock(args, settings)
+            last = cut + ls.HORIZON
+            print(f"{cut} 가격까지 반영해 {last}까지 예측합니다")
+        else:
+            cut = fc.first_cut(args.year)
+            if args.as_of:
+                cut = fc.check_cut(args.year, fc.pd.Period(args.as_of, freq="M"))
+            last = fc.ym(args.year, 12)
+            panel = ls.build_panel(settings.data_dir)
+        tested = ls.backtest(panel, ai)
+        accuracy = ls.accuracy(tested)
+        tables = {"livestock_panel": panel.round({"wholesale": 0, "retail": 0}),
+                  f"livestock_forecast_{last.year}": ls.forecast(panel, last, tested, cut, ai),
+                  f"livestock_accuracy_{last.year}": accuracy}
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"오류: {exc}", file=sys.stderr)
+        return 1
+    print("평균 오차율(%)")
+    print(accuracy.to_string(index=False))
+    save_tables(tables, settings.data_dir / "processed")
+    return 0
 
 
 def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
@@ -64,10 +113,10 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     out_dir = settings.data_dir / "processed"
     try:
         if args.command == "refresh":
-            panel, year, cut = _refresh(args, settings)
+            panel, year, cut, moves = _refresh(args, settings)
             print(f"{cut} 가격까지 반영해 {year}년을 예측합니다")
         else:
-            panel = build_panel(settings.data_dir)
+            panel, moves = build_panel(settings.data_dir), None
         tables = {"monthly_panel": panel}
         if args.command == "forecast":
             year = args.year
@@ -76,7 +125,7 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
                 cut = fc.check_cut(year, fc.pd.Period(args.as_of, freq="M"))
         if args.command != "panel":
             tested = fc.backtest(panel, year - 1, cut)
-            tables[f"forecast_{year}"] = fc.forecast(panel, year, tested, cut)
+            tables[f"forecast_{year}"] = fc.forecast(panel, year, tested, cut, moves)
             tables[f"reasons_{year}"] = fc.reasons(panel, year, cut)
             tables[f"backtest_{year}"] = tested.round(
                 {c: 0 for c in tested.select_dtypes("float").columns})
@@ -88,33 +137,50 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     except (FileNotFoundError, ValueError) as exc:
         print(f"오류: {exc}", file=sys.stderr)
         return 1
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        path = out_dir / f"{name}.csv"
-        table.to_csv(path, index=False)
-        print(f"{len(table)}행 저장 → {path}")
+    save_tables(tables, out_dir)
     return 0
+
+
+def _collect_for_refresh(args: argparse.Namespace, settings: Settings, collect) -> date:
+    from farmprice.refresh import RefreshError
+
+    today = args.today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    if not args.skip_collect:
+        try:
+            collect(settings, today)
+        except (RuntimeError, ValueError) as exc:
+            raise RefreshError(f"수집 실패: {exc}") from None
+        except Exception as exc:  # 요청 주소에 든 키가 기록에 남지 않게 종류만 적는다
+            raise RefreshError(f"수집 실패: {type(exc).__name__}") from None
+    return today
+
+
+def _refresh_livestock(args: argparse.Namespace, settings: Settings):
+    from farmprice import refresh
+    from farmprice.model import livestock as ls
+
+    today = _collect_for_refresh(args, settings, refresh.collect_livestock)
+    panel = ls.build_panel(settings.data_dir)
+    cut = refresh.latest_cut(panel, today, ls.ITEMS)
+    refresh.check_no_gap(panel, cut)
+    if not args.accept_changes:
+        refresh.check_against_published(panel, cut, args.published / "history.csv", ls.ITEMS)
+    return panel[panel.month <= cut], cut
 
 
 def _refresh(args: argparse.Namespace, settings: Settings):
     from farmprice import refresh
     from farmprice.model.panel import build_panel
 
-    today = args.today or datetime.now(ZoneInfo("Asia/Seoul")).date()
-    if not args.skip_collect:
-        try:
-            refresh.collect_all(settings, today)
-        except (RuntimeError, ValueError) as exc:
-            raise refresh.RefreshError(f"수집 실패: {exc}") from None
-        except Exception as exc:  # 요청 주소에 든 키가 기록에 남지 않게 종류만 적는다
-            raise refresh.RefreshError(f"수집 실패: {type(exc).__name__}") from None
+    today = _collect_for_refresh(args, settings, refresh.collect_all)
     panel = build_panel(settings.data_dir, weather=False)
     cut = refresh.latest_cut(panel, today)
     year = refresh.choose_year(panel, cut)
     if not args.accept_changes:
         refresh.check_against_published(panel, cut, args.published / "history.csv")
+    moves = refresh.recent_moves(settings.data_dir, cut, today)
     # 화면의 지난 가격과 예측이 같은 달에서 이어지게 기준 달 뒤는 뺀다.
-    return panel[panel.month <= cut], year, cut
+    return panel[panel.month <= cut], year, cut, moves
 
 
 def cmd_sources(settings: Settings) -> int:
@@ -190,6 +256,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_sources(settings)
     if args.command in ("panel", "forecast", "refresh"):
         return cmd_model(args, settings)
+    if args.command in ("livestock", "refresh-livestock"):
+        return cmd_livestock(args, settings)
     return cmd_collect(args, settings)
 
 

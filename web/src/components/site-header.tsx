@@ -1,32 +1,46 @@
 "use client";
 
 import Link from "next/link";
-import { INFO } from "@/lib/content";
+import { INFO, monthsSince } from "@/lib/content";
 import { scopeOf } from "@/lib/farm-inputs";
+import { useToday } from "@/lib/today";
 import { itemsFor, type Item, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useAppState } from "./app-state";
 import { KakaoButton } from "./kakao-button";
 import { Button } from "./ui/button";
 
-type Props = { item: Item; role: Role; hold: boolean; reportOpen: boolean; onToggleReport: () => void };
+type Props = { item: Item; role: Role; hold: boolean; latest: string; reportOpen: boolean; onToggleReport: () => void };
 
-export function SiteHeader({ item, role, hold, reportOpen, onToggleReport }: Props) {
-  const { account, signOut } = useAppState();
+export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleReport }: Props) {
+  const { account, signOut, loginError } = useAppState();
   const info = INFO[item];
+  const today = useToday() ?? latest;
+  const showNotice = hold || monthsSince(info.noticeMonth, today) <= 1;
   const shopItem = item === "pork" ? "pork" : "beef";
   return (
     <>
-      <div className="flex min-h-[34px] items-center justify-center gap-2.5 bg-notice text-sm font-medium text-notice-foreground">
-        <span className="rounded-[3px] bg-[#756521]/15 px-1.5 py-px text-xs font-bold">
-          {hold ? "예측 보류" : info.tag}
-        </span>
-        {hold ? "큰 가축 질병으로 예측을 잠시 멈췄어요" : info.notice}
-      </div>
-      <header className="flex h-[74px] items-center border-b px-8">
-        <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-6">
+      {loginError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 bg-[#fbeceb] px-8 py-3 text-lg font-bold text-loss"
+        >
+          {loginError}
+          {account.status === "signedOut" && <KakaoButton scope={scopeOf(item, role)}>다시 로그인</KakaoButton>}
+        </div>
+      )}
+      {showNotice && (
+        <div className="flex min-h-11 items-center justify-center gap-2.5 bg-notice px-8 py-2 text-base font-medium text-notice-foreground">
+          <span className="rounded-[3px] bg-[#756521]/15 px-1.5 py-px text-sm font-bold">
+            {hold ? "예측 보류" : info.tag}
+          </span>
+          {hold ? "큰 가축 질병으로 예측을 잠시 멈췄어요" : info.notice}
+        </div>
+      )}
+      <header className="flex min-h-[74px] items-center border-b px-8 py-3">
+        <div className="mx-auto flex w-full max-w-[1280px] flex-wrap items-center justify-between gap-x-6 gap-y-3">
           <div className="flex items-center gap-7">
-            <Link href="/farm/onion" className="text-2xl leading-7 font-bold tracking-[-0.6px] text-brand">
+            <Link href="/" className="text-2xl leading-7 font-bold tracking-[-0.6px] text-brand">
               팜프라이스
             </Link>
             <nav aria-label="품목" className="flex gap-1.5">
@@ -36,7 +50,7 @@ export function SiteHeader({ item, role, hold, reportOpen, onToggleReport }: Pro
                   href={`/${role}/${id}`}
                   aria-current={id === item ? "page" : undefined}
                   className={cn(
-                    "flex h-10 items-center rounded px-4 text-[15px]",
+                    "flex h-11 items-center rounded px-4 text-base",
                     id === item
                       ? "bg-accent font-bold text-accent-foreground"
                       : "font-medium text-[#555555] hover:bg-muted",
@@ -60,7 +74,7 @@ export function SiteHeader({ item, role, hold, reportOpen, onToggleReport }: Pro
                   href={href}
                   aria-current={id === role ? "page" : undefined}
                   className={cn(
-                    "flex h-[34px] items-center rounded-[3px] px-3.5 text-sm",
+                    "flex h-11 items-center rounded-[3px] px-3.5 text-base",
                     id === role
                       ? "bg-background font-bold shadow-[0_1px_3px_rgba(0,0,0,.12)]"
                       : "font-medium text-[#555555]",
@@ -70,13 +84,12 @@ export function SiteHeader({ item, role, hold, reportOpen, onToggleReport }: Pro
                 </Link>
               ))}
             </nav>
-            <span className="text-[13px] text-muted-foreground">자료: aT, KREI, 축산물품질평가원</span>
             <Button aria-expanded={reportOpen} onClick={onToggleReport}>
-              {reportOpen ? "리포트 닫기" : "예측 리포트"}
+              {reportOpen ? "예측표 닫기" : "달별 예측표"}
             </Button>
             {account.status === "signedOut" && <KakaoButton scope={scopeOf(item, role)} />}
             {account.status === "signedIn" && (
-              <span className="flex items-center gap-2.5 text-sm">
+              <span className="flex items-center gap-2.5 text-base">
                 <Link
                   href="/account"
                   title="내 계정"

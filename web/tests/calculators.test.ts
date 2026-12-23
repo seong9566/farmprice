@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CROP_START, cropView, editCrop } from "@/lib/calc/crop";
-import { editLive, EMPTY_LIVE, liveChoices, liveView } from "@/lib/calc/view";
+import { editCurrent, editLive, EMPTY_LIVE, liveChoices, liveView } from "@/lib/calc/view";
 import { restoreInput, START_INPUTS } from "@/lib/farm-inputs";
-import { parseCrop } from "@/lib/parse-crop";
+import { parseCrop, parseLive } from "@/lib/parse-crop";
 import type { LiveItem, Market, Role } from "@/lib/types";
 
 // 실제 예측이 바뀌어도 깨지지 않도록 시험용 가격을 따로 만든다.
@@ -21,6 +21,7 @@ const cropFiles = (() => {
     forecast: ["item,market,month,season,mid,low,high", ...forecast].join("\n"),
     reasons: "item,reason,change_pct,direction,in_price\nonion,예상 생산량(최근 5년 평균 대비),-10.9,오를 이유,True",
     accuracy: "item,market,season,model\nonion,wholesale,all,21.3",
+    backtest: "item,target_year,month,h,actual,model\nonion,2026,2026-01,2,1000,900",
   };
 })();
 const onion = parseCrop("onion", cropFiles);
@@ -36,8 +37,8 @@ const live = (item: LiveItem, price: number): Market => ({
   })),
   hold: false,
   reasons: [],
-  errorPct: null,
-  nextYearAverage: price,
+  errorPct: 8,
+  scorecard: null,
 });
 
 function answer(market: Market, role: Role, pick: string, edits: Record<string, string>) {
@@ -51,6 +52,26 @@ function answer(market: Market, role: Role, pick: string, edits: Record<string, 
 }
 
 describe("예측 파일 읽기", () => {
+  it("한우·돼지 파일은 철 구분 없이 읽는다", () => {
+    const files = {
+      history: [
+        "month,item,wholesale,retail",
+        ...Array.from({ length: 23 }, (_, i) => `${month(i)},beef,24000,11900`),
+      ].join("\n"),
+      forecast:
+        "item,market,month,mid,low,high\nbeef,wholesale,2026-12,24000,22800,25200\nbeef,retail,2026-12,11800,11300,12400",
+      accuracy: "item,market,lead,model\nbeef,wholesale,1-3,3.2\nbeef,wholesale,all,6.3",
+    };
+    const market = parseLive("beef", files, false, []);
+    expect(market.errorPct).toBe(6.3);
+    expect(market.future[0]).toEqual({
+      month: "2026-12",
+      wholesale: { mid: 24000, lo: 22800, hi: 25200 },
+      retail: { mid: 11800, lo: 11300, hi: 12400 },
+      season: null,
+    });
+  });
+
   it("이유와 오차를 화면 글로 바꾼다", () => {
     expect(onion.reasons[0]).toEqual({
       kind: "오를 이유",
@@ -102,6 +123,15 @@ describe("양파 계산기", () => {
     expect(months?.rows.map((r) => r.name)).toEqual(["지금", "9월", "10월", "11월", "12월", "1월", "2월", "3월"]);
   });
 
+  it("예시 값인지, 도매가로 계산했는지 알린다", () => {
+    const first = cropView("onion", onion, CROP_START.onion).view;
+    expect(first.example).toContain("1,000평");
+    expect(first.caution).toContain("도매가로 계산");
+    expect(first.range).toMatch(/낮으면 .+, 높으면 .+/);
+    const mine = cropView("onion", onion, { ...CROP_START.onion, area: "500", price: "900" }).view;
+    expect([mine.example, mine.caution]).toEqual([undefined, undefined]);
+  });
+
   it("넓이가 비면 계산하지 않는다", () => {
     const { view, months } = cropView("onion", onion, { ...input, area: "", yield: "" });
     expect(view.ready).toBe(false);
@@ -131,6 +161,26 @@ describe("한우·돼지와 정육점 계산기", () => {
     const { view } = answer(live("beef", 20000), "shop", "price", { p: "50,000", l: "20", g: "50" });
     // 50,000 ÷ 0.8 ÷ 0.5 = 125,000원/kg
     expect(view.last.value).toBe("12,500원");
+  });
+
+  it("손해는 부호 대신 말로 알린다", () => {
+    const { view } = answer(live("beef", 20000), "farm", "ship", { n: "1", m: "1", w: "400", g: "10", c: "250,000" });
+    expect(view.last).toEqual({ name: "더 키웠을 때 차이", value: "5만 원 손해", negative: true });
+  });
+
+  it("고르지 않았으면 바로 계산되는 질문부터 보여 주고, 값을 고쳐도 다른 질문으로 넘어가지 않는다", () => {
+    const market = live("pork", 5000);
+    const { view } = liveView("pork", "shop", market, EMPTY_LIVE);
+    expect(view.choices.find((c) => c.on)?.id).toBe("wait");
+    expect(view.example).toContain("50kg을");
+    const input = editCurrent("pork", "shop", market, EMPTY_LIVE, "q", "");
+    expect(liveView("pork", "shop", market, input).view.choices.find((c) => c.on)?.id).toBe("wait");
+  });
+
+  it("비어 있는 필수 칸을 모두 표시한다", () => {
+    const { view, overview } = answer(live("pork", 5000), "farm", "cow", {});
+    expect(view.fields.filter((f) => f.missing).map((f) => f.key)).toEqual(["b", "p", "c"]);
+    expect(overview.filter((c) => c.ready).map((c) => c.id)).toEqual(["ship"]);
   });
 
   it("부위를 바꾸면 직접 적은 매입가를 지운다", () => {

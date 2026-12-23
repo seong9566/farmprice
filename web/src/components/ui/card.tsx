@@ -20,7 +20,7 @@ export function CardDescription({ className, ...props }: React.ComponentProps<"p
   return (
     <p
       data-slot="card-description"
-      className={cn("text-[13px] leading-[1.6] text-muted-foreground", className)}
+      className={cn("text-[15px] leading-[1.6] text-muted-foreground", className)}
       {...props}
     />
   );

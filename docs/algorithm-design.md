@@ -1,14 +1,14 @@
 # 예측 알고리즘 설계와 시험
 
 예측 규칙과 그 규칙을 과거 자료로 시험한 방법입니다. 양파·마늘은 `farmprice forecast`에 들어가 있고
-([forecast.md](forecast.md)), 한우·돼지와 보관 판단은 아직 이 시험 스크립트에만 있습니다.
+([forecast.md](forecast.md)), 한우·돼지는 `farmprice livestock`에 들어가 있습니다. 보관 판단은 아직 이 시험 스크립트에만 있습니다.
 
 ```bash
 pip install -e ".[model]"
 python scripts/validate_algorithm.py --data-dir data --out data/processed/algorithm
 ```
 
-약 1분 걸립니다. `ekape_auction`, `ekape_consumer`, `customs_trade`, `kosis_area`의 beef·pork 원본도 필요합니다.
+약 1분 걸립니다. `ekape_auction_month`, `ekape_consumer`, `customs_trade`, `kosis_area`의 beef·pork 원본도 필요합니다.
 
 ## 규칙
 
@@ -19,7 +19,7 @@ python scripts/validate_algorithm.py --data-dir data --out data/processed/algori
 | 양파, 이듬해 저장분 | 10월까지의 예측은 현재 가격과 계산값의 로그 평균, 그 뒤는 현재 가격 |
 | 마늘, 8월 예측부터 | 현재 가격 유지 |
 | 한우 | 현재 가격 + 계절 변동의 절반 |
-| 돼지 | 현재 가격 + 계절 변동. 6개월 이상 앞은 수입량 1년 변화로 보정(아직 `design` 값에는 넣지 않음) |
+| 돼지 | 현재 가격 + 계절 변동. 도매가는 이 값과 공개 시계열 AI(Chronos-2)의 예측을 반씩 섞음 |
 
 - 생산량은 7월 말 발표 뒤(8월 초 예측)부터 실제 값을 씁니다. 그 전에는 농업관측센터 12월호 면적 × 5년 평균 단수입니다.
 - 4월 통계 재배면적은 쓰지 않습니다(`with_april_area`가 더 나빴음).
@@ -36,7 +36,29 @@ python scripts/validate_algorithm.py --data-dir data --out data/processed/algori
 
 110개 넘는 조합을 시험했으므로 한두 개는 우연히 통과할 수 있습니다. 통과한 요인은 새 자료로 다시 확인합니다.
 
+## 최근 7일 가격으로 다시 출발하기 (2026-12-22)
+
+```bash
+python scripts/compare_weekly.py --data-dir data --out data/processed/comparison_weekly
+```
+
+지난달 평균 대신 최근 7일 소매가에서 출발했을 때의 평균 오차율(%)입니다. 매달 15일 기준이고, 1~3개월, 4~6개월,
+7개월 이상을 같은 비중으로 평균했습니다. 도매 일별 가격이 없어 도매가는 소매가가 움직인 만큼 움직였다고 봤습니다.
+
+| | 2017~2021 지금 → 최근 | 2022~2026 지금 → 최근 | 나아진 해 | 결과 |
+|---|---|---|---|---|
+| 양파 소매 | 8.5 → 7.9 | 9.8 → 9.1 | 5년 중 5년 | 통과 |
+| 깐마늘 소매 | 8.0 → 7.2 | 7.6 → 7.1 | 5년 중 4년 | 통과 |
+| 양파 도매 | 19.0 → 20.0 | 17.3 → 17.8 | 5년 중 3년 | 탈락 |
+| 깐마늘 도매 | 9.7 → 9.3 | 6.2 → 7.4 | 5년 중 1년 | 탈락 |
+| 한우 소매 | 4.2 → 4.0 | 5.5 → 5.5 | 5년 중 2년 | 탈락 |
+| 돼지 소매 | 7.3 → 7.1 | 5.2 → 5.6 | 5년 중 0년 | 탈락 |
+
+- 이번 달과 다음 달에서 가장 많이 나아집니다. 양파 소매는 이번 달 6.8 → 3.1, 다음 달 9.3 → 8.1입니다.
+- 양파·마늘 소매는 8, 22, 28일 기준으로도 통과했습니다.
+- 도매 일별 가격(공공데이터포털 15156062)을 받으면 도매가를 그 가격으로 다시 시험합니다.
+
 ## 다시 돌릴 때
 
-소·돼지 경락가 수집이 끝나면 도매가 시험 기간이 늘고, 지금 비어 있는 도매가 요인 시험도 채워집니다.
-사건 목록은 스크립트의 `EVENTS`에 있습니다.
+이 스크립트의 돼지 도매가 `design`은 AI를 섞기 전 값입니다. 섞은 방식의 점수는
+[method-comparison.md](method-comparison.md)의 `blend_design_ai`입니다. 사건 목록은 스크립트의 `EVENTS`에 있습니다.

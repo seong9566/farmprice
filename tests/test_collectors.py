@@ -359,3 +359,14 @@ def test_nias_report_only_once_for_livestock(settings):
     assert c.plan(ITEMS["pork"], date(2022, 1, 1), date(2022, 12, 31)) == []
     req = c.plan(ITEMS["beef"], date(2022, 1, 1), date(2022, 12, 31))[0]
     assert req.url.endswith("/getList_api1") and req.params["startDate"] == "20220101"
+
+
+def test_ekape_month_requests_whole_months_with_conditions(settings):
+    from farmprice.collectors.ekape import EkapeAuctionMonthCollector
+
+    c = EkapeAuctionMonthCollector(settings)
+    beef = c.build_requests(ITEMS["beef"], date(2024, 2, 1), date(2024, 3, 31))
+    assert [(r.params["startYmd"], r.params["endYmd"]) for r in beef] == [
+        ("20240201", "20240229"), ("20240301", "20240331")]
+    assert beef[0].params["sexCd"] == "025003"
+    assert c.build_requests(ITEMS["pork"], date(2024, 2, 1), date(2024, 2, 1))[0].params["skinYn"] == "Y"

@@ -4,6 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState }
 import type { Answer } from "@/lib/ask/answer";
 import type { Ask } from "@/lib/ask/types";
 import { isScope, restoreInput, START_INPUTS, type Inputs, type Scope } from "@/lib/farm-inputs";
+import { clearKept, mergeOnLogin, readKept, writeKept, type Kept } from "@/lib/keep";
 import { getSupabase, loginEnabled } from "@/lib/supabase";
 
 export type Account =
@@ -86,18 +87,34 @@ export function AppState({ children }: { children: React.ReactNode }) {
   const [talks, setTalks] = useState<Talk[]>([]);
   const userId = account.status === "signedIn" ? account.userId : null;
   const latestInputs = useRef(inputs);
+  const kept = useRef<Kept>({ user: null, inputs: {} });
   useEffect(() => {
     latestInputs.current = inputs;
   }, [inputs]);
 
-  const setInput = useCallback<State["setInput"]>((scope, update) => {
-    setInputs((old) => ({ ...old, [scope]: update(old[scope]) }));
+  const keep = useCallback((next: Kept) => {
+    kept.current = next;
+    writeKept(next);
   }, []);
+  const setInput = useCallback<State["setInput"]>(
+    (scope, update) => {
+      const next = { ...latestInputs.current, [scope]: update(latestInputs.current[scope]) };
+      latestInputs.current = next;
+      setInputs(next);
+      keep({ ...kept.current, inputs: { ...kept.current.inputs, [scope]: next[scope] } });
+    },
+    [keep],
+  );
 
   // 브라우저에만 있는 값이라 첫 화면을 그린 뒤에 읽는다.
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setResults(readResults());
+    const saved = readKept();
+    // 로그인한 사람이 적던 값은 같은 사람인지 확인한 뒤에 보여 준다.
+    kept.current = saved;
+    if (saved.user !== null && loginEnabled) return;
+    setInputs((old) => ({ ...old, ...saved.inputs }) as Inputs);
   }, []);
 
   useEffect(() => {
@@ -111,6 +128,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
         if (cancelled) return;
         const { data } = supabase.auth.onAuthStateChange((_event, session) => {
           const user = session?.user;
+          if (!user && kept.current.user !== null) keep({ user: null, inputs: {} });
           setAccount((old) => {
             if (!user) return { status: "signedOut" };
             if (old.status === "signedIn" && old.userId === user.id) return old;
@@ -129,7 +147,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
       cancelled = true;
       stop();
     };
-  }, []);
+  }, [keep]);
 
   // 로그인하면 저장해 둔 농장 정보를 불러온다.
   useEffect(() => {
@@ -139,13 +157,22 @@ export function AppState({ children }: { children: React.ReactNode }) {
       const supabase = await getSupabase();
       const { data, error } = await supabase.from("farm_profiles").select("scope, inputs");
       if (cancelled) return;
-      if (error) setLoginError("저장한 농장 정보를 불러오지 못했어요. 화면을 새로 고쳐 주세요.");
+      if (error) {
+        setLoginError("저장한 농장 정보를 불러오지 못했어요. 화면을 새로 고쳐 주세요.");
+        return;
+      }
       const found: Partial<Record<Scope, unknown>> = {};
-      for (const row of data ?? []) if (isScope(row.scope)) found[row.scope] = row.inputs;
+      for (const row of data) if (isScope(row.scope)) found[row.scope] = row.inputs;
       setStored(new Set(Object.keys(found) as Scope[]));
       const draft = readStorage(sessionStorage, DRAFT_KEY) as { scope?: unknown; input?: unknown } | null;
       sessionStorage.removeItem(DRAFT_KEY);
-      if (draft && isScope(draft.scope)) found[draft.scope] = draft.input;
+      const merged = mergeOnLogin(readKept(), userId, found);
+      Object.assign(found, merged.shown);
+      if (draft && isScope(draft.scope)) {
+        const input = restoreInput(draft.scope, draft.input);
+        if (input) found[draft.scope] = merged.kept.inputs[draft.scope] = input;
+      }
+      keep(merged.kept);
       setInputs((old) => {
         const next: Record<string, unknown> = { ...old };
         for (const [scope, saved] of Object.entries(found))
@@ -156,7 +183,7 @@ export function AppState({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [userId]);
+  }, [userId, keep]);
 
   const signIn = useCallback(async (scope: Scope) => {
     setLoginError("");
@@ -174,6 +201,8 @@ export function AppState({ children }: { children: React.ReactNode }) {
     const supabase = await getSupabase();
     await supabase.auth.signOut({ scope: "local" });
     setInputs(START_INPUTS);
+    kept.current = { user: null, inputs: {} };
+    clearKept();
     setStored(new Set());
     setResults([]);
     setTalks([]);
@@ -189,14 +218,21 @@ export function AppState({ children }: { children: React.ReactNode }) {
     return true;
   }, [signOut]);
 
-  const saveFarm = useCallback(async (scope: Scope) => {
-    const supabase = await getSupabase();
-    const { error } = await supabase
-      .from("farm_profiles")
-      .upsert({ scope, inputs: latestInputs.current[scope] }, { onConflict: "user_id,scope" });
-    if (!error) setStored((old) => new Set(old).add(scope));
-    return !error;
-  }, []);
+  const saveFarm = useCallback(
+    async (scope: Scope) => {
+      const supabase = await getSupabase();
+      const { error } = await supabase
+        .from("farm_profiles")
+        .upsert({ scope, inputs: latestInputs.current[scope] }, { onConflict: "user_id,scope" });
+      if (error) return false;
+      setStored((old) => new Set(old).add(scope));
+      const unsaved = { ...kept.current.inputs };
+      delete unsaved[scope];
+      keep({ ...kept.current, inputs: unsaved });
+      return true;
+    },
+    [keep],
+  );
 
   const deleteFarm = useCallback(async (scope: Scope) => {
     const supabase = await getSupabase();

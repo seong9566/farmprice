@@ -44,11 +44,9 @@ const plain = (answer: Partial<Answer> & Pick<Answer, "head">): Answer => ({
 const monthName = (month: string) => `${yearOf(month)}년 ${monthOf(month)}월`;
 const HOLD = "큰 가축 질병으로 예측을 잠시 멈췄어요. 예측이 다시 나오면 답할게요.";
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
-const priceName = (item: Item) => (item === "garlic" ? "깐마늘 도매가" : isCrop(item) ? "도매가" : "도매가(경락가)");
-const errorNote = (market: Market) =>
-  market.errorPct
-    ? `과거에 같은 방법으로 예측해 보니 도매가가 평균 ${market.errorPct}% 빗나갔어요.`
-    : `앞으로의 값은 ${INFO[market.item].reasonSource}의 전망이에요.`;
+const priceName = (item: Item) =>
+  item === "garlic" ? "깐마늘 도매가" : isCrop(item) ? "도매가" : "경매 낙찰가(경락가)";
+const errorNote = (market: Market) => `과거에 같은 방법으로 예측해 보니 도매가가 평균 ${market.errorPct}% 빗나갔어요.`;
 
 export function answerAsk(ask: Ask, markets: Markets, inputs: Inputs): Answer {
   const market = markets[ask.item];
@@ -156,7 +154,9 @@ function answerPrice(ask: Ask, market: Market): Answer {
         lines: [
           `낮으면 ${won(lo)}, 높으면 ${won(hi)}까지 볼 수 있어요.`,
           `${nowLine} 그때보다 ${pct(mid / now.wholesale - 1)}예요.`,
-          ...(point.retail ? [`소매가는 kg당 ${won(point.retail.mid)}으로 예상해요.`] : []),
+          ...(point.retail
+            ? [`소매가는 ${isCrop(item) ? "kg당" : "100g당"} ${won(point.retail.mid)}으로 예상해요.`]
+            : []),
         ],
         note: errorNote(market),
         follow,
@@ -240,13 +240,6 @@ function answerAccuracy(market: Market): Answer {
   const { name } = INFO[market.item];
   const heard = `${name} 예측이 얼마나 맞는지`;
   const follow = [`${name} 가격은 왜 움직여요?`];
-  if (!market.errorPct)
-    return plain({
-      heard,
-      head: `${name}는 직접 만든 예측이 아직 없어요`,
-      lines: [`화면의 값은 ${INFO[market.item].reasonSource}의 전망이에요. 얼마나 맞았는지는 아직 확인하지 못했어요.`],
-      follow,
-    });
   const example = market.future[market.future.length - 1].wholesale;
   return plain({
     heard,
@@ -291,7 +284,7 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
   const latest = latestOf(market);
   const priceLine = input.price
     ? ""
-    : `받는 값을 몰라서 ${monthOf(latest.month)}월 도매가 ${won(latest.wholesale)}으로 계산했어요. 농가가 받는 값은 이보다 낮을 수 있어요. "양파 5톤 kg당 900원"처럼 적으면 더 맞아요.`;
+    : `받는 값을 몰라서 ${grow ? "그 달의 도매가 예측값으로" : `${monthOf(latest.month)}월 도매가 ${won(latest.wholesale)}으로`} 계산했어요. 농가가 받는 값은 이보다 낮을 수 있어요. "양파 5톤 kg당 900원"처럼 적으면 더 맞아요.`;
   const missing = asked && !row ? `${asked}월은 비교할 수 있는 달이 아니에요.` : "";
   const guessed =
     ask.edits.qty && !ask.edits.mode
