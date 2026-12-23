@@ -29,6 +29,8 @@ MIN_MONTHS = 36  # 계절 변화를 구하는 데 필요한 최소 달 수
 MIN_ERRORS = 24  # 범위를 구하는 데 필요한 최소 시험 수
 INTERVAL = 0.8
 FIRST_YEAR = 2017  # 예측할 달이 이 해부터인 시험만 정확도와 범위에 쓴다
+# 이 가격은 더 앞선 해의 예측 오차까지 넣어 범위를 정한다. 2017년부터의 오차만 쓰면 실제로는 65%만 들어왔다.
+RANGE_FROM = {("beef", "wholesale"): 2010}
 LEADS = ((3, "1-3"), (6, "4-6"), (99, "7+"))
 
 
@@ -134,24 +136,30 @@ def blend_ai(df: pd.DataFrame, prices: pd.Series, ai: PriceModel) -> pd.DataFram
 METHODS = {"model": "log_price", "current_price": "log_current", "same_month_last_year": "log_last_year"}
 
 
+def replay(prices: pd.Series, item: str, first_year: int, horizon: int = HORIZON) -> pd.DataFrame:
+    """과거의 매달에 그달까지의 가격만 보고 예측했다고 친 값. 예측한 달이 first_year부터인 것이 든 시점만 만든다."""
+    first = pd.Period(f"{first_year - 1}-12", freq="M")
+    mine = []
+    for cut in prices.index[MIN_MONTHS - 1:-1]:
+        if cut + horizon <= first:
+            continue
+        df = predict(prices, item, cut, min(cut + horizon, prices.index[-1]))
+        mine.append(df.assign(cut=cut, actual=df.month.map(prices)))
+    return pd.concat(mine, ignore_index=True) if mine else pd.DataFrame()
+
+
 def backtest(panel: pd.DataFrame, ai: PriceModel, horizon: int = HORIZON) -> pd.DataFrame:
     """과거의 매달에 예측했다고 치고 실제 가격과 비교한다."""
-    first = pd.Period(f"{FIRST_YEAR - 1}-12", freq="M")
     frames = []
     for item in ITEMS:
         for market in MARKETS:
             prices = log_prices(panel, item, market)
-            mine = []
-            for cut in prices.index[MIN_MONTHS - 1:-1]:
-                if cut + horizon <= first:
-                    continue
-                df = predict(prices, item, cut, min(cut + horizon, prices.index[-1]))
-                mine.append(df.assign(item=item, market=market, cut=cut, actual=df.month.map(prices)))
-            if mine:
-                df = pd.concat(mine, ignore_index=True)
+            df = replay(prices, item, FIRST_YEAR, horizon)
+            if len(df):
+                df = df.assign(item=item, market=market)
                 frames.append(blend_ai(df, prices, ai) if (item, market) in AI_BLEND else df)
     out = pd.concat(frames, ignore_index=True)
-    out = out[out.month > first].reset_index(drop=True)
+    out = out[out.month.dt.year >= FIRST_YEAR].reset_index(drop=True)
     out["lead"] = out.h.map(lead)
     return out
 
@@ -166,6 +174,15 @@ def accuracy(tested: pd.DataFrame) -> pd.DataFrame:
     return g[list(METHODS)].mean().round(1).assign(n=g.size()).reset_index()
 
 
+def range_errors(prices: pd.Series, item: str, market: str, tested: pd.DataFrame) -> pd.DataFrame:
+    """범위를 정할 때 쓰는 과거 예측. RANGE_FROM에 있으면 tested보다 앞선 해까지 다시 만든다."""
+    if (item, market) not in RANGE_FROM:
+        return tested[(tested["item"] == item) & (tested.market == market)]
+    year = RANGE_FROM[item, market]
+    past = replay(prices, item, year)
+    return past[past.month.dt.year >= year].assign(lead=lambda d: d.h.map(lead))
+
+
 def forecast(panel: pd.DataFrame, last: pd.Period, tested: pd.DataFrame, cut: pd.Period,
              ai: PriceModel) -> pd.DataFrame:
     """last까지 달마다의 중간값과 낮은값·높은값. 도매가는 원/kg(10원 단위), 소매가는 원/100g."""
@@ -176,7 +193,7 @@ def forecast(panel: pd.DataFrame, last: pd.Period, tested: pd.DataFrame, cut: pd
             df = predict(prices, item, cut, last).assign(cut=cut)
             if (item, market) in AI_BLEND:
                 df = blend_ai(df, prices, ai)
-            past = tested[(tested["item"] == item) & (tested.market == market)]
+            past = range_errors(prices, item, market, tested)
             error = (past.actual - past.log_price).abs().groupby(past.lead)
             enough = error.size()[lambda n: n >= MIN_ERRORS].index
             width = df.h.map(lead).map(error.quantile(INTERVAL)[lambda q: q.index.isin(enough)])

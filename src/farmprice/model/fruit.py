@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+from copy import copy
 from importlib import resources
 from pathlib import Path
 
@@ -65,6 +66,8 @@ class Fruit:
         self.item, self.market = item, market
         self.prices = np.log(prices)
         self.supply = supply
+        # 과거를 시험할 때 켠다. 12월 하순에야 나오는 그해 통계를 12월 초 예측에 쓰지 않는다.
+        self.settled = False
 
     def production(self, year: int, cut: pd.Period) -> float:
         """cut 다음 달 초에 알 수 있는 year년산 생산량(천 톤).
@@ -81,7 +84,8 @@ class Fruit:
             if len(told):
                 return told.iloc[-1]
         past = s.loc[year - 5:year - 1]
-        if now <= ym(year, 1) and np.isnan(past.production_kt.get(year - 1, np.nan)):
+        unreleased = self.settled and now < ym(year, 1)
+        if now <= ym(year, 1) and (unreleased or np.isnan(past.production_kt.get(year - 1, np.nan))):
             past = past.iloc[:-1]
         area = s.planned_area_ha[year]
         return area * float((past.production_kt / past.area_ha).mean())
@@ -186,6 +190,8 @@ def weekly_predict(fruit: Fruit, year: int, cut: pd.Period, now: float, method: 
 
 def backtest(fruit: Fruit, last_year: int, methods=METHODS) -> pd.DataFrame:
     """전년 12월 초(11월 가격까지)부터 그해 11월 초까지 매달 예측한다."""
+    fruit = copy(fruit)
+    fruit.settled = True
     frames = [fruit.predict(year, cut, methods) for year in range(FIRST_YEAR, last_year + 1)
               for cut in pd.period_range(ym(year - 1, 11), ym(year, 10), freq="M")]
     return pd.concat(frames, ignore_index=True).dropna(subset=["actual"])
