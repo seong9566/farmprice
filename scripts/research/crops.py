@@ -59,6 +59,7 @@ class Crop:
         self.actual_drop = pd.PeriodIndex([], freq="M")
         if self.is_fruit:
             self.model = fr.Fruit(fr.load_prices(data_dir, item), fr.load_supply(data_dir, item), item)
+            self.model.settled = True  # 12월 초 예측에 그해 통계를 쓰지 않는다
             self.old_last, self.carry = fr.OLD_LAST, 0.8
         else:
             crop = "onion" if item == "onion" else "garlic"
