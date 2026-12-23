@@ -155,7 +155,7 @@ def signals_of(d: pd.DataFrame, item: str, h: int, chance: pd.DataFrame, best: p
     return out.fillna(0)
 
 
-def run(data_dir: Path, out: Path) -> pd.DataFrame:
+def run(data_dir: Path, out: Path, businesses: tuple[Business, ...] = BUSINESS) -> pd.DataFrame:
     chance = pd.read_parquet(out / "direction.parquet").query("band == '3'")
     j = pd.read_csv(out / "judge_D_direction.csv", dtype={"band": str})
     best = j[j.challenger & (j.band == "3")]
@@ -163,7 +163,7 @@ def run(data_dir: Path, out: Path) -> pd.DataFrame:
     rows = []
     for item, (loss, life) in ITEM.items():
         d = D.load(data_dir, item)
-        for b in BUSINESS:
+        for b in businesses:
             sig = signals_of(d, item, b.horizon, chance, best, point, pick)
             for year in range(2017, 2027):
                 mine = d.index[d.index.year == year]

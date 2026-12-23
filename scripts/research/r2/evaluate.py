@@ -76,26 +76,29 @@ def against_champion(n: pd.DataFrame) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-def against_path(preds: pd.DataFrame, r1: Path) -> pd.DataFrame:
-    """30일보다 먼 날짜 가격을, 그날 운영 화면에 있던 목표 달의 월 예측(지난달까지의 가격으로 만든 것)과 견준다."""
+def with_path(preds: pd.DataFrame, r1: Path) -> pd.DataFrame:
+    """30일보다 먼 날짜 예측에, 그날 알 수 있던 목표 달의 운영 월 예측(지난달까지의 가격으로 만든 것)을 path로 붙인다."""
     c = pd.read_csv(r1 / "crops_predictions.csv")
     c["item"] = c["item"].replace({"clove": "garlic"})
     c["cut"], c["goal"] = pd.PeriodIndex(c.cut, freq="M"), pd.PeriodIndex(c.month, freq="M")
-    if c.duplicated(["item", "cut", "goal"]).any():
-        c = c.drop_duplicates(["item", "cut", "goal"], keep="last")
+    c = c.drop_duplicates(["item", "cut", "goal"], keep="last")
     rows = []
     for (item, target), g in preds[preds.target.str.startswith("d")].groupby(["item", "target"], sort=False):
         if length(target) < 30:
             continue
         g = g.dropna(subset=["actual"]).assign(cut=lambda x: x.date.dt.to_period("M") - 1,
-                                               goal=lambda x: (x.date + pd.Timedelta(days=length(target))).dt.to_period("M"))
+                                               goal=lambda x: (x.date + pd.Timedelta(days=length(target))).dt.to_period("M"))  # noqa: B023
         g = g.merge(c[c["item"] == item][["cut", "goal", "base"]].rename(columns={"base": "path"}), on=["cut", "goal"])
         # 다른 품종으로 예측하는 달(사과 8~10월, 배 8월)은 후지·신고 가격과 견줄 수 없다
         g = g[~g.goal.dt.month.isin({"apple": (8, 9, 10), "pear": (8,)}.get(item, ()))]
-        if g.date.dt.year.min() > 2021 or g.date.dt.year.max() < 2026:
-            continue
-        rows.append(judge(g, target, ["last", *CANDIDATES], base="path").assign(item=item))
+        if len(g) and g.date.dt.year.min() <= 2021 and g.date.dt.year.max() >= 2026:
+            rows.append(g)
     return pd.concat(rows, ignore_index=True)
+
+
+def against_path(preds: pd.DataFrame, r1: Path) -> pd.DataFrame:
+    return pd.concat([judge(g, t, ["last", *CANDIDATES], base="path").assign(item=i)
+                      for (i, t), g in with_path(preds, r1).groupby(["item", "target"], sort=False)], ignore_index=True)
 
 
 def jumps(preds: pd.DataFrame, judged: pd.DataFrame) -> pd.DataFrame:
