@@ -233,7 +233,7 @@ describe("한우·돼지와 정육점 계산기", () => {
   it("비어 있는 필수 칸을 모두 표시한다", () => {
     const { view, overview } = answer(live("pork", 5000), "farm", "cow", {});
     expect(view.fields.filter((f) => f.missing).map((f) => f.key)).toEqual(["b", "p", "c"]);
-    expect(overview.filter((c) => c.ready)).toEqual([]);
+    expect(overview.filter((c) => c.ready).map((c) => c.id)).toEqual(["ship"]);
   });
 
   it("이용 허락을 확인하지 못한 값은 빈칸으로 두고 직접 적게 한다", () => {

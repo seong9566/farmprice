@@ -267,7 +267,7 @@ function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
         ),
         F("w", "지금 살아 있는 무게", "kg", "115", "pw"),
         F("g", "하루에 느는 무게", "kg", "0.81", "pg"),
-        F("y", "잡은 뒤 남는 무게", "%", "", OWN_VALUE),
+        F("y", "잡은 뒤 남는 무게", "%", "76.3", "py"),
         F("c", "한 마리 하루 사육비", "원", "2,480", "pc"),
         F("s", "지금 경매 낙찰가", "원/kg", fmt(now), "an"),
       ],

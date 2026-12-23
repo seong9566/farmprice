@@ -34,6 +34,11 @@ export const SOURCES: Record<string, Source> = {
   kf: { label: "농촌경제연구원 2027년 전망", url: KREI_COW },
   qf: { label: "농촌경제연구원 2027년 전망의 가운데 값", url: KREI_PIG },
   pw: { label: "공식 통계, 2025년", url: COST },
+  py: {
+    label: "공식 통계로 계산, 2024~2025년",
+    url: "https://www.ekape.or.kr/board/view.do?boardInfoNo=0025&boardNo=1175&menuId=menu160301",
+    hint: "평균 도체 87.8kg을 출하 무게 115kg으로 나눴어요.",
+  },
   pg: { label: "논문, 2006년", url: PIGP, weak: true },
   pc: { label: "2006년 논문과 2025년 사료값으로 계산", url: PIGP, weak: true, hint: "사료비만 넣었어요." },
   pp: {
