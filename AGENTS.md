@@ -1,0 +1,19 @@
+# 작업 지침
+
+농축산물(양파·마늘·사과·배·한우·돼지) 시세를 예측해 웹에 보여 주는 프로젝트입니다. 구조와 실행 방법은 [README.md](README.md)에 있습니다.
+
+## 예측 연구
+
+예측 정확도, 예측 방식, 백테스트, 새 데이터에 관한 작업은 시작하기 전에 아래를 순서대로 읽고 따릅니다.
+
+1. [RESEARCH_MISSION.md](RESEARCH_MISSION.md): 연구 목표, 지켜야 할 원칙, 채택 기준, 산출물. 원문이므로 내용을 고치지 않습니다.
+2. [docs/research/RESEARCH_STATE.md](docs/research/RESEARCH_STATE.md): 지금까지 한 일과 다음에 할 일. 연구를 이어서 할 때는 여기서 시작하고, 끝낼 때 갱신합니다.
+3. [docs/](docs/)의 기존 시험 기록. 이미 떨어진 시험을 같은 조건으로 되풀이하지 않습니다.
+
+RESEARCH_MISSION.md에 적힌 수치는 작성 당시의 요약입니다. 코드나 최근 시험 기록과 다르면 코드와 기록을 확인해 RESEARCH_STATE.md에 적습니다.
+
+화면 수정처럼 연구가 아닌 작업에서는 RESEARCH_MISSION.md의 "지금 시작하라"를 따라 연구를 시작하지 않습니다.
+
+## 웹
+
+`web/` 안의 작업은 [web/AGENTS.md](web/AGENTS.md)도 따릅니다.
