@@ -23,6 +23,7 @@ import pandas as pd
 from farmprice.model.panel import ITEMS, krei_december
 
 MARKETS = ("wholesale", "retail")
+BULB = "bulb"  # 통마늘 도매가. 마늘에만 있고 깐마늘과 같은 규칙을 쓴다(docs/garlic-bulb.md)
 NORMAL_YEARS = 5
 MIN_NORMAL_YEARS = 3  # 가격 자료가 2010년부터라 초기 연도는 3년 평균도 허용한다
 FIRST_BACKTEST_YEAR = 2017
@@ -36,6 +37,10 @@ SEASONS = {
 OLD_LAST = {item: seasons[0][1] for item, seasons in SEASONS.items()}
 CARRY = {"onion": 0.8, "garlic": 0.9}  # 현재 가격과 계산값의 차이가 한 달 뒤 남는 비율
 PRODUCTION_KNOWN = 7  # 생산량은 7월 말에 발표되므로 7월 가격까지 아는 예측부터 쓴다
+
+
+def markets_of(panel: pd.DataFrame, item: str) -> tuple[str, ...]:
+    return (*MARKETS, BULB) if item == "garlic" and BULB in panel else MARKETS
 
 
 def season(item: str, month: int) -> str:
@@ -207,14 +212,18 @@ def backtest(panel: pd.DataFrame, last_year: int, cut: pd.Period | None = None) 
     cut = cut or first_cut(last_year + 1)
     frames = []
     for item in ITEMS:
-        for market in MARKETS:
+        for market in markets_of(panel, item):
             model = CropModel(panel, item, market)
             prices = model.prices
+            scored = prices
+            if market == BULB and "bulb_carried" in panel:  # 조사가 없던 달은 채점하지 않는다
+                carried = panel[(panel["item"] == item) & panel.bulb_carried.eq(True)].month
+                scored = prices.drop(carried, errors="ignore")
             for year in range(FIRST_BACKTEST_YEAR, last_year + 1):
                 then = cut - 12 * (last_year + 1 - year)
                 df = model.predict(year, then)
                 known = prices[prices.index <= then]
-                df["actual"] = np.exp(df.month.map(prices))
+                df["actual"] = np.exp(df.month.map(scored))
                 df["model"] = np.exp(df.log_price)
                 # 아직 모르는 달은 현재 가격으로 대신한다.
                 df["same_month_last_year"] = np.exp(
@@ -269,7 +278,7 @@ def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
     spread = _spread(tested)
     frames = []
     for item in ITEMS:
-        for market in MARKETS:
+        for market in markets_of(panel, item):
             part = CropModel(panel, item, market).predict(year, cut)
             move = (moves or {}).get((item, market))
             if move is not None:

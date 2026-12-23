@@ -48,7 +48,7 @@ export const INFO: Record<Item, Info> = {
   },
   garlic: {
     name: "마늘",
-    unit: "깐마늘 1kg",
+    unit: "통마늘 1kg",
     tag: "정책 · 수급",
     notice: "2027년산 마늘 심는 땅이 올해보다 1.1% 늘 것으로 조사됐어요 (2026년 12월)",
     noticeMonth: "2026-12",
@@ -105,6 +105,14 @@ export const INFO: Record<Item, Info> = {
       { title: "사료구매자금 상반기 8천억 원 지원", date: "2024.03.20", url: `${MAFRA}/792/569809/artclView.do` },
     ],
   },
+};
+
+/** 화면에서 도매가와 소매가를 부르는 이름 */
+export const PRICE_NAME: Record<Item, { wholesale: string; retail: string }> = {
+  onion: { wholesale: "도매가", retail: "소매가" },
+  garlic: { wholesale: "통마늘 도매가", retail: "깐마늘 소매가" },
+  beef: { wholesale: "경매 낙찰가(경락가)", retail: "소매가" },
+  pork: { wholesale: "경매 낙찰가(경락가)", retail: "소매가" },
 };
 
 /** 한우·돼지 이유. 양파·마늘 이유는 예측이 만든 reasons.csv에서 읽는다. */

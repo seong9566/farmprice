@@ -1,7 +1,7 @@
 import type { CropInput } from "../calc/crop";
 import { cropView } from "../calc/crop";
 import { liveView } from "../calc/view";
-import { CUTS, CUTS_AS_OF, INFO } from "../content";
+import { CUTS, CUTS_AS_OF, INFO, PRICE_NAME } from "../content";
 import type { Inputs, Scope } from "../farm-inputs";
 import { fmt, num, pct, won } from "../format";
 import {
@@ -44,8 +44,7 @@ const plain = (answer: Partial<Answer> & Pick<Answer, "head">): Answer => ({
 const monthName = (month: string) => `${yearOf(month)}년 ${monthOf(month)}월`;
 const HOLD = "큰 가축 질병으로 예측을 잠시 멈췄어요. 예측이 다시 나오면 답할게요.";
 const mean = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
-const priceName = (item: Item) =>
-  item === "garlic" ? "깐마늘 도매가" : isCrop(item) ? "도매가" : "경매 낙찰가(경락가)";
+const priceName = (item: Item) => PRICE_NAME[item].wholesale;
 const errorNote = (market: Market) => `과거에 같은 방법으로 예측해 보니 도매가가 평균 ${market.errorPct}% 빗나갔어요.`;
 
 export function answerAsk(ask: Ask, markets: Markets, inputs: Inputs): Answer {
@@ -141,7 +140,10 @@ function answerPrice(ask: Ask, market: Market): Answer {
       return plain({
         heard,
         head: `${monthName(past.month)} ${priceName(item)}는 kg당 ${won(past.wholesale)}이었어요`,
-        lines: past === now ? [] : [`가장 최근인 ${nowLine}`],
+        lines: [
+          ...(past === now ? [] : [`가장 최근인 ${nowLine}`]),
+          ...(past.peeled ? [`깐마늘 도매가는 kg당 ${won(past.peeled)}이었어요.`] : []),
+        ],
         follow,
       });
     const point = market.future.find((p) => p.month === ask.month);
@@ -154,8 +156,11 @@ function answerPrice(ask: Ask, market: Market): Answer {
         lines: [
           `낮으면 ${won(lo)}, 높으면 ${won(hi)}까지 볼 수 있어요.`,
           `${nowLine} 그때보다 ${pct(mid / now.wholesale - 1)}예요.`,
+          ...(point.peeled ? [`깐마늘 도매가는 kg당 ${won(point.peeled.mid)}으로 예상해요.`] : []),
           ...(point.retail
-            ? [`소매가는 ${isCrop(item) ? "kg당" : "100g당"} ${won(point.retail.mid)}으로 예상해요.`]
+            ? [
+                `${PRICE_NAME[item].retail}는 ${isCrop(item) ? "kg당" : "100g당"} ${won(point.retail.mid)}으로 예상해요.`,
+              ]
             : []),
         ],
         note: errorNote(market),
@@ -182,7 +187,7 @@ function answerPrice(ask: Ask, market: Market): Answer {
       low.wholesale.mid === high.wholesale.mid
         ? `${priceName(item)}는 kg당 ${won(low.wholesale.mid)}으로 예상해요`
         : `${priceName(item)}는 ${won(low.wholesale.mid)}(${monthName(low.month)})에서 ${won(high.wholesale.mid)}(${monthName(high.month)}) 사이로 예상해요`,
-    lines: [nowLine],
+    lines: [nowLine, ...(now.peeled ? [`같은 달 깐마늘 도매가는 ${won(now.peeled)}이었어요.`] : [])],
     rows: groupMonths(points),
     note: `오른쪽은 낮거나 높을 때의 폭이에요. 단위는 kg당이에요. ${errorNote(market)}`,
     follow,
@@ -313,7 +318,7 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
     note: [
       `한 달 창고비와 줄어드는 양을 뺐어요. 운임, 수수료, 포장비는 빠져 있어요.`,
       grow && "오른쪽은 값이 낮거나 높을 때의 폭이에요.",
-      item === "garlic" && "깐마늘 시세가 움직이는 비율만큼 받는 값도 움직인다고 봤어요.",
+      item === "garlic" && "통마늘 도매가가 움직이는 비율만큼 받는 값도 움직인다고 봤어요.",
     ]
       .filter(Boolean)
       .join(" "),

@@ -1,7 +1,8 @@
 """흩어진 원본을 품목·월별 표 하나로 합친다.
 
 가격은 모두 원/kg이다. 도매가는 aT 조사의 **중도매인 판매가격**(5대 도시)이라 농가가 받는
-경락가와 다르고, 마늘은 도·소매 모두 **깐마늘** 가격이다.
+경락가와 다르고, 마늘은 도·소매 모두 **깐마늘** 가격이다. 통마늘(난지형 피마늘) 도매가는 마늘 행의
+bulb 칸에 따로 넣는다.
 
 연 단위 통계(면적·생산량)는 그해 모든 달에 같은 값을 넣는다. 면적은 그해 봄, 생산량은 여름에
 발표되므로 예측 입력으로 쓸 때는 발표 시점을 따로 따져야 한다.
@@ -21,6 +22,8 @@ WHOLESALE_VARIETIES = {
     "onion": ("양파", "햇양파"),
     "garlic": ("깐마늘(국산)", "깐마늘(대서)", "햇깐마늘(대서)"),
 }
+BULB_VARIETIES = ("난지", "난지(대서)", "햇난지(대서)")
+MAX_CARRY = 6  # 2024-12~2025-04처럼 다섯 달 비기도 한다. 이보다 길면 빈칸으로 둬 사람이 확인한다
 # 조사 도시가 13곳에서 24곳으로 늘어서, 거의 모든 달에 있는 도시만 써야 평균이 흔들리지 않는다.
 MIN_CITY_COVERAGE = 0.95
 HS_FORMS = {
@@ -67,6 +70,31 @@ def monthly_prices(raw: pd.DataFrame, item: str) -> pd.DataFrame:
         out[f"wholesale{suffix}"] = _city_mean(wholesale[wholesale.grd_nm == grade])
         out[f"retail{suffix}"] = _city_mean(retail[retail.grd_nm == grade])
     return pd.DataFrame(out).round(0)
+
+
+def bulb_prices(raw: pd.DataFrame) -> pd.Series:
+    """난지형 피마늘(통마늘) 중도매가(상품), 원/kg. 5대 도시 가운데 조사된 곳의 평균이다.
+
+    한 도시가 몇 달씩 빠지는 일이 잦아 도시를 고정하지 않는다. 농업관측센터도 이렇게 평균한다.
+    남도는 2020-06~2023-05에만 따로 조사돼 빼고, 난지에서 나뉜 대서로 잇는다(깐마늘과 같다).
+    """
+    df = raw.assign(month=pd.PeriodIndex(raw.exmn_ym, freq="M"),
+                    kg=_num(raw.pmm_avgprc) / _num(raw.unit_sz))
+    keep = ((df.se_nm == "중도매") & (df.grd_nm == "상품") & (df.unit == "kg") & (df.kg > 0)
+            & df.vrty_nm.isin(BULB_VARIETIES))
+    if not keep.any():
+        raise ValueError(f"난지형 피마늘 중도매가가 없습니다: {sorted(df.vrty_nm.unique())}")
+    return df[keep].groupby(["month", "sgg_cd"]).kg.mean().groupby("month").mean().round(0)
+
+
+def add_bulb(prices: pd.DataFrame, bulb: pd.Series) -> pd.DataFrame:
+    """통마늘 가격을 붙인다. 조사가 없던 달은 앞달 값을 잇고 bulb_carried로 표시한다.
+
+    같은 달의 깐마늘과 통마늘은 한꺼번에 등록되므로, 깐마늘만 있는 달은 늦은 것이 아니라 조사가 없던 달이다.
+    """
+    surveyed = bulb.reindex(prices.index)
+    filled = surveyed.ffill(limit=MAX_CARRY)
+    return prices.assign(bulb=filled, bulb_carried=surveyed.isna() & filled.notna())
 
 
 def yearly_supply(raw: pd.DataFrame) -> pd.DataFrame:
@@ -116,6 +144,8 @@ def build_panel(data_dir: Path, weather: bool = True) -> pd.DataFrame:
     outlook = krei_december().set_index(["item", "target_year"])[["area_yoy_pct", "stock_yoy_pct"]]
     for item in ITEMS:
         prices = monthly_prices(load_raw(data_dir, "monthly_price", item), item)
+        if item == "garlic" and (data_dir / "raw" / "monthly_price" / "garlic_bulb").exists():
+            prices = add_bulb(prices, bulb_prices(load_raw(data_dir, "monthly_price", "garlic_bulb")))
         panel = prices.join(monthly_imports(load_raw(data_dir, "customs_trade", item)))
         if weather:
             panel = panel.join(
