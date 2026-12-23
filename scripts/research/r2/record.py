@@ -67,8 +67,8 @@ def line(eid, version, features, base, r, **more) -> dict:
            "commodity": getattr(r, "item", None), "forecast_horizon": getattr(r, "target", None), "dataset_version": version,
            "feature_set": features, "model": getattr(r, "candidate", None), "baseline": base, "validation_method": PERIOD,
            "expected_improvement": "상대 5% 이상, 5년 중 4년", "actual_improvement": None, "statistical_uncertainty": None,
-           "business_value": None, "leakage_check": "PASS", "decision": r.decision, "failure_reason": "",
-           "next_hypothesis": NEXT.get(r.decision, "")}
+           "business_value": None, "leakage_check": "PASS", "decision": getattr(r, "decision", None), "failure_reason": "",
+           "next_hypothesis": NEXT.get(getattr(r, "decision", None), "")}
     return clean({**row, **more})
 
 
@@ -156,7 +156,47 @@ def rows(out: Path) -> list[dict]:
                          hypothesis="통과한 후보가 쓰지 않은 기간에도 낫다", validation_method="2013~2016 채점(학습 자료가 짧아 불리함)", expected_improvement="기준보다 낮고 4년 중 3년",
                          decision="CONFIRMED" if ok else "NOT_CONFIRMED", failure_reason="" if ok else "쓰지 않은 기간에서 개선이 되풀이되지 않음",
                          next_hypothesis="Shadow로 확인", actual_improvement={"baseline_mape": r.base, "candidate_mape": r.mape, "relative_pct": r.relative_gain * 100, "better_years": r.better_years}))
-    return all_
+    return all_ + third(read, sha, daily)
+
+
+def third(read, sha, daily: str) -> list[dict]:
+    """덧붙임 3의 다섯 묶음(W1~W5)."""
+    out = []
+    mape = lambda r: {"baseline_mape": r.confirm_base, "candidate_mape": r.confirm, "better_years": r.better_years,  # noqa: E731
+                      "select_baseline_mape": r.select_base, "select_mape": r.select}
+    for r in read("frost_hourly").itertuples():
+        out.append(line(f"R2-W1-{r.item}-{r.candidate}", f"NOAA ISD 시간별 기온, {sha('frost_years.csv')}", f"냉해 지수 {r.candidate}", "운영 월 예측", r,
+                        parent_experiment="R3-FROST", forecast_horizon="5월 초·6월 초 예측, 햇과일 8~12월", model="수확량 회귀(원점)",
+                        hypothesis="산지 가까운 시간별 기온으로 잰 냉해가 그해 생산 감소를 먼저 말한다", expected_improvement="0.3%p 이상, 5년 중 4년",
+                        actual_improvement=mape(r), statistical_uncertainty={"gain_90pct_pp": [r.gain_low, r.gain_high]},
+                        failure_reason="평지 관측소에서 한계온도 아래로 내려간 날이 거의 없어 수확량과 관계가 없음",
+                        next_hypothesis="과수원 안 관측(농진청 농업기상)으로만 다시 볼 만함"))
+    for n, r in enumerate(read("import_cost").itertuples()):
+        out.append(line(f"R2-W2-{r.item}-{n}", f"관세청 수입, FRED 환율, {sha('import_cost.csv')}", r.factor, "운영 월 예측", r,
+                        forecast_horizon="1~13개월", model="요인 하나 보정", hypothesis=f"{r.factor}: 원화로 본 수입 원가가 국내 도매가를 움직인다",
+                        expected_improvement="0.3%p 이상, 5년 중 4년, 무작위 요인보다 나음",
+                        actual_improvement={"select_change_pp": r.select, "confirm_change_pp": r.confirm, "better_years": r.better_years},
+                        statistical_uncertainty={"fake_beats": r.fake_beats}, failure_reason="확인 기간에 나아지지 않음"))
+    for r in read("cut_lags").itertuples():
+        for m in ("lag", "ecm"):
+            decision, years = getattr(r, f"{m}_decision"), getattr(r, f"{m}_years")
+            out.append(line(f"R2-W3-{r.part}-{m}", f"부위별 식육포장가격 2018-10~2026-11, {sha('cut_lags.csv')}", "경락가 변화의 시차" + (", 평소 간격" if m == "ecm" else ""),
+                            "부위별 비율(by_part)", r, commodity="pork", forecast_horizon="2~4개월", model=m, decision=decision,
+                            hypothesis="경락가 변화가 다음 달까지 이어서 부위 가격에 닿는다", validation_method="2022~2026 채점, 고르는 기간 없음(최고 HOLD)",
+                            expected_improvement="0.3%p 이상, 5년 중 4년, 지금 값 그대로보다 나음",
+                            actual_improvement={"baseline_mape": r.by_part, "flat_mape": r.flat, "candidate_mape": getattr(r, m), "better_years": years},
+                            statistical_uncertainty=f"예측 {r.n}개(겹침)", next_hypothesis=NEXT[decision],
+                            failure_reason="고르는 기간 자료가 없어 채택하지 않음" if decision == "HOLD" else "비율 방식이나 지금 값 그대로보다 꾸준히 낫지 않음"))
+    out += [{**r, "validation_method": "고르기 2020~2021, 확인 2022~2024-08(최고 HOLD)"}
+            for r in priced(read("apple_grade"), "W4", f"{daily}, 가락시장 후지 2018-07~2024-08", "경락가, 등급 차이, 특 비중", "현재 가격 유지")]
+    for r in read("judge_W5").itertuples():
+        out.append(line(f"R2-W5-{r.item}-{r.shock}-{r.model}", f"급등락 예측 {sha('shock_relative.parquet')}", "일별 가격", "같은 달 과거 빈도와 7일 움직임", r,
+                        parent_experiment="R2-D", forecast_horizon=r.shock, model=r.model, hypothesis="평소 변동의 두 배가 넘는 움직임을 미리 알린다",
+                        expected_improvement="PR-AUC가 두 기준보다 높고 4년",
+                        failure_reason="" if r.decision == "PASS" else f"PR-AUC {r.pr:.3f}, 기준 {max(r.pr_base, r.pr_momentum):.3f}, {r.better_years}년 나음",
+                        actual_improvement={"baseline_pr_auc": max(r.pr_base, r.pr_momentum), "pr_auc": r.pr, "better_years": r.better_years},
+                        statistical_uncertainty={"event_spells": r.events_spells}))
+    return clean(out)
 
 
 def tried(path: Path, commodity: str, horizon: str, model: str, features: str) -> list[str]:
