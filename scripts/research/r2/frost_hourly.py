@@ -56,6 +56,15 @@ def limits(item: str, share: np.ndarray) -> np.ndarray:
     return value[np.searchsorted(at, share, side="right") - 1]
 
 
+def warmth_needed(weather: pd.DataFrame, item: str) -> float:
+    """개화에 필요한 온기. 오래된 산지 관측소들이 2010년까지 평균 만개일에 쌓은 값의 평균."""
+    month, day = BLOOM[item]
+    d = weather[weather.station.isin(STATIONS[item]) & (weather.time.dt.year <= FIXED_TO)]
+    known = pd.Series({k: warmth(hourly(g))[pd.Timestamp(k[1], month, day)]
+                       for k, g in d.groupby(["station", d.time.dt.year]) if usable(g)}).groupby(level=0).agg(["mean", "size"])
+    return known["mean"][known["size"] >= MIN_STATION_YEARS].mean()
+
+
 def index_of(s: pd.Series, warm: pd.Series, need: float, item: str) -> dict[str, float]:
     """개화 열흘 전부터 15일 뒤까지, 선 아래로 내려간 깊이의 합(도·시간)."""
     opened = warm.index[warm >= need]
@@ -66,18 +75,14 @@ def index_of(s: pd.Series, warm: pd.Series, need: float, item: str) -> dict[str,
     return {"limit": below(LIMIT[item]), "margin": below(LIMIT[item] + MARGIN), "stage": below(line), "bloom": bloom.dayofyear}
 
 
-def frost_table(weather: pd.DataFrame, item: str, stations: tuple[int, ...], home: tuple[int, ...]) -> pd.DataFrame:
-    """관측소와 해마다의 지수. 개화에 필요한 온기는 home 가운데 오래된 관측소들의 2010년까지 평균이다."""
-    grids = {}
-    for (station, year), g in weather[weather.station.isin({*stations, *home})].groupby(["station", weather.time.dt.year]):
+def frost_table(weather: pd.DataFrame, item: str, stations: tuple[int, ...], need: float) -> pd.DataFrame:
+    """관측소와 해마다의 지수."""
+    rows = []
+    for (station, year), g in weather[weather.station.isin(stations)].groupby(["station", weather.time.dt.year]):
         if usable(g):
             s = hourly(g)
-            grids[station, year] = s, warmth(s)
-    month, day = BLOOM[item]
-    known = pd.Series({k: w[pd.Timestamp(k[1], month, day)] for k, (_, w) in grids.items() if k[1] <= FIXED_TO and k[0] in home})
-    known = known.groupby(level=0).agg(["mean", "size"])
-    need = known["mean"][known["size"] >= MIN_STATION_YEARS].mean()
-    return pd.DataFrame([{"station": k[0], "year": k[1], **index_of(s, w, need, item)} for k, (s, w) in grids.items() if k[0] in stations])
+            rows.append({"station": station, "year": year, **index_of(s, warmth(s), need, item)})
+    return pd.DataFrame(rows)
 
 
 def change(table: pd.DataFrame, name: str) -> pd.Series:
@@ -92,7 +97,8 @@ def run(data_dir: Path, item: str, weather: pd.DataFrame) -> tuple[pd.DataFrame,
     raw = load_raw(data_dir, "kosis_area", item)
     stat = yearly_supply(raw[raw.TBL_ID == "DT_1ET0292"])
     yields = stat.production_t / stat.area_ha
-    plain, near = fr.Fruit(prices, supply, item), frost_table(weather, item, STATIONS[item], STATIONS[item])
+    need = warmth_needed(weather, item)
+    plain, near = fr.Fruit(prices, supply, item), frost_table(weather, item, STATIONS[item], need)
     models = {}
     for name in CANDIDATES:
         m = models[name] = Frost(prices, supply, item, pd.Series(dtype=float), yields)
@@ -104,7 +110,7 @@ def run(data_dir: Path, item: str, weather: pd.DataFrame) -> tuple[pd.DataFrame,
             rows.append(p.assign(base=p[method], **{n: m.predict(year, ym(year, month), (method,))[method] for n, m in models.items()}))
     df = pd.concat(rows, ignore_index=True)
     df = df[~df.stored].dropna(subset=["actual"]).assign(item=item)
-    far = frost_table(weather, item, FAR, STATIONS[item])
+    far = frost_table(weather, item, FAR, need)
     y = models["limit"].y
     learned, links = pd.DataFrame({"yield_change_pct": (np.exp(y) - 1) * 100}), []
     for name, m in models.items():

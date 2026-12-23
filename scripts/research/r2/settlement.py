@@ -157,7 +157,7 @@ def main() -> None:
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    quality, days, scores, lags, kinds, tops = {}, [], [], [], [], []
+    quality, days, scores, lags, kinds, tops, checks = {}, [], [], [], [], [], []
     preds = pd.read_parquet(args.out / "short_term.parquet")  # 묶음 A의 예측
     for item in ("onion", "garlic"):
         d = D.load(args.data_dir, item)
@@ -169,6 +169,11 @@ def main() -> None:
         tops += [on_top(x, preds, item, t) for t in ("d1", "d3", "d7", "d14", "d21", "d30", "avg7", "avg30")]
         lags.append(projections(d, x, item))
         kinds.append(situations(d, x, item))
+        # 덧붙임 4의 중간 점검: 2020~2022년으로 배워 2023년을 채점한다. 한 해가 다 찼을 때만 한다
+        later = features(day.loc[:"2023-12-31"], d.price)
+        if later.auction_gap["2023"].notna().sum() > 200:
+            checks += [on_top(later, preds, item, t, 2022, 2023) for t in ("d1", "d3", "d7", "d14", "d21", "d30", "avg7", "avg30")]
+    pd.DataFrame(checks).to_csv(args.out / "settlement_2023.csv", index=False)
     pd.concat(days).to_csv(args.out / "settlement_daily.csv")
     pd.DataFrame(scores).to_csv(args.out / "settlement_scores.csv", index=False)
     pd.DataFrame(tops).to_csv(args.out / "settlement_on_top.csv", index=False)

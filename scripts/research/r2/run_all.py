@@ -29,7 +29,8 @@ def steps(a: argparse.Namespace) -> list[tuple[str, list]]:
         ("settlement", [*data, *out]), ("livestock_daily", [*data, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
         ("purchase", [*data, *out]), ("evaluate", [*r1, *out]), ("loop2", [*data, *r1, *out]),
         ("fetch_garak", ["--raw", a.data_dir / "raw/seoul_auction", *out]), ("auction_lead", [*data, *out]),
-        ("frost_hourly", [*data, *out]), ("import_cost", [*data, *r1, *out]), ("cut_lags", [*data, *r1, *out]),
+        ("frost_hourly", [*data, *out]), ("frost_orchard", [*data, *out]),
+        ("import_cost", [*data, *r1, *out]), ("cut_lags", [*data, *r1, *out]),
         ("apple_grade", [*data, *out]), ("shock_relative", [*data, *out]), ("leak_check", [*data, *out]), ("record", out),
     ]
 

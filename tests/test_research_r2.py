@@ -21,6 +21,7 @@ import fetch_garak  # noqa: E402
 import fetch_isd  # noqa: E402
 import fetch_krei  # noqa: E402
 import frost_hourly as W  # noqa: E402
+import frost_orchard  # noqa: E402
 import import_cost  # noqa: E402
 import judge as J  # noqa: E402
 import krei_reports as K  # noqa: E402
@@ -403,6 +404,28 @@ def test_frost_change_compares_each_station_with_itself():
     t = pd.DataFrame([{"station": s, "year": y, "limit": 10.0 * s} for s in (1, 2) for y in range(2000, 2010) if s == 1 or y >= 2004])
     x = W.change(t, "limit")
     assert x.loc[2005:].abs().max() == 0  # 새 관측소가 들어와도 지수가 튀지 않는다
+
+
+def test_orchard_stations_match_their_own_county(tmp_path):
+    d = pd.DataFrame({"stn_Cd": ["1", "2", "3"], "stn_Name": ["장수군 장수읍", "청주시 장수로", "안성시 보개면"], "search_area": ["장수", "장수", "안성"],
+                      "date": "2023-04-01", "lowst_Artmp": -1.0, "temp": 5.0})
+    d.to_csv(tmp_path / "apple.csv", index=False)
+    assert list(frost_orchard.load(tmp_path, "apple").stn_Cd) == ["1"]
+
+
+def test_frost_effect_learns_from_past_years_and_can_only_cut_output():
+    def model(kind, late=0.0):
+        m = kind.__new__(kind)
+        m.x = pd.Series([0.0, 2.0, -1.0, 3.0, -2.0, 4.0, -3.0], range(2014, 2021))
+        m.y = -0.05 * m.x
+        m.y[2020] += late
+        return m
+
+    both, down = model(frost_orchard.ShortFrost), model(frost_orchard.DownFrost)
+    assert both.effect(2018) == 0  # 앞선 해가 넷뿐이다
+    assert both.effect(2019) == down.effect(2019) == pytest.approx(-0.2)
+    assert both.effect(2020) == pytest.approx(0.15) and down.effect(2020) == 0
+    assert model(frost_orchard.ShortFrost, late=9).effect(2020) == both.effect(2020)  # 그해 수확량은 보지 않는다
 
 
 # ------------------------------------------------------------ 수입 원가, 부위별 시차, 등급, 상대 급등락
