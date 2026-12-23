@@ -1,7 +1,7 @@
 """예측 자동 갱신: 새로 받기 → 예측할 해와 기준 달 고르기 → 예측 → 이상한 값 막기.
 
 GitHub Actions(.github/workflows/refresh-forecast.yml)가 매일 실행한다. 새 달 가격이 나온 날과
-소매가 기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
+기준일(매달 8, 15, 22, 28일) 다음 날에만 결과가 바뀐다. 한우·돼지는 새 달 가격이 나온 날에만 바뀐다. 사람이 채워야 하는 숫자가 없거나 가격이
 이상하면 RefreshError로 멈춰서 공개된 예측을 그대로 둔다.
 """
 
@@ -38,10 +38,11 @@ def collect_all(settings: Settings, today: date) -> None:
         "monthly_price": date(PRICE_START, 1, 1),
         "customs_trade": date(last.year - IMPORT_YEARS, 1, 1),
         "kosis_area": date(PRICE_START, 1, 1),
-        "retail_price": (last - 1).start_time.date(),  # 월 가격이 한 달 늦어도 비교할 달이 있게
     }
+    daily = weekly.SOURCES.values()
+    starts |= {source: (last - 1).start_time.date() for source in daily}  # 월 가격이 한 달 늦어도 비교할 달이 있게
     for source, start in starts.items():
-        end = today if source == "retail_price" else last.end_time.date()
+        end = today if source in daily else last.end_time.date()
         for key in (*fc.ITEMS, "garlic_bulb") if source == "monthly_price" else fc.ITEMS:
             records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
             if not records:
@@ -51,17 +52,19 @@ def collect_all(settings: Settings, today: date) -> None:
 
 
 def recent_moves(data_dir: Path, cut: pd.Period, today: date) -> dict[tuple[str, str], float]:
-    """월 가격이 나온 달 뒤로 최근 소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
+    """월 가격이 나온 달 뒤로 최근 도매가·소매가가 오른 정도(로그). 기준일이 안 됐으면 빈 값이다."""
     out = {}
     for item in fc.ITEMS:
-        found = weekly.latest_move(load_raw(data_dir, "retail_price", item), cut, today)
-        if found is None:
-            continue
-        on, move = found
-        if abs(move) > math.log(MAX_JUMP):
-            raise RefreshError(f"{item} 최근 소매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
-        print(f"[{item}] {cut + 1} {on}일까지 소매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
-        out[item, weekly.MARKET] = move
+        for market, source in weekly.SOURCES.items():
+            day = weekly.daily_prices(load_raw(data_dir, source, item), item, market)
+            found = weekly.latest_move(day, cut, today)
+            if found is None:
+                continue
+            on, move = found
+            if abs(move) > math.log(MAX_JUMP):
+                raise RefreshError(f"{item} {market} 최근 가격이 {cut} 평균의 {math.exp(move):.1f}배입니다")
+            print(f"[{item}] {cut + 1} {on}일까지 {market}: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
+            out[item, market] = move
     return out
 
 
