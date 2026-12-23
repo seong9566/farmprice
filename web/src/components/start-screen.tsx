@@ -6,7 +6,7 @@ import { INFO } from "@/lib/content";
 import { lastScreenText, toScreen } from "@/lib/keep";
 
 const ROLES = [
-  { href: "/farm/onion", title: "농사를 지어요", detail: "양파·마늘 값과 언제 팔지 미리 계산" },
+  { href: "/farm/onion", title: "농사를 지어요", detail: "양파·마늘 값과 언제 팔지, 사과·배 도매가 예측" },
   { href: "/farm/beef", title: "소·돼지를 키워요", detail: "한우·돼지 값과 언제 출하할지 계산" },
   { href: "/shop/beef", title: "정육점을 해요", detail: "부위별 판매가와 언제 사 둘지 계산" },
 ];
@@ -22,7 +22,7 @@ export function StartScreen() {
         <br />내 농장과 가게의 돈을 미리 계산해요
       </h1>
       <p className="mt-4 text-lg text-[#555555]">
-        양파, 마늘, 한우, 돼지 값을 다뤄요. 로그인하지 않아도 모두 쓸 수 있어요.
+        양파, 마늘, 사과, 배, 한우, 돼지 값을 다뤄요. 로그인하지 않아도 모두 쓸 수 있어요.
       </p>
       {last && (
         <Link

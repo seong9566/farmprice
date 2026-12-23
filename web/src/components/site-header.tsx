@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { INFO, monthsSince } from "@/lib/content";
 import { scopeOf } from "@/lib/farm-inputs";
+import { FRUIT_NAME, FRUITS, isFruit, type Fruit } from "@/lib/fruit";
 import { useToday } from "@/lib/today";
 import { itemsFor, type Item, type Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -10,13 +11,27 @@ import { useAppState } from "./app-state";
 import { KakaoButton } from "./kakao-button";
 import { Button } from "./ui/button";
 
-type Props = { item: Item; role: Role; hold: boolean; latest: string; reportOpen: boolean; onToggleReport: () => void };
+type Props = {
+  item: Item | Fruit;
+  role: Role;
+  hold: boolean;
+  latest: string;
+  /** 사과·배는 예측표가 늘 보여서 단추가 없다. */
+  reportOpen?: boolean;
+  onToggleReport?: () => void;
+};
 
 export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleReport }: Props) {
   const { account, signOut, loginError } = useAppState();
-  const info = INFO[item];
+  const info = isFruit(item) ? null : INFO[item];
+  // 과일 화면에는 저장할 계산값이 없다.
+  const scope = isFruit(item) ? undefined : scopeOf(item, role);
+  const items = [
+    ...itemsFor(role).map((id) => ({ id: id as string, name: INFO[id].name })),
+    ...(role === "farm" ? FRUITS.map((id) => ({ id: id as string, name: FRUIT_NAME[id] })) : []),
+  ];
   const today = useToday() ?? latest;
-  const showNotice = hold || monthsSince(info.noticeMonth, today) <= 1;
+  const showNotice = info && (hold || monthsSince(info.noticeMonth, today) <= 1);
   const shopItem = item === "pork" ? "pork" : "beef";
   return (
     <>
@@ -26,7 +41,7 @@ export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleRepor
           className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 bg-[#fbeceb] px-8 py-3 text-lg font-bold text-loss"
         >
           {loginError}
-          {account.status === "signedOut" && <KakaoButton scope={scopeOf(item, role)}>다시 로그인</KakaoButton>}
+          {account.status === "signedOut" && <KakaoButton scope={scope}>다시 로그인</KakaoButton>}
         </div>
       )}
       {showNotice && (
@@ -44,7 +59,7 @@ export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleRepor
               팜프라이스
             </Link>
             <nav aria-label="품목" className="flex gap-1.5">
-              {itemsFor(role).map((id) => (
+              {items.map(({ id, name }) => (
                 <Link
                   key={id}
                   href={`/${role}/${id}`}
@@ -56,7 +71,7 @@ export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleRepor
                       : "font-medium text-[#555555] hover:bg-muted",
                   )}
                 >
-                  {INFO[id].name}
+                  {name}
                 </Link>
               ))}
             </nav>
@@ -84,10 +99,12 @@ export function SiteHeader({ item, role, hold, latest, reportOpen, onToggleRepor
                 </Link>
               ))}
             </nav>
-            <Button aria-expanded={reportOpen} onClick={onToggleReport}>
-              {reportOpen ? "예측표 닫기" : "달별 예측표"}
-            </Button>
-            {account.status === "signedOut" && <KakaoButton scope={scopeOf(item, role)} />}
+            {onToggleReport && (
+              <Button aria-expanded={reportOpen} onClick={onToggleReport}>
+                {reportOpen ? "예측표 닫기" : "달별 예측표"}
+              </Button>
+            )}
+            {account.status === "signedOut" && <KakaoButton scope={scope} />}
             {account.status === "signedIn" && (
               <span className="flex items-center gap-2.5 text-base">
                 <Link

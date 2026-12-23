@@ -2,6 +2,8 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOLD, LIVE_REASONS } from "./content";
+import type { Fruit, FruitMarket } from "./fruit";
+import { parseFruit } from "./parse-fruit";
 import { parseCrop, parseLive, type CropFiles, type LiveFiles } from "./parse-crop";
 import { isCrop, ITEMS, type Item, type Market } from "./types";
 
@@ -27,6 +29,14 @@ export function getMarket(item: Item): Market {
   live ??= readPrices("livestock");
   return parseLive(item, live, HOLD[item], LIVE_REASONS[item]);
 }
+
+export const getFruitMarket = (item: Fruit): FruitMarket =>
+  parseFruit(item, {
+    history: read("fruit", "history.csv"),
+    forecast: read("fruit", "forecast.csv"),
+    backtest: read("fruit", "backtest.csv"),
+    supply: read("fruit", "supply.csv"),
+  });
 
 export const getMarkets = () =>
   Object.fromEntries(ITEMS.map((item) => [item, getMarket(item)])) as Record<Item, Market>;

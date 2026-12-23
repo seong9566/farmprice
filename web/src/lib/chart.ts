@@ -1,5 +1,12 @@
 import { FEASTS } from "./content";
-import { monthOf, type Market, type Range } from "./types";
+import { monthOf, type Range } from "./types";
+
+/** 사과·배는 소매가가 없다. */
+type Prices = {
+  past: { month: string; wholesale: number; retail?: number }[];
+  future: { month: string; wholesale: Range; retail?: Range | null }[];
+  hold: boolean;
+};
 
 /** 그래프 한 점. 가격이 없는 칸은 비워서 선이 끊기게 한다. */
 export type ChartRow = {
@@ -17,7 +24,7 @@ export type ChartRow = {
   retailRange?: Range;
 };
 
-export function chartRows(market: Market, pastMonths: number): { rows: ChartRow[]; split: number } {
+export function chartRows(market: Prices, pastMonths: number): { rows: ChartRow[]; split: number } {
   const past = market.past.slice(-pastMonths);
   const lastIndex = past.length - 1;
   const rows: ChartRow[] = past.map((p, x) => ({
@@ -31,7 +38,7 @@ export function chartRows(market: Market, pastMonths: number): { rows: ChartRow[
       ? {
           nextWholesale: p.wholesale,
           wholesaleBand: [p.wholesale, p.wholesale] as [number, number],
-          ...(market.future[0].retail
+          ...(p.retail !== undefined && market.future[0].retail
             ? { nextRetail: p.retail, retailBand: [p.retail, p.retail] as [number, number] }
             : {}),
         }
