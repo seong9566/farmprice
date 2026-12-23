@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).parent
+CUT_SHADOW = Path("docs/research/round2/shadow/pork_cuts.jsonl")
 
 
 def steps(a: argparse.Namespace) -> list[tuple[str, list]]:
@@ -28,7 +29,9 @@ def steps(a: argparse.Namespace) -> list[tuple[str, list]]:
         ("settlement", [*data, *out]), ("livestock_daily", [*data, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
         ("purchase", [*data, *out]), ("evaluate", [*r1, *out]), ("loop2", [*data, *r1, *out]),
         ("fetch_garak", ["--raw", a.data_dir / "raw/seoul_auction", *out]), ("auction_lead", [*data, *out]),
-        ("leak_check", [*data, *out]), ("record", out),
+        ("frost_hourly", [*data, *out]), ("frost_orchard", [*data, *out]),
+        ("import_cost", [*data, *r1, *out]), ("cut_lags", [*data, *r1, *out]),
+        ("apple_grade", [*data, *out]), ("shock_relative", [*data, *out]), ("leak_check", [*data, *out]), ("record", out),
     ]
 
 
@@ -43,7 +46,8 @@ def main() -> None:
     todo = steps(args)
     if args.shadow:
         shared = ["--data-dir", args.data_dir, "--results", args.out]
-        todo = [("shadow", ["verify", *shared]), ("shadow", ["score", *shared]), ("shadow", ["predict", *shared]), ("shadow", ["report", *shared])]
+        todo = [("shadow", ["verify", *shared]), ("shadow", ["score", *shared]), ("shadow", ["predict", *shared]), ("shadow", ["report", *shared]),
+                ("cut_lags", ["--data-dir", args.data_dir, "--r1", args.r1, "--out", args.out, "--shadow", CUT_SHADOW])]
     elif args.only:
         if unknown := set(args.only) - {n for n, _ in todo}:
             parser.error(f"없는 단계: {', '.join(sorted(unknown))}")

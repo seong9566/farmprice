@@ -29,6 +29,8 @@ FLATS = {"1": 0.01, "2": 0.02, "3": 0.03, "5": 0.05, "vol": None}  # vol: 최근
 TREES = S.TREES | {"objective": "multiclass", "num_class": 3}
 SHOCKS = {"up7": (7, 0.05, 1), "down7": (7, 0.05, -1), "up14": (14, 0.10, 1), "down14": (14, 0.10, -1),
           "up30": (30, 0.15, 1), "down30": (30, 0.15, -1)}
+RELATIVE = {f"rel_{way}{h}": (h, None, sign) for h in HORIZON for way, sign in (("up", 1), ("down", -1))}
+TIMES = 2  # 상대 사건: 그 품목의 최근 1년 h일 움직임 표준편차의 이만큼
 X = [*S.FEATURES, "season_sin", "season_cos"]
 
 
@@ -88,12 +90,17 @@ def calibrate(p: np.ndarray, base: np.ndarray, past: np.ndarray, past_base: np.n
     return {"temp": temper(p, t), "iso": iso / iso.sum(axis=1, keepdims=True), "shrink": w * p + (1 - w) * base}
 
 
+def past_spread(f: pd.DataFrame, h: int) -> np.ndarray:
+    """그날까지 결과가 나온 최근 1년 h일 움직임의 표준편차."""
+    done = f.y.shift(freq=pd.Timedelta(days=h + D.MAX_WAIT)).rolling("365D", min_periods=100).std()
+    return D.at_or_before(done.dropna(), f.index, 10)
+
+
 def labelled(d: pd.DataFrame, item: str, h: int, flat: str, live: bool = False) -> pd.DataFrame:
     """날짜마다 특징과 정답 묶음. live면 아직 정답이 없는 날도 k=-1로 남긴다."""
     f = S.frame(d, item, f"d{h}")
     if FLATS[flat] is None:
-        done = f.y.shift(freq=pd.Timedelta(days=h + D.MAX_WAIT)).rolling("365D", min_periods=100).std()
-        f["flat"] = 0.5 * D.at_or_before(done.dropna(), f.index, 10)
+        f["flat"] = 0.5 * past_spread(f, h)
     else:
         f["flat"] = np.log1p(FLATS[flat])
     f = f.dropna(subset=["flat"] if live else ["y", "flat"])
@@ -159,14 +166,14 @@ def extreme(price: pd.Series, h: int, sign: int) -> np.ndarray:
 def run_shock(job: tuple[dict, str], live: bool = False, last: int = S.LAST) -> pd.DataFrame:
     warnings.filterwarnings("ignore")
     days, name = job
-    h, size, sign = SHOCKS[name]
+    h, size, sign = (SHOCKS | RELATIVE)[name]
     frames = {}
     for i, d in days.items():
         f = S.frame(d, i, f"d{h}")
         f["hit"] = extreme(d.price, h, sign)
-        f = f[(live | np.isfinite(f.hit)) & (f.index.year >= S.LEARN_FROM)]
-        limit = np.log1p(size) if sign > 0 else -np.log1p(-size)
-        frames[i] = f.assign(k=np.where(f.hit.isna(), -1, f.hit >= limit).astype(int))
+        f["limit"] = TIMES * past_spread(f, h) if size is None else np.log1p(size) if sign > 0 else -np.log1p(-size)
+        f = f[(live | np.isfinite(f.hit)) & np.isfinite(f.limit) & (f.index.year >= S.LEARN_FROM)]
+        frames[i] = f.assign(k=np.where(f.hit.isna(), -1, f.hit >= f.limit).astype(int))
     items, out = list(frames), []
     code = lambda f, i: f[X].assign(item=items.index(i))  # noqa: E731
     for year in range(S.FIRST, last + 1):
@@ -178,7 +185,7 @@ def run_shock(job: tuple[dict, str], live: bool = False, last: int = S.LAST) -> 
             if test.empty:
                 continue
             rate = (t.k.groupby(t.index.month).sum() + 5 * t.k.mean()) / (t.groupby(t.index.month).size() + 5)
-            row = {"item": i, "shock": name, "date": test.index, "k": test.k.to_numpy(),
+            row = {"item": i, "shock": name, "date": test.index, "k": test.k.to_numpy(), "limit": test.limit.to_numpy(),
                    "base": rate.reindex(test.index.month).fillna(t.k.mean()).to_numpy(), "momentum": sign * test.chg7.fillna(0).to_numpy()}
             a, b = scaled(t, test)
             row["logit"] = LogisticRegression(C=0.02, max_iter=500).fit(a, t.k).predict_proba(b)[:, 1] if t.k.sum() >= 10 else row["base"]
@@ -291,7 +298,7 @@ def judge_shock(d: pd.DataFrame) -> pd.DataFrame:
             bar = c[m].quantile(0.9)
             top = c[c[m] >= bar]
             ok = m == best and con[m] > max(con["base"], con["momentum"]) and sel[m] > max(sel["base"], sel["momentum"]) and wins >= 4
-            rows.append({"item": i, "shock": s, "model": m, "rate": c.k.mean(), "events_spells": spells(c.date[c.k == 1], SHOCKS[s][0]),
+            rows.append({"item": i, "shock": s, "model": m, "rate": c.k.mean(), "events_spells": spells(c.date[c.k == 1], (SHOCKS | RELATIVE)[s][0]),
                          "pr_base": con["base"], "pr_momentum": con["momentum"], "pr": con[m], "better_years": wins,
                          "years_with_events": int(yearly[m].notna().sum()), "top10_hit": top.k.mean(), "top10_caught": top.k.sum() / max(c.k.sum(), 1),
                          "brier": ((c[m] - c.k) ** 2).mean(), "brier_base": ((c.base - c.k) ** 2).mean(), "challenger": m == best,

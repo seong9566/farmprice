@@ -12,11 +12,17 @@ import pytest
 pytest.importorskip("lightgbm")
 pytest.importorskip("sklearn")
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts" / "research" / "r2"))
+import apple_grade  # noqa: E402
 import auction_lead as G  # noqa: E402
+import cut_lags  # noqa: E402
 import daily as D  # noqa: E402
 import direction as X  # noqa: E402
 import fetch_garak  # noqa: E402
+import fetch_isd  # noqa: E402
 import fetch_krei  # noqa: E402
+import frost_hourly as W  # noqa: E402
+import frost_orchard  # noqa: E402
+import import_cost  # noqa: E402
 import judge as J  # noqa: E402
 import krei_reports as K  # noqa: E402
 import krei_test  # noqa: E402
@@ -24,6 +30,7 @@ import purchase as P  # noqa: E402
 import record as R  # noqa: E402
 import settlement as T  # noqa: E402
 import shadow  # noqa: E402
+import shock_relative  # noqa: E402
 import short_term as S  # noqa: E402
 
 
@@ -340,3 +347,144 @@ def test_experiments_are_found_before_repeating_and_never_doubled(tmp_path):
     assert [json.loads(x)["decision"] for x in path.read_text(encoding="utf-8").splitlines()] == ["HOLD"]
     assert R.tried(path, "onion", "d7", "ridge", "일별 가격") == ["R2-A-onion-d7-ridge"]
     assert R.tried(path, "onion", "d7", "ridge", "일별 가격 + 거래량") == []
+
+
+# ------------------------------------------------------------ 산지 기온과 냉해
+
+
+def spring(station, year, cold=None, base=10.0):
+    """세 시간마다 잰 2~4월 기온. cold는 {시각: 기온}."""
+    t = pd.date_range(f"{year}-02-01", f"{year}-04-30 21:00", freq="3h")
+    d = pd.DataFrame({"station": station, "time": t, "temp": base})
+    for when, value in (cold or {}).items():
+        d.loc[d.time == when, "temp"] = value
+    return d
+
+
+def test_isd_uses_korean_time_and_drops_bad_values():
+    text = "DATE,TMP\n2023-04-08T21:00:00,\"-0025,1\"\n2023-04-08T21:00:00,\"-0090,1\"\n2023-04-09T00:00:00,\"+9999,9\"\n2023-04-09T03:00:00,\"+0050,3\"\n"
+    d = fetch_isd.parse(text, 47136)
+    assert list(d.time) == [pd.Timestamp("2023-04-09 06:00")] and list(d.temp) == [-2.5]
+
+
+def test_stations_are_near_the_orchards_and_apart_from_the_far_ones():
+    # (위도, 경도): NOAA 관측소 목록
+    at = {47136: (36.57, 128.71), 47134: (36.63, 128.35), 47125: (37.02, 127.88), 47157: (35.67, 127.91), 47135: (36.22, 127.99),
+          47137: (36.41, 128.16), 47145: (36.78, 127.12), 47119: (37.27, 126.99), 47122: (37.09, 127.03), 47158: (35.13, 126.81),
+          47152: (35.56, 129.32)}
+    orchards = {"apple": [(36.35, 128.70), (36.44, 129.06), (36.57, 128.73), (36.81, 128.62), (35.69, 127.91), (36.99, 127.93), (36.59, 128.19)],
+                "pear": [(35.02, 126.71), (36.81, 127.11), (36.41, 128.16), (35.54, 129.31), (37.01, 127.28)]}
+    for item, places in orchards.items():
+        spots = np.array([at[s] for s in fetch_isd.STATIONS[item]])
+        for lat, lon in places:
+            km = np.hypot((spots[:, 0] - lat) * 111, (spots[:, 1] - lon) * 90)
+            assert km.min() < 45  # 산지마다 45km 안에 관측소가 하나는 있다
+        assert not set(fetch_isd.STATIONS[item]) & set(fetch_isd.FAR)
+
+
+def test_growth_stage_sets_the_temperature_limit():
+    assert list(W.limits("apple", np.array([0.1, 0.5, 0.69, 0.7, 0.9, 1.4]))) == [-7.8, -5.0, -5.0, -2.8, -2.2, -2.2]
+    assert W.limits("pear", np.array([0.99]))[0] == -2.8
+
+
+def test_frost_index_counts_depth_and_hours_near_bloom_only():
+    # 날마다 온기가 5도씩 쌓여 필요한 온기 350은 4월 11일에 찬다
+    def index(cold):
+        s = W.hourly(spring(1, 2023, cold))
+        return W.index_of(s, W.warmth(s), 350, "apple")
+
+    mild, early = index({}), index({pd.Timestamp("2023-02-20 06:00"): -5.0})
+    assert mild["limit"] == mild["margin"] == mild["stage"] == 0 and early["limit"] == 0
+    frost = index({pd.Timestamp("2023-04-09 06:00"): -4.0})
+    assert 0 < frost["limit"] < frost["margin"] and frost["bloom"] in (101, 102)
+    assert index({pd.Timestamp("2023-04-09 06:00"): -6.0})["limit"] > frost["limit"]
+
+
+def test_frost_change_compares_each_station_with_itself():
+    t = pd.DataFrame([{"station": s, "year": y, "limit": 10.0 * s} for s in (1, 2) for y in range(2000, 2010) if s == 1 or y >= 2004])
+    x = W.change(t, "limit")
+    assert x.loc[2005:].abs().max() == 0  # 새 관측소가 들어와도 지수가 튀지 않는다
+
+
+def test_orchard_stations_match_their_own_county(tmp_path):
+    d = pd.DataFrame({"stn_Cd": ["1", "2", "3"], "stn_Name": ["장수군 장수읍", "청주시 장수로", "안성시 보개면"], "search_area": ["장수", "장수", "안성"],
+                      "date": "2023-04-01", "lowst_Artmp": -1.0, "temp": 5.0})
+    d.to_csv(tmp_path / "apple.csv", index=False)
+    assert list(frost_orchard.load(tmp_path, "apple").stn_Cd) == ["1"]
+
+
+def test_frost_effect_learns_from_past_years_and_can_only_cut_output():
+    def model(kind, late=0.0):
+        m = kind.__new__(kind)
+        m.x = pd.Series([0.0, 2.0, -1.0, 3.0, -2.0, 4.0, -3.0], range(2014, 2021))
+        m.y = -0.05 * m.x
+        m.y[2020] += late
+        return m
+
+    both, down = model(frost_orchard.ShortFrost), model(frost_orchard.DownFrost)
+    assert both.effect(2018) == 0  # 앞선 해가 넷뿐이다
+    assert both.effect(2019) == down.effect(2019) == pytest.approx(-0.2)
+    assert both.effect(2020) == pytest.approx(0.15) and down.effect(2020) == 0
+    assert model(frost_orchard.ShortFrost, late=9).effect(2020) == both.effect(2020)  # 그해 수확량은 보지 않는다
+
+
+# ------------------------------------------------------------ 수입 원가, 부위별 시차, 등급, 상대 급등락
+
+
+def test_import_factors_use_only_published_months(tmp_path, monkeypatch):
+    months = pd.period_range("2010-01", "2020-12", freq="M")
+    (tmp_path / "raw/fred").mkdir(parents=True)
+    for name in ("EXUSEU", "EXKOUS"):
+        pd.DataFrame({"observation_date": months.astype(str) + "-01", name: 1.1}).to_csv(tmp_path / f"raw/fred/{name}.csv", index=False)
+    price = pd.Series(8.0, months)
+
+    def table(last):
+        rng = np.random.default_rng(0)
+        raw = pd.DataFrame({"year": months.strftime("%Y.%m"), "impWgt": "100", "impDlr": [str(v) for v in rng.integers(300, 900, len(months))]})
+        raw.loc[months > pd.Period(last, freq="M"), "impDlr"] = "99999"
+        monkeypatch.setattr(import_cost, "load_raw", lambda *a: raw)
+        return import_cost.factors(tmp_path, "beef", price)
+
+    # 2019년 5월 가격까지 알 때 쓰는 값은 4월 통관까지만 본다
+    known, changed = table("2020-12").loc["2019-05"], table("2019-04").loc["2019-05"]
+    pd.testing.assert_series_equal(known, changed)
+
+
+def test_cut_price_follows_the_auction_with_its_lag():
+    months = pd.period_range("2019-01", "2024-12", freq="M")
+    auction = pd.Series(8.5 + np.cumsum(np.random.default_rng(3).normal(0, 0.05, len(months))), months)
+    price = 2 + 0.8 * auction.shift(1).bfill()
+    cut = pd.Period("2024-06", freq="M")
+    path = auction[cut + 1:cut + 3]
+    for gap in (False, True):
+        got = cut_lags.forecast(price, auction, path, 3, cut, gap)
+        assert got == pytest.approx(price[cut + 3] - price[cut], abs=0.02)
+    later = price.copy()
+    later[cut + 1:] = 99.0
+    assert cut_lags.forecast(later, auction, path, 3, cut, True) == cut_lags.forecast(price, auction, path, 3, cut, True)
+    assert cut_lags.reach(price, auction)["lag1"] == pytest.approx(8.0, abs=0.2)
+
+
+def test_apple_trades_are_plain_fuji_in_ten_kilo_boxes():
+    t = pd.DataFrame({"name": ["[사과]미시마", "[사과]로얄부사", "[포도]거봉(후지)", "[사과]후지", "[사과]후지"], "kg": [10, 10, 10, 5, 10],
+                      "price": 40000, "grade": "특(1등)", "date": pd.to_datetime(["2023-01-05"] * 4 + ["2024-10-05"])})
+    assert list(apple_grade.pick(t).index) == [0]
+
+
+def test_relative_shock_limit_and_lead_days(day):
+    f = S.frame(day, "onion", "d7")
+    cut = pd.Timestamp("2022-06-15")
+    changed = day.copy()
+    changed.loc[changed.index > cut, "price"] += np.random.default_rng(5).normal(0, 1, (changed.index > cut).sum())
+    a, b = X.past_spread(f, 7), X.past_spread(S.frame(changed, "onion", "d7"), 7)
+    seen = f.index <= cut
+    np.testing.assert_allclose(a[seen], b[seen])
+    # 3월 14일에 0.2 오른다. 위험도는 3월 11일부터 높다
+    dates = pd.bdate_range("2021-01-01", "2022-06-30")
+    price = pd.Series(np.where(dates >= "2022-03-14", 8.2, 8.0), dates)
+    hit = X.extreme(price, 7, 1)
+    d = pd.DataFrame({"date": dates, "k": np.where(np.isnan(hit), -1, hit >= 0.1), "limit": 0.1, "m": 0.1})
+    d.loc[(d.date >= "2022-03-11") & (d.date <= "2022-03-13"), "m"] = 0.9
+    d.loc[d.date < "2022-01-01", "m"] = np.linspace(0, 0.8, (d.date < "2022-01-01").sum())
+    out = shock_relative.lead_days(price, d, "m", 7, 1)
+    assert (out["events"], out["warned"], out["lead_mean"]) == (1, 1, 3)
