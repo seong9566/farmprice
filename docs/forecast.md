@@ -91,7 +91,7 @@ farmprice livestock --year 2027          # --as-of YYYY-MM으로 기준 달을 �
 
 ## 자동 갱신
 
-`.github/workflows/refresh-forecast.yml`이 매일 오전 7시 17분(한국 시간)쯤 양파·마늘(`farmprice refresh`)과
+`.github/workflows/refresh-forecast.yml`이 매일 오전 7시 17분, 10시 43분, 오후 1시 43분(한국 시간)쯤 양파·마늘(`farmprice refresh`)과
 한우·돼지(`farmprice refresh-livestock`)를 따로 실행합니다. 한쪽이 실패해도 다른 쪽은 갱신됩니다.
 월 가격, 최근 일별 소매가, 수입량, 생산량을 새로 받아 다시 예측하고, 웹 파일이 바뀐 날에만 `main`에 커밋합니다. Vercel이 그 커밋을
 배포합니다. aT 월별 가격이 나오는 날은 일정하지 않습니다(2026년 11월분은 12월 3일, 8월분은 9월 16일 등록).
