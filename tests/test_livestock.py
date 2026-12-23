@@ -78,3 +78,23 @@ def test_only_pork_wholesale_is_blended_with_ai_seeing_known_prices():
     assert np.isclose(row.log_price, (alone + row.log_current) / 2)
     retail = out[(out["item"] == "pork") & (out.market == "retail") & (out.cut == row.cut) & (out.h == 3)].iloc[0]
     assert np.isclose(retail.log_price - retail.log_current, alone - row.log_current)
+
+
+def test_beef_wholesale_range_also_uses_errors_before_2017():
+    p = panel(228)
+    p["month"] = list(pd.period_range("2006-01", periods=228, freq="M")) * 2
+    noise = np.random.default_rng(0).normal(0, 1, len(p)) * np.where(p.month.dt.year < 2017, 0.10, 0.02)
+    for market in ls.MARKETS:
+        p[market] *= np.exp(noise)
+    tested, cut = ls.backtest(p, hold), p.month.max()
+    assert tested.month.dt.year.min() == ls.FIRST_YEAR  # 화면의 정확도는 그대로 2017년부터 잰다
+    out = ls.forecast(p, cut + 12, tested, cut, hold)
+    width = np.log(out.high / out.mid).groupby([out["item"], out.market]).first()
+    assert width["beef", "wholesale"] > width["beef", "retail"] * 1.5
+
+    prices = ls.log_prices(p, "beef", "wholesale")
+    past = ls.range_errors(prices, "beef", "wholesale", tested)
+    assert past.month.dt.year.min() == ls.RANGE_FROM["beef", "wholesale"]
+    recent = past[past.month.dt.year >= ls.FIRST_YEAR].reset_index(drop=True)
+    same = tested[(tested["item"] == "beef") & (tested.market == "wholesale")].reset_index(drop=True)
+    pd.testing.assert_series_equal(recent.log_price, same.log_price)
