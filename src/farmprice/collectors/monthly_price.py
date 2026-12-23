@@ -33,7 +33,7 @@ class MonthlyPriceCollector(Collector):
     rows_per_page = 300
     strict_total = True
     # 축산물 부류(500)에는 닭고기·계란만 있고 소·돼지는 없다 (2026-12 확인).
-    item_kinds = ("crop", "bulb")
+    item_kinds = ("crop", "bulb", "fruit")
 
     def build_requests(self, item: Item, start: date, end: date) -> list[Request]:
         codes = item.retail_codes or (
