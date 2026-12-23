@@ -7,6 +7,7 @@ import pytest
 from farmprice import cli, refresh
 from farmprice.collectors.base import CollectResult
 from farmprice.model import forecast as fc
+from farmprice.model import fruit as fr
 
 
 def _panel(last="2026-11", production_until=2026):
@@ -186,3 +187,37 @@ def test_carried_whole_garlic_months_are_not_scored():
     tested = fc.backtest(panel, 2026, ym("2026-11"))
     months = tested[(tested.market == "bulb") & (tested.target_year == 2025)].month
     assert ym("2025-03") not in set(months) and ym("2025-04") in set(months)
+
+
+def _fruits(last="2026-11", planned_until=2027):
+    months = pd.period_range("2010-01", last, freq="M")
+    supply = pd.DataFrame({"planned_area_ha": 100.0}, index=range(2005, planned_until + 1))
+    return {i: fr.Fruit(pd.Series(1000.0, index=months), supply, i) for i in fr.ITEMS}
+
+
+def test_fruit_cut_waits_for_both_and_stops_on_a_gap():
+    fruits = _fruits("2026-12")
+    assert refresh.fruit_cut(fruits, date(2026, 12, 22)) == ym("2026-11")
+    fruits["pear"].prices = fruits["pear"].prices[:ym("2026-10")]
+    assert refresh.fruit_cut(fruits, date(2026, 12, 22)) == ym("2026-10")
+    fruits["apple"].prices = fruits["apple"].prices.drop(ym("2026-08"))
+    with pytest.raises(refresh.RefreshError, match="2026-08"):
+        refresh.fruit_cut(fruits, date(2026, 12, 22))
+
+
+def test_fruit_year_needs_the_next_planned_area():
+    assert refresh.fruit_year(_fruits(), ym("2026-10")) == 2026
+    assert refresh.fruit_year(_fruits(), ym("2026-11")) == 2027
+    assert refresh.fruit_year(_fruits(), ym("2027-11")) == 2027
+    with pytest.raises(refresh.RefreshError, match="재배면적"):
+        refresh.fruit_year(_fruits(), ym("2027-12"))
+
+
+def test_published_fruit_prices_guard(tmp_path):
+    path = tmp_path / "history.csv"
+    path.write_text("month,item,variety,wholesale\n2026-10,apple,홍로,1000\n2026-10,pear,신고,1000\n")
+    months = pd.period_range("2026-10", "2026-11", freq="M")
+    panel = pd.concat([pd.DataFrame({"item": i, "month": months, "wholesale": 1050}) for i in fr.ITEMS])
+    refresh.check_against_published(panel, ym("2026-11"), path, fr.ITEMS, ("wholesale",))
+    with pytest.raises(refresh.RefreshError, match="크게 다릅니다"):
+        refresh.check_against_published(panel.assign(wholesale=1500), ym("2026-11"), path, fr.ITEMS, ("wholesale",))

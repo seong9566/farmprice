@@ -19,7 +19,8 @@ export function FruitScreen({ market }: { market: FruitMarket }) {
   const name = FRUIT_NAME[market.item];
   const now = market.past[market.past.length - 1];
   const before = market.past[market.past.length - 13];
-  const lastStored = market.future.filter((p) => p.stored).at(-1)!;
+  // 저장 과일이 끝나는 달. 이미 다 팔렸으면 마지막 예측 달을 보인다.
+  const target = market.future.findLast((p) => p.stored) ?? market.future[market.future.length - 1];
   return (
     <div className="min-h-screen">
       <SiteHeader item={market.item} role="farm" hold={false} latest={now.month} />
@@ -49,10 +50,10 @@ export function FruitScreen({ market }: { market: FruitMarket }) {
                 change: now.wholesale - before.wholesale,
               },
               {
-                label: `${monthName(lastStored.month)} ${lastStored.variety} 예측 도매가`,
-                value: `${fmt(lastStored.wholesale.lo)}~${fmt(lastStored.wholesale.hi)}`,
+                label: `${monthName(target.month)} ${target.variety} 예측 도매가`,
+                value: `${fmt(target.wholesale.lo)}~${fmt(target.wholesale.hi)}`,
                 unit: "원/kg",
-                note: `가운데 값 ${won(lastStored.wholesale.mid)} · 과거 평균 오차 ${market.errorPct}%`,
+                note: `가운데 값 ${won(target.wholesale.mid)} · 과거 평균 오차 ${market.errorPct}%`,
                 change: 0,
                 next: true,
               },

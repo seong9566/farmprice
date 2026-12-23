@@ -90,6 +90,9 @@ ITEMS: dict[str, Item] = {
         kind="bulb",
         retail_codes=(("200", "244"),),
     ),
+    # 과일은 aT 월별 가격과 KOSIS 생산량만 받는다 (코드는 2026-12 실제 응답으로 확인).
+    "apple": Item(key="apple", name="사과", kind="fruit", retail_codes=(("400", "411"),)),
+    "pear": Item(key="pear", name="배", kind="fruit", retail_codes=(("400", "412"),)),
     # 축산물: 지금은 관세청 수입 실적만 받는다. 사육두수·경락가는 docs/data-sources.md 참고.
     "beef": Item(
         key="beef",

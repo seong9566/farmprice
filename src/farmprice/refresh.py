@@ -17,6 +17,7 @@ from farmprice.collectors import COLLECTORS
 from farmprice.config import Settings
 from farmprice.items import get_item
 from farmprice.model import forecast as fc
+from farmprice.model import fruit as fr
 from farmprice.model import livestock as ls
 from farmprice.model import weekly
 from farmprice.model.panel import load_raw
@@ -95,6 +96,45 @@ def collect_livestock(settings: Settings, today: date) -> None:
             print(f"[{source}/{key}] 새로 {fetched}건")
 
 
+FRUIT_STARTS = {"monthly_price": PRICE_START, "kosis_area": 2005}
+
+
+def collect_fruit(settings: Settings, today: date) -> None:
+    end = (pd.Period(today, freq="M") - 1).end_time.date()
+    for source, first_year in FRUIT_STARTS.items():
+        for key in fr.ITEMS:
+            start = date(first_year, 1, 1)
+            records = COLLECTORS[source](settings).collect(get_item(key), start, end).records
+            if not records:
+                raise RefreshError(f"{source}/{key}: 받은 자료가 없습니다")
+            path = raw_path(settings.data_dir, source, key, start.isoformat(), end.isoformat())
+            print(f"[{source}/{key}] {save_records(path, records)}건")
+
+
+def fruit_cut(fruits: dict[str, fr.Fruit], today: date) -> pd.Period:
+    """두 과일의 가격이 모두 나온 마지막 달. 중간에 빈 달이 있으면 멈춘다."""
+    running = pd.Period(today, freq="M")
+    done = {item: f.prices.index[f.prices.index < running] for item, f in fruits.items()}
+    cut = min(months.max() for months in done.values())
+    for item, months in done.items():
+        shown = months[(months >= fr.FIRST_MONTH) & (months <= cut)]
+        missing = pd.period_range(fr.FIRST_MONTH, cut, freq="M").difference(shown)
+        if len(missing):
+            raise RefreshError(f"{item}: {missing[0]} 도매가가 없습니다")
+    return cut
+
+
+def fruit_year(fruits: dict[str, fr.Fruit], cut: pd.Period) -> int:
+    """기준 달로 예측할 해. 11월 가격이 나오고 다음 해 재배면적 전망이 있으면 다음 해로 넘어간다."""
+    if cut.month < 11:
+        return cut.year
+    if all(math.isfinite(f.supply.planned_area_ha.get(cut.year + 1, math.nan)) for f in fruits.values()):
+        return cut.year + 1
+    if cut.month == 11:
+        return cut.year
+    raise RefreshError(f"{cut.year + 1}년 재배면적 전망이 없습니다. fruit_supply.csv에 넣어 주세요")
+
+
 def check_no_gap(panel: pd.DataFrame, cut: pd.Period) -> None:
     """중간에 빈 달이 있으면 예측이 그 앞을 버려 값이 달라지므로 멈춘다."""
     for item in ls.ITEMS:
@@ -141,7 +181,7 @@ def _has_outlook(panel: pd.DataFrame, item: str, year: int) -> bool:
 
 
 def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
-                            items: tuple[str, ...] = fc.ITEMS) -> None:
+                            items: tuple[str, ...] = fc.ITEMS, markets: tuple[str, ...] = fc.MARKETS) -> None:
     """이미 공개한 지난 가격과 비교해 잘못 받은 자료가 웹에 나가지 않게 한다."""
     old = pd.read_csv(history)
     old["month"] = pd.PeriodIndex(old.month, freq="M")
@@ -150,7 +190,7 @@ def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
     if fc.BULB in old and fc.BULB not in panel:
         raise RefreshError("통마늘 가격을 받지 못했습니다")
     merged = old.merge(panel, on=["item", "month"], how="left", suffixes=("_old", ""))
-    for market in (*fc.MARKETS, *([fc.BULB] if fc.BULB in old else [])):
+    for market in (*markets, *([fc.BULB] if fc.BULB in old else [])):
         published = merged[merged[f"{market}_old"].notna()]
         change = (published[market] / published[f"{market}_old"] - 1).abs()
         bad = published[~(change <= MAX_REVISION)]  # 빈칸도 걸린다
@@ -161,7 +201,7 @@ def check_against_published(panel: pd.DataFrame, cut: pd.Period, history: Path,
                 f"{row[f'{market}_old']} → {row[market]} (모두 {len(bad)}건)")
     for item in items:
         prices = panel[(panel["item"] == item) & (panel.month <= cut)].set_index("month")
-        for market in fc.markets_of(panel, item):
+        for market in fc.markets_of(panel, item) if markets == fc.MARKETS else markets:
             ratio = (prices[market] / prices[market].shift())[prices.index > old.month.max()]
             if ((ratio > MAX_JUMP) | (ratio < 1 / MAX_JUMP)).any():
                 raise RefreshError(f"{item} {market} 가격이 한 달 사이 {MAX_JUMP:.0f}배 넘게 움직였습니다")

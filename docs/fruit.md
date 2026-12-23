@@ -47,17 +47,20 @@ python scripts/compare_fruit.py --data-dir data --out data/processed/fruit
 - 사과 도매의 80% 범위는 실제로 71%만 들어와 좁다. 화면에 쓰려면 폭을 넓혀야 한다.
 - `forecast_2027.csv`는 이 방법으로 낸 참고값이다. 사이트에는 아래처럼 폭을 넓힌 도매가만 쓴다.
 
-### 화면에 쓰는 값 (`scripts/export_fruit_web.py` → `web/data/fruit/`)
+### 화면에 쓰는 값 (`src/farmprice/model/fruit.py` → `web/data/fruit/`)
 
 ```bash
-python scripts/export_fruit_web.py --data-dir data
+farmprice refresh-fruit --published web/data/fruit   # 새로 받아 예측
+cd web && npm run data:sync -- ../data/processed
 ```
 
 - 도매가만 옮긴다. 범위는 과거 오차의 80%가 아니라 90%가 들어오는 폭으로 넓혔다. 앞선 해로만 폭을 정해 2017~2026년에 재면
   사과는 71 → 80%, 배는 79 → 88%가 들어온다. 이 폭은 같은 기간의 결과를 보고 골랐다.
 - 넓힌 뒤에도 사과는 2020년 28%, 2023년 36%, 배는 2024년 50%만 들어왔다.
 - 화면의 평균 오차(사과 18.8%, 배 12.7%)는 성적표와 같이 전년 12월 초 예측을 2017~2026년에 잰 값이라 위 표와 다르다.
-- 자동 갱신에는 아직 없다. 새 달 가격을 받으면 직접 돌려야 한다.
+- 2026-12-23 공개했다. GitHub Actions가 매일 aT 가격과 KOSIS 생산량을 새로 받아, 새 달 가격이 나온 날에만 바꾼다(docs/forecast.md '자동 갱신').
+- 월보 숫자(다음 해 재배면적, 7~12월호 생산량 전망)는 `src/farmprice/model/fruit_supply.csv`에 손으로 넣는다. 생산량 전망이 비면
+  재배면적으로 어림한 값을 계속 쓰므로 멈추지는 않는다. 다음 해 재배면적은 12월 가격이 나오기 전에 넣어야 한다.
 
 ### 채점한 뒤에 본 것 (정식 시험이 아님)
 
@@ -81,5 +84,4 @@ python scripts/export_fruit_web.py --data-dir data
 
 ## 남은 일
 
-- 화면을 공개하기로 하면 사과·배를 수집기와 자동 갱신에 넣는다(aT 부류 400, 품목 411·412).
 - 시계열 AI(Chronos-2)와 기계학습은 시험하지 않았다.
