@@ -8,6 +8,7 @@
   계산값의 차이를 달마다 줄여 가며 더한다. 탄력성은 앞선 해의 실제 생산량과 가격으로만 구한다.
 - 생산량: 7월 말 발표 전에는 12월호 재배면적 × 최근 5년 평균 단수, 발표 뒤에는 실제 값.
 - 마늘은 생산량이 나온 뒤(8월 초 예측부터) 현재 가격이 계산값보다 잘 맞아 현재 가격을 쓴다.
+- 깐마늘 도매가의 이번 달과 다음 달은 늘 현재 가격을 쓴다(NEAR).
 
 규칙을 고른 근거는 docs/algorithm-design.md에 있다.
 """
@@ -36,6 +37,7 @@ SEASONS = {
 
 OLD_LAST = {item: seasons[0][1] for item, seasons in SEASONS.items()}
 CARRY = {"onion": 0.8, "garlic": 0.9}  # 현재 가격과 계산값의 차이가 한 달 뒤 남는 비율
+NEAR = {("garlic", "wholesale"): 2}  # 이 개월 수까지는 현재 가격이 계산값보다 잘 맞는다
 PRODUCTION_KNOWN = 7  # 생산량은 7월 말에 발표되므로 7월 가격까지 아는 예측부터 쓴다
 
 
@@ -197,6 +199,15 @@ def restart(df: pd.DataFrame, item: str, cut: pd.Period, now: float) -> pd.Serie
     return out.where(~keeps, now)
 
 
+def keep_near(df: pd.DataFrame, log_price: pd.Series, now: float) -> pd.Series:
+    """가까운 달은 계산값 대신 현재 가격 now(로그)를 쓴다. NEAR에 있는 품목과 시장만 바뀐다.
+
+    낮은값·높은값의 폭을 정하는 backtest에는 쓰지 않는다. 가까운 달의 작은 오차가 먼 달의 폭까지 좁히기 때문이다.
+    """
+    months = NEAR.get((df["item"].iloc[0], df.market.iloc[0]), 0)
+    return log_price.where(df.h > months, now)
+
+
 def first_cut(year: int) -> pd.Period:
     return ym(year - 1, 11)
 
@@ -280,9 +291,12 @@ def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
     for item in ITEMS:
         for market in markets_of(panel, item):
             part = CropModel(panel, item, market).predict(year, cut)
+            now = part.log_current.iloc[0]
             move = (moves or {}).get((item, market))
             if move is not None:
-                part["log_price"] = restart(part, item, cut, part.log_current.iloc[0] + move)
+                now += move
+                part["log_price"] = restart(part, item, cut, now)
+            part["log_price"] = keep_near(part, part.log_price, now)
             frames.append(part)
     df = pd.concat(frames, ignore_index=True)
     width = np.array([spread[key] for key in zip(df["item"], df.market, df.season)])

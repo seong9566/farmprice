@@ -76,3 +76,28 @@ def test_restart_with_an_unchanged_calculated_price_matches_predict():
     df = fc.CropModel(panel, "onion", "retail").predict(2026, ym("2026-05"), gap=0.0)
     out = fc.restart(df, "onion", ym("2026-05"), df.log_price.iloc[0])
     assert out.tolist() == pytest.approx(df.log_price.tolist())
+
+
+@pytest.mark.parametrize("item, market, near", [("garlic", "wholesale", 2), ("garlic", "bulb", 0),
+                                                ("garlic", "retail", 0), ("onion", "wholesale", 0)])
+def test_only_peeled_garlic_wholesale_keeps_the_current_price_for_two_months(item, market, near):
+    df = pd.DataFrame({"item": item, "market": market, "h": [1, 2, 3]})
+    out = fc.keep_near(df, pd.Series([0.1, 0.2, 0.3]), 1.0)
+    assert out.tolist() == [1.0 if h <= near else h / 10 for h in (1, 2, 3)]
+
+
+def _garlic_panel():
+    months = pd.period_range("2010-01", "2027-05", freq="M")
+    return pd.DataFrame({"item": "garlic", "month": months, "year": months.year, "area_ha": 100.0,
+                         "production_t": 1000.0, "wholesale": 1000.0 + 50 * months.month, "retail": 1000.0,
+                         "bulb": 500.0})
+
+
+def test_forecast_uses_the_recent_price_for_this_and_next_month(monkeypatch):
+    monkeypatch.setattr(fc, "ITEMS", ("garlic",))
+    panel, cut = _garlic_panel(), ym("2027-05")
+    tested = fc.backtest(panel, 2026, cut)
+    for moves, now in ((None, 1250), ({("garlic", "wholesale"): np.log(1.2)}, 1500)):
+        out = fc.forecast(panel, 2027, tested, cut, moves)
+        mid = out[out.market == "wholesale"].mid.tolist()
+        assert mid[:2] == [now, now] and mid[2] != now
