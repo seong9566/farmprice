@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
-from statsmodels.tools.sm_exceptions import IterationLimitWarning
 from judge6 import ape
+from statsmodels.tools.sm_exceptions import IterationLimitWarning
 
 warnings.simplefilter("ignore", IterationLimitWarning)
 LEVELS, GAMMA, MIN_MONTHS = (0.5, 0.8, 0.9, 0.95), 0.05, 24
@@ -95,7 +95,7 @@ def calibration(t: pd.DataFrame) -> pd.DataFrame:
     a = 1 - t.level
     inside = (t.actual >= t.low) & (t.actual <= t.high)
     miss = (t.low - t.actual).clip(lower=0) + (t.actual - t.high).clip(lower=0)
-    pin = lambda q, f: np.maximum(q * (t.actual - f), (q - 1) * (t.actual - f))  # noqa: E731
+    pin = lambda q, f: np.maximum(q * (t.actual - f), (q - 1) * (t.actual - f))
     t = t.assign(coverage=inside * 100.0, above=(t.actual > t.high) * 100.0, below=(t.actual < t.low) * 100.0, width_pct=(np.exp(t.high - t.low) - 1) * 100,
                  interval_score=((t.high - t.low) + 2 / a * miss) * 100, pinball=(pin(a / 2, t.low) + pin(1 - a / 2, t.high)) / 2 * 100, abs_error=(t.actual - t.forecast).abs() * 100)
     rows = []
@@ -173,7 +173,7 @@ def main() -> None:
     rows, bins = [], []
     for (item, center, period), q in p.groupby(["item", "center", "period"]):
         up, surge, crash = q.move > 0, q.move >= q.surge_at, q.move <= q.crash_at
-        b = lambda prob, y: ((prob - y) ** 2).mean()  # noqa: E731
+        b = lambda prob, y: ((prob - y) ** 2).mean()
         sure = (q.p_up >= 0.8) | (q.p_up <= 0.2)
         rows.append({"item": item, "center": center, "period": period, "n": len(q), "goals": q.goal.nunique(), "direction_hit": ((q.forecast > q.ma7) == up).mean() * 100,
                      "season_hit": ((q.base_up > 0.5) == up).mean() * 100, "up_share": up.mean() * 100, "brier_up": b(q.p_up, up), "brier_up_base": b(q.base_up, up),

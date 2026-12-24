@@ -40,7 +40,7 @@ def text_of(raw: bytes) -> str:
 
 def posts(text: str) -> list[tuple[str, str]]:
     """목록 한 쪽의 (글 번호, 올린 날)."""
-    return re.findall(r"fnBbsEdit\('(\d+)'\).*?<td class=\"\">(\d{4}-\d\d-\d\d)</td>", text, flags=re.S)
+    return re.findall(r"fnBbsEdit\('(\d+)'\).*?<td class=\"\">(\d{4}-\d\d-\d\d)</td>", text, flags=re.DOTALL)
 
 
 def get(out: Path, first: str, last: str) -> None:
@@ -93,7 +93,7 @@ def parse(text: str, posted: str) -> list[dict]:
         return got
 
     body, rows = lines[head + 1:head + 50], []
-    where = lambda pat, start=0: next((i for i in range(start, len(body)) if re.search(pat, body[i])), None)  # noqa: E731
+    where = lambda pat, start=0: next((i for i in range(start, len(body)) if re.search(pat, body[i])), None)
     seen = {"pork_all": (where(r"가격\(원\)"), r"두수\(두\)")}
     second = where(r"가격\(원\)", seen["pork_all"][0] + 1) if seen["pork_all"][0] is not None else None
     seen["pork"] = (second, r"두수\(두\)")

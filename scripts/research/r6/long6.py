@@ -19,12 +19,12 @@ import pandas as pd
 
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / "src"), *(str(HERE.parent / n) for n in ("r5", "r4", "r3", "r2"))]
-import judge6 as J  # noqa: E402
+import judge6 as J
 
-from farmprice.model import forecast as fc  # noqa: E402
-from farmprice.model import fruit as fr  # noqa: E402
-from farmprice.model.forecast import ym  # noqa: E402
-from farmprice.model.panel import build_panel, load_raw  # noqa: E402
+from farmprice.model import forecast as fc
+from farmprice.model import fruit as fr
+from farmprice.model.forecast import ym
+from farmprice.model.panel import build_panel, load_raw
 
 CROPS, STOCK = ("onion", "bulb", "clove", "apple", "pear"), ("beef", "pork")
 OLD_LAST = {"onion": 3, "bulb": 5, "clove": 5, "apple": 7, "pear": 7}
@@ -52,7 +52,7 @@ def deviations(p: pd.Series) -> pd.Series:
 def import_change(data_dir: Path) -> dict[str, pd.Series]:
     """원화 수입 단가의 1년 변화(최근 석 달 평균끼리). 통계가 다음 달 중순에 나와 한 달 민다. 사과·배는 수입이 없어 0."""
     t = pd.read_csv(data_dir / "factors/import.csv")
-    get = lambda i, f: (lambda g: pd.Series(g.value.to_numpy(float), pd.PeriodIndex(g.month, freq="M")))(t[(t["item"] == i) & (t.factor == f)])  # noqa: E731
+    get = lambda i, f: (lambda g: pd.Series(g.value.to_numpy(float), pd.PeriodIndex(g.month, freq="M")))(t[(t["item"] == i) & (t.factor == f)])
     fx, out = get("all", "원/달러 환율(월평균)"), {}
     for s, i in (("onion", "onion"), ("bulb", "garlic"), ("clove", "garlic"), ("beef", "beef"), ("pork", "pork")):
         c = np.log(get(i, "수입단가(전체)") * fx).rolling(3, min_periods=1).mean()
@@ -330,7 +330,7 @@ def proxies(data_dir: Path) -> dict[str, dict[str, pd.Series]]:
               "물가: 식료품 소비자물가": get("demand", "all", "소비자물가 식료품")}
     kill = pd.read_csv(data_dir / "raw/kmta/slaughter.csv")
     kill.index = pd.PeriodIndex(kill.month, freq="M")
-    yoy = lambda s: np.log(s) - np.log(s.shift(12))  # noqa: E731
+    yoy = lambda s: np.log(s) - np.log(s.shift(12))
     out = {s: dict(demand) for s in (*CROPS, *STOCK)}
     for s, i in (("onion", "onion"), ("bulb", "garlic"), ("clove", "garlic"), *zip(STOCK, STOCK)):
         out[s]["수입량"] = get("import", i, "수입량(전체)")
@@ -351,7 +351,7 @@ def oracle(d: pd.DataFrame, data_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame]
     for item, g in d.groupby("item", sort=False):
         g = g.dropna(subset=["actual"]).copy()
         year, month = g.goal.str[:4].astype(int), g.goal.str[5:].astype(int)
-        add = lambda name, pred, kind, note="", q=g, year=year: out.append({"item": item, "components": name, "kind": kind, "months": int(pred.notna().sum()), "years": year[pred.notna()].nunique(),  # noqa: E731, B023
+        add = lambda name, pred, kind, note="", q=g, year=year: out.append({"item": item, "components": name, "kind": kind, "months": int(pred.notna().sum()), "years": year[pred.notna()].nunique(),  # noqa: B023
                                                                 "oper_mape": J.ape(q.oper, q.actual)[pred.notna()].mean(), "mape": J.ape(pred, q.actual)[pred.notna()].mean(), "note": note})
         e = g.actual - g.oper
         add("(운영)", g.oper, "oper")

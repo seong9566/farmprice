@@ -132,7 +132,7 @@ def ready(src: Sources, item: str, cut: pd.Period) -> dict:
     on, late = (cut + 1).to_timestamp() + pd.Timedelta(days=2), cut - MONTH_LATE
     day = src.day_fx[:on - pd.Timedelta(days=FX_LATE)].to_numpy()
     fx = day[-20:].mean() - day[-83:-63].mean()
-    move = lambda s: s.get(late, np.nan) - s.get(late - 3, np.nan)  # noqa: E731
+    move = lambda s: s.get(late, np.nan) - s.get(late - 3, np.nan)
 
     def apart(cost: pd.Series) -> float:
         """국산가 − 원가가 앞선 36달 평균에서 벗어난 만큼."""
@@ -186,8 +186,8 @@ def predict(b: pd.DataFrame, src: Sources, variants: dict = VARIANTS) -> tuple[p
 def spoil(src: Sources, b: pd.DataFrame, cut: pd.Period) -> tuple[Sources, pd.DataFrame]:
     """기준일에 아직 모르는 값을 모두 엉뚱한 값으로 바꾼다. 유출 검사에 쓴다."""
     on, rng = (cut + 1).to_timestamp() + pd.Timedelta(days=2), np.random.default_rng(6)
-    bad = lambda s, last: s.where(s.index <= last, s + rng.normal(0, 1, len(s)))  # noqa: E731
-    each = lambda box, last: {k: bad(v, last) for k, v in box.items()}  # noqa: E731
+    bad = lambda s, last: s.where(s.index <= last, s + rng.normal(0, 1, len(s)))
+    each = lambda box, last: {k: bad(v, last) for k, v in box.items()}
     late = cut - MONTH_LATE
     s = replace(src, day_fx=bad(src.day_fx, on - pd.Timedelta(days=FX_LATE)), eu=bad(src.eu, on - pd.Timedelta(days=EU_LATE)), fx=bad(src.fx, late),
                 world=each(src.world, late), feed=bad(src.feed, late), cost=each(src.cost, late), price=each(src.price, cut))
@@ -291,7 +291,7 @@ def monthly_table(data_dir: Path, new: Path) -> pd.DataFrame:
     for name, s in pink(new).items():
         add(f"WB {name}", s, "달러/kg" if name == "Beef" else "달러/톤", "세계은행 Pink Sheet", 2)
     pig, cow = eu_week(new, "pigmeat"), eu_week(new, "beef")
-    mid = lambda t: (t.end - pd.Timedelta(days=3)).dt.to_period("M")  # noqa: E731
+    mid = lambda t: (t.end - pd.Timedelta(days=3)).dt.to_period("M")
     for state, g in pig.groupby("memberStateCode"):
         add(f"{state} 돼지 E등급", g.price.groupby(mid(g)).mean(), "유로/100kg", "EU agridata", EU_LATE)
     for code, g in cow[cow.productCode.isin(["AR3", "DO3"])].groupby("productCode"):

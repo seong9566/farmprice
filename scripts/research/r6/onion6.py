@@ -17,13 +17,21 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent))
-import judge6 as J  # noqa: E402
-from long6 import SIMPLE, Formula, deviations, load, pull, summary, switch_dates  # noqa: E402
+import judge6 as J
+from long6 import (
+    SIMPLE,
+    Formula,
+    deviations,
+    load,
+    pull,
+    summary,
+    switch_dates,
+)
 
-from farmprice.model import forecast as fc  # noqa: E402
-from farmprice.model.forecast import ym  # noqa: E402
-from farmprice.model.panel import build_panel, load_raw  # noqa: E402
-from farmprice.model.weekly import daily_wholesale  # noqa: E402
+from farmprice.model import forecast as fc
+from farmprice.model.forecast import ym
+from farmprice.model.panel import build_panel, load_raw
+from farmprice.model.weekly import daily_wholesale
 
 THETA, START, UNIT, CARRY = (0.25, 0.5, 1.0, 2.0, 4.0, np.inf), 1.0, 0.3, fc.CARRY["onion"]
 CUTS, UPDATES, FRESH = (11, 12, 1, 2, 3), (12, 1, 2), 4
@@ -184,7 +192,7 @@ def april(g: pd.DataFrame, methods: list[str], long: pd.DataFrame, day: pd.DataF
     """year년 4월 예측을 달마다(갱신) 그리고 최근 7일 가격으로 매주 다시 낸 값. 끝의 실제 가격은 채점에만 쓴다."""
     goal, rows = ym(year, 4), []
     actual = float(np.exp(series[goal]))
-    add = lambda when, stage, m, v: rows.append({"known_until": when, "stage": stage, "method": m, "price": float(np.exp(v)), "actual": actual, "error_pct": (float(np.exp(v)) / actual - 1) * 100})  # noqa: E731
+    add = lambda when, stage, m, v: rows.append({"known_until": when, "stage": stage, "method": m, "price": float(np.exp(v)), "actual": actual, "error_pct": (float(np.exp(v)) / actual - 1) * 100})
     one = long[(long["item"] == "onion") & (long.goal == str(goal))].iloc[0]
     for m in long.columns[long.columns.get_loc("oper"):]:
         add(f"{year - 1}-11", "12월 초(구조 비교)", m, one[m])
@@ -233,7 +241,7 @@ def elasticity_by_phase(model: fc.CropModel) -> pd.DataFrame:
     """구간별 탄력성. 전 기간과, 한 해씩 뺐을 때의 폭."""
     out = []
     for phase, words in (("next", "저장기 1~3월"), ("early", "수확 초 4~6월"), ("main", "저장·출하기 7~12월")):
-        year_of = lambda m, phase=phase: m.year - (phase == "next")  # noqa: E731
+        year_of = lambda m, phase=phase: m.year - (phase == "next")
         p = model.prices
         each = {y: model.elasticity(p[[year_of(m) != y for m in p.index]], phase, 9999) for y in range(2013, 2027)}
         out.append({"phase": words, "elasticity": model.elasticity(p, phase, 9999), "min_leave_one_out": min(each.values()), "max_leave_one_out": max(each.values()), "most_influential_year": max(each, key=lambda y: abs(each[y] - model.elasticity(p, phase, 9999)))})

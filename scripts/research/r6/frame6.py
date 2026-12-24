@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from functools import lru_cache
+from functools import cache
 from pathlib import Path
 
 import numpy as np
@@ -88,9 +88,9 @@ class Prices:
         now = n > t - day.day
         if len(x) < 20 or not now.any():
             return None
-        mean = lambda v: float(np.log(np.exp(v).mean()))  # noqa: E731
-        back = lambda k: x[n > t - k]  # noqa: E731
-        ago = lambda k: float(x[n <= t - k][-1]) if (n <= t - k).any() else np.nan  # noqa: E731
+        mean = lambda v: float(np.log(np.exp(v).mean()))
+        back = lambda k: x[n > t - k]
+        ago = lambda k: float(x[n <= t - k][-1]) if (n <= t - k).any() else np.nan
         g, gh = x[now], h[now]
         p, last = np.exp(g), float(x[-1])
         near = np.average(p[-3:], weights=gh[-3:])
@@ -100,14 +100,14 @@ class Prices:
                 "vol": float(np.std(np.diff(x[-21:]), ddof=1)), "from_start": float(g[-1] - g[0]), **{f"chg{k}": last - ago(k) for k in (3, 7, 14, 30)}}
 
 
-@lru_cache(maxsize=None)
+@cache
 def left_after(day: pd.Timestamp) -> int:
     import official as O
 
     return O.days_left(day)
 
 
-@lru_cache(maxsize=None)
+@cache
 def calendar(day: pd.Timestamp) -> dict:
     """기준일마다 미리 아는 달력: 목표까지 남은 날, 평일 공휴일이 이틀 넘게 몰린 연휴의 앞 7일·뒤 3일."""
     import official as O

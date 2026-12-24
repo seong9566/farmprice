@@ -21,9 +21,14 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parents[3] / "src"))
-from farmprice.collectors.base import data_go_kr_items  # noqa: E402
-from farmprice.collectors.ekape import BASE  # noqa: E402
-from farmprice.httpclient import ApiError, ClientError, Request, fetch_json  # noqa: E402
+from farmprice.collectors.base import data_go_kr_items
+from farmprice.collectors.ekape import BASE
+from farmprice.httpclient import (
+    ApiError,
+    ClientError,
+    Request,
+    fetch_json,
+)
 
 KEY = "DATA_GO_KR_SERVICE_KEY"
 # 공식 월 가격과 같은 정의. 바꾸면 이미 받은 날과 섞이므로 고정한다

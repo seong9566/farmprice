@@ -7,14 +7,14 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts/research/r6"))
-import fetch_kmta_week as W  # noqa: E402
-import intl6 as I  # noqa: E402
+import fetch_kmta_week as W
+import intl6 as I
 
 
 def made():
     rng = np.random.default_rng(0)
     months, days = pd.period_range("2005-01", "2022-12", freq="M"), pd.bdate_range("2005-01-01", "2022-12-31")
-    walk = lambda index, size: pd.Series(rng.normal(0, size, len(index)).cumsum(), index)  # noqa: E731
+    walk = lambda index, size: pd.Series(rng.normal(0, size, len(index)).cumsum(), index)
     price = {i: walk(months, 0.04) + 8 for i in ("pork", "beef")}
     src = I.Sources(day_fx=walk(days, 0.004) + 7, eu=walk(pd.date_range("2005-01-02", "2022-12-25", freq="W"), 0.01), fx=walk(months, 0.01) + 7,
                     world={i: walk(months, 0.03) for i in price}, feed=walk(months, 0.03), cost={i: walk(months, 0.03) + 8 for i in price}, price=price)
@@ -27,7 +27,7 @@ def test_fx_adj_does_not_see_the_future_but_sees_the_past():
     b, src = made()
     few = {"fx_adj": I.VARIANTS["fx_adj"], "all": I.VARIANTS["all"]}
     cut = pd.Period("2018-04", freq="M")
-    pick = lambda d: d[d.cut == cut][list(few)].to_numpy(float)  # noqa: E731
+    pick = lambda d: d[d.cut == cut][list(few)].to_numpy(float)
     d = pick(I.predict(b, src, few)[0])
     assert np.isfinite(d).all()
     bad, spoiled = I.spoil(src, b, cut)

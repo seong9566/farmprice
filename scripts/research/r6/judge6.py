@@ -14,8 +14,8 @@ import pandas as pd
 
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE.parent / n) for n in ("r5", "r4", "r3", "r2")]
-import judge5 as J5  # noqa: E402
-from judge5 import CROPS, LIVESTOCK, ape, bh, holm, tail  # noqa: E402
+import judge5 as J5
+from judge5 import CROPS, LIVESTOCK, ape, bh, holm, tail
 
 
 def mape(d: pd.DataFrame, c: str) -> float:

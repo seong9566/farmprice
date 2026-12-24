@@ -9,7 +9,7 @@ import pytest
 import requests
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts/research/r6"))
-import fetch_ekape6 as F  # noqa: E402
+import fetch_ekape6 as F
 
 KEY = "secret-key"
 SPAN = ("2024-01-02", "2024-01-05")

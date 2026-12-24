@@ -18,8 +18,8 @@ import pandas as pd
 
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "r5")]
-import fetch_kmta_daily as K  # noqa: E402
-import intl6 as I  # noqa: E402
+import fetch_kmta_daily as K
+import intl6 as I
 
 LAGS, MIN_DAYS, MIN_LEARN = 4, 10, 36
 HOLD = {"pork": ("2022-08", "2025-01"), "beef": ("2023-01", "2025-12")}  # holdout6가 한 번만 채점할 구간. 여기서 신호를 재지 않는다
@@ -202,7 +202,7 @@ def proxy(data_dir: Path, dl: Path) -> pd.DataFrame:
             guess = np.array([(z[:k] @ y[:k]) / (z[:k] @ z[:k] * (1 + 24 / k)) * z[k] if k >= 24 else np.nan for k in range(len(z))])
             ok = np.isfinite(guess)
             act = g.actual.reindex(t.index).to_numpy()
-            err = lambda p: float(np.mean(np.abs(np.exp(p - act[ok]) - 1)) * 100)  # noqa: E731
+            err = lambda p: float(np.mean(np.abs(np.exp(p - act[ok]) - 1)) * 100)
             base = g.oper.reindex(t.index).to_numpy()
             rows.append({"item": item, "signal": name, "months": len(t), "corr_with_oper_error": np.corrcoef(z, y)[0, 1], "corr_with_price_change": np.corrcoef(t[name], t.y + t.jump)[0, 1],
                          "tested": int(ok.sum()), "oper_mape": err(base[ok]), "corrected_mape": err((base + guess)[ok])})
