@@ -485,10 +485,11 @@ def reproduction(out: Path, bundle: Path, code: str, tests: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for r in ("r2", "r3", "r4"):
         (folder / r).mkdir(exist_ok=True)
-        used = ("daily.py", "short_term.py", "krei_reports.py", "fetch_krei.py") if r == "r2" else ("judge3.py", "monthly_mix.py", "operational.py", "live.py", "periods.py", "registry.py") if r == "r3" else None
+        used = ("daily.py", "judge.py", "short_term.py", "krei_reports.py", "fetch_krei.py") if r == "r2" else ("judge3.py", "livestock_r3.py", "monthly_mix.py", "operational.py", "live.py", "periods.py", "registry.py") if r == "r3" else None
         for path in sorted((ROOT / "scripts/research" / r).glob("*.py")):
             if used is None or path.name in used:
                 shutil.copy(path, folder / r / path.name)
+    shutil.copy(ROOT / "scripts/research/r4/report4_text.md", folder / "r4")
     shutil.copytree(ROOT / "src/farmprice/model", folder / "production_model", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(ROOT / "tests/test_research_r4.py", folder / "test_research_r4.py")
     base = (ROOT / "docs/research/round3/requirements-r3.txt").read_text(encoding="utf-8")
@@ -540,6 +541,7 @@ python R/revision.py score --data-dir data --out out
 python R/storage_sim.py --out out
 python R/collect4.py --out out                                    # 실험 기록과 요약
 python R/bundle4.py docs --results out
+python R/report4.py --results out                                 # 통합 보고서
 python R/live4.py snapshot --data-dir data --out out              # 실전 기록
 python R/live4.py score --data-dir data
 pytest -q tests/test_research_r4.py
@@ -578,6 +580,9 @@ def verify(target: Path, folder: Path) -> list[str]:
         if run.returncode:
             raise SystemExit("재계산 결과가 다릅니다\n" + run.stdout[-500:] + run.stderr[-500:])
         done.append("재계산 스크립트: 기대값과 같음")
+        for script in ("now", "short", "monthly4", "live4"):  # 묶음 안의 코드만으로 불러와지는가(farmprice 패키지는 설치돼 있어야 한다)
+            subprocess.run([sys.executable, str(root / f"reproduction/source/r4/{script}.py"), "--help"], capture_output=True, check=True)
+        done.append("묶음 안의 주요 스크립트: 불러오기 됨")
         keys = {"yearahead_predictions": ["품목", "데이터 마감일", "목표 시작일"], "monthly_predictions": ["품목", "데이터 마감일", "목표 시작일"], "daily_predictions": ["품목", "예측 생성일", "예측 대상"],
                 "remaining_month_predictions": ["품목", "예측 생성일", "예측 대상"], "direction_predictions": ["품목", "예측 생성일", "예측 대상", "모델"],
                 "seasonal_baseline_predictions": ["품목", "예측 생성일", "예측 대상"], "seasonal_deviation_predictions": ["품목", "아는 마지막 달", "목표 달"],
