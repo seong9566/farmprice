@@ -127,7 +127,7 @@ def data(results: Path, out: Path, code: str) -> None:
     v = v[v.p_logit.notna() & (v.month >= "2017")]
     save(pd.DataFrame({"품목": v.series.map(KO), "아는 마지막 달": v.cut, "목표 달": v.month, "거리(월)": v.h, "기준 가격": np.exp(v["last"]).round(1), "실제 가격": np.exp(v.actual).round(1),
                        "계절 규칙 예측가격": np.exp(v.season).round(1), "이탈 후보 예측가격": np.exp(v.gate).round(1), "이탈 확률": v.p_logit.round(4), "계절이 틀림": v.broken,
-                       **{c: v[c].round(4) for c in ("now_vs_normal", "chg1", "chg3", "chg12", "vol12", "slaughter_yoy", "imports_yoy", "stock_yoy")}}), "seasonal_deviation_predictions")
+                       **{c: v[c].round(4) for c in ("now_vs_normal", "chg1", "chg3", "chg12", "vol12", "imports_yoy")}}), "seasonal_deviation_predictions")
 
     ledger = pd.DataFrame(L3.read(DOCS / "experiments_r4.jsonl"))
     flat = ledger.assign(**{c: ledger[c].map(lambda x: json.dumps(x, ensure_ascii=False) if isinstance(x, (dict, list)) else x) for c in ledger})
@@ -167,6 +167,7 @@ MISSING = """# 넣지 못한 것과 까닭
 | 통마늘 일별 예측 | 없음 | 통마늘은 월별 자료만 있다 |
 | 일별 원자료, 월보 PDF | 없음 | 원자료는 제공처에서 받아야 한다(`reports/NEW_DATA_SOURCES.md`). 월보에서 뽑은 면적·단수 숫자만 넣었다 |
 | 다봄(ekapepia.com) 가격, 정산정보 원자료 | 없음 | 이용 조건상 제3자 제공을 하지 않는다. 4차 계산에는 쓰지 않았다 |
+| 도축 마릿수, 돼지고기 재고 | 없음 | 협회의 재배포 조건을 확인하지 못해 원값과 전년 대비 값을 모두 뺐다. `seasonal_deviation_predictions.csv`의 예측에는 쓰였다 |
 | 위성 식생지수 | 없음 | 생산량을 완벽히 알아도 2022~2026년 오차가 줄지 않아 시작하지 않았다(보고서 6절) |
 | 수출국 선적 통계 | 없음 | 미래의 실제 수입량을 알아도 돼지·한우 오차가 줄지 않아 모으지 않았다(보고서 6절) |
 | 시계열 기반 모델의 가중치 | 없음 | 크고 따로 받을 수 있다. 예측값은 `monthly_predictions.csv`에 있다 |
