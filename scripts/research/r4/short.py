@@ -1,6 +1,6 @@
 """R4-SHORT, R4-SPACE: 다음 달·두 달·석 달 평균(공식 월평균)과 7일·30일 예측.
 
-    python scripts/research/r4/short.py --data-dir data --out data/processed/research-r4   # 약 3분. now.py가 만든 oper4.parquet을 쓴다
+    python scripts/research/r4/short.py --data-dir data --out data/processed/research-r4   # 약 4분. now.py가 만든 oper4.parquet을 쓴다
 
 계획은 docs/research/round4/RESEARCH_PLAN_R4.md. 해마다 1월 1일에, 그때까지 정답이 나온 자료로만 다시 배운다.
 """
@@ -27,7 +27,8 @@ from scipy.optimize import nnls  # noqa: E402
 FIRST = 2013
 MONTHS = {"next_calendar_month": 1, "month_2": 2, "month_3": 3}
 DAILY = ("d7", "d30", "avg7", "avg30")
-SPAN = {"next_calendar_month": 30, "month_2": 60, "month_3": 90, "d7": 7, "d30": 30, "avg7": 7, "avg30": 30}
+EXTRA = ("d1", "d3", "d14")  # 기간별 표에만 쓴다. 통과할 수 없다(계획 덧붙임 1)
+SPAN = {"next_calendar_month": 30, "month_2": 60, "month_3": 90, "d7": 7, "d30": 30, "avg7": 7, "avg30": 30, "d1": 1, "d3": 3, "d14": 14}
 SPACE = ("d7", "d30", "next_calendar_month")
 WEEKS = 12
 
@@ -148,7 +149,7 @@ def score(d: pd.DataFrame) -> pd.DataFrame:
         methods = [c for c in d if c not in skip and g[c].notna().any()]
         bases = ["oper", "last"] if monthly else ["last"]
         for scope, part in (("refresh", g[g.refresh]), ("every_day", g)):
-            judged = scope == ("refresh" if monthly else "every_day")
+            judged = scope == ("refresh" if monthly else "every_day") and target not in EXTRA
             rows.append(J.judge(part, methods, bases, "stack" if judged else None, SPAN[target]).assign(item=item, target=target, scope=scope, bundle="R4-SHORT"))
         if target in SPACE:
             rows.append(J.judge(g[g.refresh] if monthly else g, ["city_ridge"], ["last", "ridge"], "city_ridge", SPAN[target]
