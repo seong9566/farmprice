@@ -1,0 +1,34 @@
+# 예약 실행 예시. 등록하지 않았다(.github/workflows에 두지 않으면 돌지 않는다). 등록은 현성의 승인이 필요하다.
+# 자료는 공개 화면 자동 갱신(farmprice refresh)이 쓰는 수집 명령과 Secrets를 그대로 쓴다. 축평원 하루 한도를 나눠 쓰므로 축산 일별은 받지 않는다.
+name: r4-live
+on:
+  schedule:
+    - cron: "37 9 * * 1-5" # 평일 18:37 KST, 그날 조사가 올라온 뒤
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: r4-live
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -e . -r docs/research/round4/requirements-r4.txt
+      - name: 자료 받기
+        run: farmprice refresh && farmprice refresh-fruit
+        env:
+          DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+          KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
+      # 월 예측표는 새 달 가격이 나온 날에만 다시 만든다. 그날은 Chronos-2(requirements-r3.txt에 있음)를 받아 돌린다
+      - run: python scripts/research/r4/live4.py build --data-dir data --out out
+      - run: python scripts/research/r4/live4.py snapshot --data-dir data --out out
+      - run: python scripts/research/r4/live4.py score --data-dir data
+      - run: python scripts/research/r4/live4.py status
+      - run: python scripts/research/r4/live4.py verify
+      - name: 바뀐 기록만 커밋
+        run: |
+          git config user.name github-actions && git config user.email github-actions@users.noreply.github.com
+          git add docs/research/round4/live && git diff --cached --quiet || (git commit -m "4차 실전 예측 기록" && git push)

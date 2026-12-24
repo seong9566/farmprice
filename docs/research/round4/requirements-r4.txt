@@ -1,0 +1,5 @@
+# 4차 연구를 돌린 환경(파이썬 3.13)
+-r ../round3/requirements-r3.txt
+holidays==0.111
+pymupdf==2.3
+# 시계열 기반 모델은 따로 둔 환경에서만 돌린다(fm.py): chronos-forecasting 3.0.0, timesfm 3.0.2, toto-2 2.0.0, torch 2.15(CPU)
