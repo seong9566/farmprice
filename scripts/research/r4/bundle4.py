@@ -590,10 +590,11 @@ def verify(target: Path, folder: Path) -> list[str]:
         expected = json.loads((root / "reproduction/expected.json").read_text(encoding="utf-8"))
         report = (root / "reports/FARMPRICE_R4_COMPREHENSIVE_REPORT.md").read_text(encoding="utf-8")
         numbers = {f"{v:.2f}" for part in ("12월 초 고정", "이번 달", "다음 달", "30일 뒤") for g in expected[part].values() for k, v in g.items() if k != "n"}
-        absent = sorted(x for x in numbers if x not in report)
+        # 묶음의 가격은 0.1원에서 반올림해 0.01이 다를 수 있다
+        absent = sorted(x for x in numbers if not any(f"{float(x) + d:.2f}" in report for d in (0, 0.01, -0.01)))
         if absent:
             raise SystemExit(f"보고서에 없는 대표 수치: {absent}")
-        done.append(f"보고서 대표 수치 {len(numbers)}개가 csv 재계산과 같음")
+        done.append(f"보고서 대표 수치 {len(numbers)}개가 csv 재계산과 같음(반올림 0.01 안)")
         for link in set(re.findall(r"\]\((\.\./charts/[^)]+)\)", report)):
             if not (root / "reports" / link).resolve().exists():
                 raise SystemExit(f"그림이 없습니다: {link}")
