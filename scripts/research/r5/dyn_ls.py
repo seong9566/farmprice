@@ -31,6 +31,9 @@ Q_SHARE = (0.35, 0.65, 0.9)
 MID = {"pork": ("2015-02-01", "2019-06-30"), "beef": ("2015-03-01", "2022-12-31")}  # 축평원 '전체'(돼지는 박피, 소는 육우를 함께 셈)를 쓰는 구간
 
 
+START = "2010-10-01"  # 운영 예측을 되살릴 수 있는 첫 달 바로 앞. 이보다 앞선 일별은 받아만 두고 이번 채점에는 쓰지 않는다
+
+
 def daily(args, item: str) -> pd.DataFrame:
     """세 구간을 잇되 값은 섞지 않는다. old는 협회 화면(돼지 탕박, 한우 전체), mid는 축평원 '전체', new는 축평원 공식 정의(돼지 탕박, 한우 거세).
 
@@ -41,7 +44,7 @@ def daily(args, item: str) -> pd.DataFrame:
     first, last = map(pd.Timestamp, MID[item])
     ekape = lambda folder, era: L3.series(L3.raw(folder / item), item)[["won", "heads"]].rename(columns={"won": "price"}).assign(era=era)  # noqa: E731
     old, mid = K.load(args.kmta, item).assign(era="old"), ekape(args.data_dir / "raw/ekape_auction", "mid")
-    old = old[(old.index < first) | (old.index > last)]
+    old = old[(old.index >= START) & ((old.index < first) | (old.index > last))]
     d = pd.concat([old, mid[(mid.index >= first) & (mid.index <= last)], ekape(args.new, "new")]).sort_index()
     usual = d.groupby("era").heads.transform(lambda h: h.rolling(60, min_periods=20).median().shift(1))
     return d[~(d.heads < SMALL * usual)]
@@ -55,7 +58,7 @@ def origins(d: pd.DataFrame) -> pd.DataFrame:
     for month in pd.period_range(d.index[0], d.index[-1], freq="M"):
         before = d[d.index < month.to_timestamp()]
         for on in DAYS:
-            day = month.to_timestamp() + pd.Timedelta(days=on - 1)
+            day = min(month.to_timestamp() + pd.Timedelta(days=on - 1), month.end_time.normalize())  # 31은 말일
             g = d[(d.index >= month.to_timestamp()) & (d.index <= day)]
             past = d[(d.index <= day) & (d.era == g.era.iloc[-1])] if len(g) else g
             if g.empty or len(past) < 20 or (day - g.index[-1]).days > STALE:
