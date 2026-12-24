@@ -42,6 +42,7 @@ def frames(args) -> tuple[pd.DataFrame, pd.DataFrame]:
     truth = ls[ls.k == 1].drop_duplicates(["item", "goal"]).set_index(["item", "goal"]).actual
     ls["month_actual"] = [truth.get((i, m), np.nan) for i, m in zip(ls["item"], ls.month)]
     cr = pd.read_parquet(args.out / "dyn_crops.parquet")
+    cr = cr[cr.same_kind]  # 품종이 바뀌는 달은 주 채점과 같이 뺀다(그 달의 4차 후보는 다른 품종 값이다)
     cr = cr.assign(base=cr["H_0.0"], x=cr["H_1.0"] - cr["H_0.0"], now=cr["last"], ref=cr.oper_live, livestock=False)
     return ls, cr
 
