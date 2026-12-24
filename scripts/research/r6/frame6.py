@@ -238,7 +238,7 @@ def main() -> None:
         ai_inputs(t, box).to_parquet(asked, index=False)
         return
     t["reanchor"] = reanchor(t, box, pd.read_parquet(answered))
-    t = pd.concat([t, crops(args)], ignore_index=True) if not args.week else t
+    t = pd.concat([t, crops(args)], ignore_index=True) if not args.week else t.assign(stack=np.nan, ridge=np.nan)
     t["known_at"] = known_at(pd.PeriodIndex(t.goal, freq="M"))
     t["origin"] = pd.PeriodIndex(t.month, freq="M").to_timestamp() + pd.to_timedelta(t.on - 1, unit="D")
     t.to_parquet(args.out / f"frame_{tag}.parquet", index=False)

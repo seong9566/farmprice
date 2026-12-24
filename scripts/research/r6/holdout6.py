@@ -20,9 +20,9 @@ METHODS = ["adapt_smooth", "fixed_share", "shock2", "S_last", "mtd_05", "S_mtd",
 
 
 def score(d: pd.DataFrame, base: str = "oper") -> pd.DataFrame:
-    rows, b = [], ape(d[base], d.actual)
+    rows, b = [], pd.Series(ape(d[base], d.actual), d.index)
     for m in METHODS:
-        e = ape(d[m], d.actual)
+        e = pd.Series(ape(d[m], d.actual), d.index)
         gain = e - b
         low, high = J5.block_ci(d.goal, gain.to_numpy())
         year = gain.groupby(d.goal.str[:4]).mean()
