@@ -123,3 +123,13 @@ def test_forecast_command_reports_missing_raw_data(tmp_path, monkeypatch, capsys
     assert main(["forecast", "--year", "2027"]) == 1
     assert "원본이 없습니다" in capsys.readouterr().err
     assert not (tmp_path / "processed").exists()
+
+
+def test_running_month_replaces_only_the_first_month(panel):
+    tested = fc.backtest(panel, 2026)
+    plain = fc.forecast(panel, 2027, tested)
+    out = fc.forecast(panel, 2027, tested, running={("onion", "wholesale"): np.log(1234.0)})
+    changed = (out["item"] == "onion") & (out.market == "wholesale") & (out.month == out.month.min())
+    assert out.mid[changed].tolist() == [1230]
+    assert out.mid[~changed].tolist() == plain.mid[~changed].tolist()
+    assert ((out.low <= out.mid) & (out.mid <= out.high)).all()

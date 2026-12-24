@@ -119,7 +119,8 @@ def cmd_fruit(args: argparse.Namespace, settings: Settings) -> int:
                   for i in fr.ITEMS}
         cut = refresh.fruit_cut(fruits, today)
         year = refresh.fruit_year(fruits, cut)
-        parts = [fr.web_tables(f, year, cut, refresh.fruit_recent(settings.data_dir, f, cut, today))
+        parts = [fr.web_tables(f, year, cut, refresh.fruit_recent(settings.data_dir, f, cut, today),
+                               refresh.fruit_running(settings.data_dir, f, cut, today))
                  for f in fruits.values()]
         tables = {name: pd.concat([p[name] for p in parts], ignore_index=True) for name in parts[0]}
         if not args.accept_changes:
@@ -144,10 +145,10 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
     out_dir = settings.data_dir / "processed"
     try:
         if args.command == "refresh":
-            panel, year, cut, moves = _refresh(args, settings)
+            panel, year, cut, moves, running = _refresh(args, settings)
             print(f"{cut} 가격까지 반영해 {year}년을 예측합니다")
         else:
-            panel, moves = build_panel(settings.data_dir), None
+            panel, moves, running = build_panel(settings.data_dir), None, None
         tables = {"monthly_panel": panel}
         if args.command == "forecast":
             year = args.year
@@ -156,7 +157,7 @@ def cmd_model(args: argparse.Namespace, settings: Settings) -> int:
                 cut = fc.check_cut(year, fc.pd.Period(args.as_of, freq="M"))
         if args.command != "panel":
             tested = fc.backtest(panel, year - 1, cut)
-            tables[f"forecast_{year}"] = fc.forecast(panel, year, tested, cut, moves)
+            tables[f"forecast_{year}"] = fc.forecast(panel, year, tested, cut, moves, running)
             tables[f"reasons_{year}"] = fc.reasons(panel, year, cut)
             tables[f"backtest_{year}"] = tested.round(
                 {c: 0 for c in tested.select_dtypes("float").columns})
@@ -210,8 +211,9 @@ def _refresh(args: argparse.Namespace, settings: Settings):
     if not args.accept_changes:
         refresh.check_against_published(panel, cut, args.published / "history.csv")
     moves = refresh.recent_moves(settings.data_dir, cut, today)
+    running = refresh.crop_running(settings.data_dir, panel, cut, today)
     # 화면의 지난 가격과 예측이 같은 달에서 이어지게 기준 달 뒤는 뺀다.
-    return panel[panel.month <= cut], year, cut, moves
+    return panel[panel.month <= cut], year, cut, moves, running
 
 
 def cmd_sources(settings: Settings) -> int:

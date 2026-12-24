@@ -280,10 +280,12 @@ def interval_coverage(tested: pd.DataFrame) -> pd.DataFrame:
 
 def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
              cut: pd.Period | None = None,
-             moves: dict[tuple[str, str], float] | None = None) -> pd.DataFrame:
+             moves: dict[tuple[str, str], float] | None = None,
+             running: dict[tuple[str, str], float] | None = None) -> pd.DataFrame:
     """중간값과 낮은값·높은값(원/kg, 10원 단위).
 
     moves는 (품목, 시장)별로 cut 다음 달의 최근 가격이 cut보다 오른 정도(로그). 있으면 그 가격에서 출발한다.
+    running은 cut 다음 달의 평균 어림(로그, weekly.month_so_far). 있으면 그 달 값만 이것으로 바꾼다.
     """
     cut = cut or first_cut(year)
     spread = _spread(tested)
@@ -297,6 +299,8 @@ def forecast(panel: pd.DataFrame, year: int, tested: pd.DataFrame,
                 now += move
                 part["log_price"] = restart(part, item, cut, now)
             part["log_price"] = keep_near(part, part.log_price, now)
+            if (item, market) in (running or {}):
+                part.loc[part.h == 1, "log_price"] = running[item, market]
             frames.append(part)
     df = pd.concat(frames, ignore_index=True)
     width = np.array([spread[key] for key in zip(df["item"], df.market, df.season)])

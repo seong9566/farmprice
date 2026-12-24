@@ -101,3 +101,45 @@ def test_forecast_uses_the_recent_price_for_this_and_next_month(monkeypatch):
         out = fc.forecast(panel, 2027, tested, cut, moves)
         mid = out[out.market == "wholesale"].mid.tolist()
         assert mid[:2] == [now, now] and mid[2] != now
+
+
+def _wholesale(rows):
+    """(날짜, 품종, 도시, kg 가격) 목록을 일별 도매가 표로 만든다."""
+    return pd.DataFrame({"key": [f"{v}|{c}" for _, v, c, _ in rows], "date": pd.to_datetime([d for d, *_ in rows]),
+                         "p": np.log([float(p) for *_, p in rows])})
+
+
+def test_month_so_far_adds_seen_days_and_fills_the_rest_with_the_last_price():
+    # 2026-12-15까지 조사 두 번(100, 130), 남은 평일 12일은 130으로 본다
+    rows = [(d, "양파", c, p) for c in weekly.CITIES for d, p in (("2026-12-01", 100), ("2026-12-15", 130))]
+    rows += [("2026-12-16", "양파", c, 999) for c in weekly.CITIES]  # 기준일 뒤 가격은 쓰지 않는다
+    rows += [("2026-12-15", "양파", "9999", 5000)]  # 월평균에 없는 도시
+    value = weekly.month_so_far(_wholesale(rows), date(2026, 12, 15))
+    assert value == pytest.approx(np.log((100 + 130 + 12 * 130) / 14))
+
+
+def test_month_so_far_equals_the_monthly_mean_when_the_month_is_over():
+    rows = [(d, v, c, p) for c in weekly.CITIES for d, v, p in
+            (("2026-04-01", "양파", 100), ("2026-04-02", "양파", 200), ("2026-04-28", "햇양파", 300), ("2026-04-29", "햇양파", 500),
+             ("2026-04-30", "햇양파", 400))]
+    # 품종마다 그달 평균을 낸 뒤 평균한다: (150 + 400) / 2
+    assert weekly.month_so_far(_wholesale(rows), date(2026, 4, 30)) == pytest.approx(np.log(275))
+
+
+def test_month_so_far_stops_filling_a_variety_whose_survey_ended():
+    days = ("2026-04-20", "2026-04-21", "2026-04-22")
+    rows = [("2026-04-01", "양파", c, 100) for c in weekly.CITIES] + [(d, "햇양파", c, 300) for c in weekly.CITIES for d in days]
+    # 묵은 양파는 100 그대로, 햇양파만 남은 날을 채운다
+    assert weekly.month_so_far(_wholesale(rows), date(2026, 4, 22)) == pytest.approx(np.log(200))
+
+
+def test_month_so_far_needs_every_city():
+    rows = [("2026-12-01", "양파", c, 100) for c in weekly.CITIES[:4]]
+    assert weekly.month_so_far(_wholesale(rows), date(2026, 12, 8)) is None
+    assert weekly.month_so_far(_wholesale(rows), date(2027, 1, 8)) is None
+
+
+@pytest.mark.parametrize("today, upto", [
+    (date(2026, 12, 8), None), (date(2026, 12, 16), date(2026, 12, 15)), (date(2027, 1, 3), date(2026, 12, 31))])
+def test_last_day_is_the_reference_day_or_the_month_end(today, upto):
+    assert weekly.last_day(ym("2026-11"), today) == upto

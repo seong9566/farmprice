@@ -88,3 +88,11 @@ def test_recent_price_needs_every_city():
             for day in (10, 20) if not (month == 12 and c == 4)]
     day = pd.DataFrame(rows, columns=["city", "date", "p"])
     assert fr.recent_price(day, 22).to_dict() == {ym(2026, 11): pytest.approx(8.2)}
+
+
+def test_running_month_replaces_only_the_first_month(fruit):
+    cut = ym(2023, 11)
+    plain = fr.web_tables(fruit, 2024, cut)["fruit_forecast"]
+    out = fr.web_tables(fruit, 2024, cut, running=np.log(4321.0))["fruit_forecast"]
+    assert out.mid.iloc[0] == 4320 and out.low.iloc[0] <= 4320 <= out.high.iloc[0]
+    assert out.mid.iloc[1:].tolist() == plain.mid.iloc[1:].tolist()

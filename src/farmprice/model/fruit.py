@@ -211,14 +211,18 @@ def _whole(log: pd.Series) -> pd.Series:
     return np.exp(log).round().astype(int)
 
 
-def web_tables(fruit: Fruit, year: int, cut: pd.Period, now: float | None = None) -> dict[str, pd.DataFrame]:
+def web_tables(fruit: Fruit, year: int, cut: pd.Period, now: float | None = None,
+               running: float | None = None) -> dict[str, pd.DataFrame]:
     """cut 가격까지 알고 그해 12월까지 예측한 결과와, 화면에 함께 보일 지난 가격·성적·생산량.
 
     now(로그)는 cut 다음 달의 최근 7일 도매가다. 있으면 그 가격에서 출발한다.
+    running(로그)은 cut 다음 달의 평균 어림(weekly.month_so_far)이다. 있으면 그 달 값만 이것으로 바꾼다.
     """
     item, method = fruit.item, METHOD[fruit.item]
     tested = backtest(fruit, year - 1, (method,))
     future = fruit.predict(year, cut, (method,)) if now is None else weekly_predict(fruit, year, cut, now, method)
+    if running is not None:
+        future.loc[future.h == 1, method] = running
     limit = width(tested, method, QUANTILE)
     shift = np.array([limit[k] for k in zip(future.stored, future.h > 3)])
     past = fruit.prices[(fruit.prices.index >= FIRST_MONTH) & (fruit.prices.index <= cut)]
