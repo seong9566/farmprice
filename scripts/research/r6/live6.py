@@ -7,7 +7,7 @@
 
 규칙: 시각은 모두 Asia/Seoul. 자료를 쓸 수 있게 된 때(data_available_at)보다 먼저 만든 예측은 거절한다. 입력과 모델이 앞 기록과 같으면 새 예측으로 적지 않는다.
 정답이 결측이거나 공개일 전이면 채점하지 않는다. 정답이 나중에 고쳐지면 앞 채점을 지우지 않고 revision을 올려 덧붙인다.
-줄의 해시 사슬과 HEAD.json(줄 수와 마지막 해시)을 함께 봐서 고침, 가운데 지움, 끝줄 지움을 모두 찾는다. 예약 실행은 등록하지 않았다.
+줄의 해시 사슬과 HEAD.json(줄 수와 마지막 해시)으로 고침, 가운데 지움, 끝줄 지움을 찾는다. HEAD.json까지 함께 고치면 못 잡으므로 마지막 방어는 원격 저장소의 커밋 이력이다. 예약 실행은 등록하지 않았다.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import pandas as pd
 
 ROOT, KST = Path(__file__).parents[3], ZoneInfo("Asia/Seoul")
 LIVE = ROOT / "docs/research/round6/live"
-CODE = ("frame6.py", "adapt6.py", "shock6.py", "score6.py")
+CODE = ("frame6.py", "adapt6.py", "shock6.py", "score6.py", "unc6.py")
 MODELS = ("oper", "last", "ma3", "ma7", "S_mtd", "mtd_05", "S_last", "reanchor", "stack", "adapt_smooth", "fixed_share")
 ROLE = {"oper": "champion", "last": "baseline", "ma3": "baseline", "ma7": "baseline"}
 DEFINITION = {"pork": "돼지 탕박 경락가(제주 제외) 월평균, 원/kg. 정육점 매입가가 아님", "beef": "한우 거세 경락가 월평균, 원/kg. 정육점 매입가가 아님"}

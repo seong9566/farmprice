@@ -3,6 +3,7 @@
     python scripts/research/r6/buy6.py --out out/r6      # 약 1분. purchase_simulations.csv, purchase_fix.csv
 
 값은 경락가(도매시장 경매 값)이고 정육점 매입가가 아니다. 실제 매입 단가·운임·폐기 기록이 없어 비용은 모두 가정(ASSUME)이다. 결과는 실측 절감액이 아니다.
+독립 감사 뒤에 주말 재고, 주문 단위 올림, 계절 규칙을 고친 판이다(R5_EXTERNAL_REVIEW_FIXES.md·INDEPENDENT_AUDIT.md).
 결정은 그날까지의 가격과 예측으로 하고, 값은 다음 거래일 경락가로 치른다. 과거 평균 오차는 정답 공개일(known_at)이 결정일 이전인 것만 쓴다.
 """
 
@@ -16,11 +17,11 @@ import numpy as np
 import pandas as pd
 
 INTEREST = 0.06 / 365
-# 하루 사용량을 1로 둔 가정. cap·safety는 며칠치, 나머지는 물건값에 대한 비율(하루), delivery는 배송 한 번이 하루치 물건값의 몇 배인지
+# 하루 사용량을 1로 둔 가정. cap·safety는 며칠치, 나머지는 물건값에 대한 비율(하루), delivery는 배송 한 번이 하루치 물건값의 몇 배인지, fresh일치를 넘겨 한 번에 사면 얼린 몫만큼 quality 손실
 ASSUME = {
-    "냉장 10일": {"cap": 10, "hold": 0.0005, "waste": 0.0010, "shrink": 0.0005, "quality": 0.0, "delivery": 0.05, "short": 0.20, "unit": 1},
-    "냉장 21일": {"cap": 21, "hold": 0.0005, "waste": 0.0010, "shrink": 0.0005, "quality": 0.0, "delivery": 0.05, "short": 0.20, "unit": 1},
-    "냉동 45일": {"cap": 45, "hold": 0.0008, "waste": 0.0002, "shrink": 0.0002, "quality": 0.03, "delivery": 0.05, "short": 0.20, "unit": 5},
+    "냉장 10일": {"cap": 10, "hold": 0.0005, "waste": 0.0010, "shrink": 0.0005, "quality": 0.0, "delivery": 0.05, "short": 0.20, "unit": 1, "fresh": 10},
+    "냉장 21일": {"cap": 21, "hold": 0.0005, "waste": 0.0010, "shrink": 0.0005, "quality": 0.0, "delivery": 0.05, "short": 0.20, "unit": 1, "fresh": 21},
+    "냉동 45일": {"cap": 45, "hold": 0.0008, "waste": 0.0002, "shrink": 0.0002, "quality": 0.03, "delivery": 0.05, "short": 0.20, "unit": 5, "fresh": 10},
 }
 FORECAST = {"9 운영 예측 기반": "oper", "10 5차 mtd_05 기반": "mtd_05", "11 6차 적응형 기반": "adapt_smooth", "11b 6차 Fixed Share 기반": "fixed_share", "11c 마지막 가격 절반 보정 기반": "S_last", "12 계절 규칙": "season_path"}
 PERIODS = {"2013-2016": ("2013-01", "2016-12"), "2017-2022.07": ("2017-01", "2022-07"), "2022.08~": ("2022-08", "2026-12"), "전체": ("2013-01", "2026-12")}
@@ -42,7 +43,7 @@ def simulate(days: pd.DatetimeIndex, price: np.ndarray, trade: np.ndarray, targe
     daily = a["hold"] + INTEREST + a["waste"] + a["shrink"]
     for t in range(len(days)):
         if trade[t] and order > 0:
-            value += order * price[t] * (1 + (a["quality"] if a["quality"] and order > 10 else 0.0)) + a["delivery"] * price[t]
+            value += order * price[t] * (1 + a["quality"] * max(0.0, order - a["fresh"]) / order) + a["delivery"] * price[t]
             stock, order, orders = stock + order, 0.0, orders + 1
         if stock >= 1:
             cost[t] = value / stock
@@ -53,25 +54,27 @@ def simulate(days: pd.DatetimeIndex, price: np.ndarray, trade: np.ndarray, targe
         cost[t] += value * daily
         if target[t] >= 0:
             need = min(target[t], a["cap"]) - stock
-            order = np.floor(need / a["unit"]) * a["unit"] if need >= a["unit"] else 0.0
+            order = np.ceil(need / a["unit"] - 1e-9) * a["unit"] if need > 0 else 0.0  # 주문 단위로 올림하되 보관 한도를 넘기지 않는다
+            if stock + order > a["cap"]:
+                order = max(0.0, np.floor((a["cap"] - stock) / a["unit"]) * a["unit"])
     return cost, orders, short
 
 
 def targets(g: pd.DataFrame, a: dict) -> dict[str, np.ndarray]:
-    """전략마다 날마다의 목표 재고. next_gap은 다음 거래일까지의 날 수라 재고가 끊기지 않게 한다."""
+    """전략마다 날마다의 목표 재고. cover_day·cover_week는 다음 주문(내일 저녁·다음 주 저녁)이 들어오기 전날까지 쓸 양이라 주말과 휴일을 버틴다."""
     d, cap = g.index, a["cap"]
-    base = np.where(d.dayofweek == 0, 7 + 1, -1.0)
-    low = np.minimum(g.next_gap.to_numpy() + 1.0, cap)
-    keep = np.maximum(base, np.where(g.next_gap > 1, low, -1))
-    carry = a["hold"] + INTEREST + a["waste"] + a["shrink"] + a["quality"] / cap
+    low = np.minimum(g.cover_day.to_numpy(float), cap)
+    keep = np.where(d.dayofweek == 0, g.cover_week, -1.0)
+    keep = np.maximum(keep, np.where(g.cover_day > 1, low, -1))
+    carry = a["hold"] + INTEREST + a["waste"] + a["shrink"] + a["quality"] * max(0, cap - a["fresh"]) / cap / cap
     out = {"1 매일 구매": low, "2 주 1회 구매": keep, "3 월초 일괄 구매": np.where(d.day == 1, cap, keep), "4 월중 분할 구매": np.where(np.isin(d.day, (1, 11, 21)), min(cap, 11), keep)}
     drift = lambda c: ((g[c] - g.ma3) / g.to_goal_mid.clip(lower=10)).to_numpy()
     six = drift("adapt_smooth")
     margin = (published_mae(g, "adapt_smooth") / g.to_goal_mid.clip(lower=10)).to_numpy()
     out["5 하락 예상이면 미룸"] = np.where(six < 0, low, keep)
     out["6 상승 예상이면 미리 삼"] = np.where(six > carry, cap, keep)
-    out["7 예측구간을 넘을 때만"] = np.where(six - margin > carry, cap, np.where(six + margin < 0, low, keep))
-    out["8 품절 위험까지 고려"] = np.where(six > carry, cap, np.where(six < 0, np.minimum(low + 2, cap), np.maximum(keep, low + 2)))
+    out["7 과거 평균 오차를 넘을 때만"] = np.where(six - margin > carry, cap, np.where(six + margin < 0, low, keep))
+    out["8 품절 대비 이틀치 더 둠"] = np.where(six > carry, cap, np.where(six < 0, np.minimum(low + 2, cap), np.maximum(keep, low + 2)))
     for name, c in FORECAST.items():
         x = drift(c)
         out[name] = np.where(x > carry, cap, np.where(x < 0, low, keep))
@@ -96,8 +99,10 @@ def run(job: tuple) -> pd.DataFrame:
     g["price"] = np.exp(g["last"].ffill())
     trade = (g.date == g.index).to_numpy()
     left = np.flatnonzero(trade)
-    g["next_gap"] = [(left[left > t][0] - t) if (left > t).any() else 1 for t in range(len(g))]
-    g["season_path"] = g.ma3 + (g.normal if g.normal.notna().mean() > 0.9 else g.season) - (g.normal_now if "normal_now" in g else g.oper_now)
+    arrive = lambda t: left[min(np.searchsorted(left, t, side="right"), len(left) - 1)]
+    g["cover_day"] = [max(1, arrive(t + 1) - t - 1) for t in range(len(g))]
+    g["cover_week"] = [max(1, arrive(t + 7) - t - 1) for t in range(len(g))]
+    g["season_path"] = g.ma3 + g.season - g.oper_now  # 지난달 수준에서 계절만 움직였다고 본 다음 달 - 이번 달
     price, month = g.price.to_numpy(), g.month
     for scenario, a in ASSUME.items():
         t = targets(g, a)
@@ -108,13 +113,13 @@ def run(job: tuple) -> pd.DataFrame:
             use = (by["2 주 1회 구매"].index >= lo) & (by["2 주 1회 구매"].index <= hi)
             week, oper = by["2 주 1회 구매"][use], by["9 운영 예측 기반"][use]
             rng = np.random.default_rng(0)
-            pick = rng.integers(0, len(week) // 3 + 1, (2000, len(week) // 3 + 1))
+            blocks = (len(week) + 2) // 3
+            pick = rng.integers(0, blocks, (2000, blocks))
             for k, v in by.items():
                 m = v[use]
                 block = np.arange(len(m)) // 3  # 석 달 묶음 재표본
                 b = [pd.Series(x.to_numpy()).groupby(block).sum().to_numpy() for x in (m, oper)]
-                n = len(b[0])
-                s = 1 - b[0][pick % n].sum(1) / b[1][pick % n].sum(1)
+                s = 1 - b[0][pick].sum(1) / b[1][pick].sum(1)
                 rows.append({"item": item, "scenario": scenario, "period": period, "strategy": k, "months": int(use.sum()), "relative_cost": m.mean(), "saving_vs_weekly_pct": (1 - m.sum() / week.sum()) * 100,
                              "saving_vs_oper_pct": (1 - m.sum() / oper.sum()) * 100, "vs_oper_low": np.quantile(s, 0.05) * 100, "vs_oper_high": np.quantile(s, 0.95) * 100,
                              "worst_month_vs_weekly_pct": ((m / week - 1) * 100).max(), "orders_all": cost[k][1], "short_days_all": cost[k][2]})
@@ -122,7 +127,7 @@ def run(job: tuple) -> pd.DataFrame:
 
 
 def fixed(d: pd.DataFrame) -> pd.DataFrame:
-    """5차 규칙(22일에 다음 달 몫을 지금 살지)을 그대로 두고, 과거 오차의 시점만 고친 전후."""
+    """5차와 같은 규칙(22일에 다음 달 몫을 지금 살지)을 6차 표본에 쓰고 과거 오차의 시점만 고친 전후. 5차 원본 표본의 전후는 감사 기록에 있다."""
     rows = []
     t = d[(d.k == 1) & (d.on == 22) & d.actual.notna() & d.ma7.notna()].sort_values(["item", "month"])
     for item, g in t.groupby("item"):

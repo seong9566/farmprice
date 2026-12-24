@@ -93,7 +93,7 @@ def test_purchase_error_uses_only_published_goals():
 
 def test_purchase_pays_next_trading_day_price():
     buy6 = pytest.importorskip("buy6")
-    a = {"cap": 10, "hold": 0, "waste": -buy6.INTEREST, "shrink": 0, "quality": 0, "delivery": 0, "short": 0, "unit": 1}
+    a = {"cap": 10, "hold": 0, "waste": -buy6.INTEREST, "shrink": 0, "quality": 0, "delivery": 0, "short": 0, "unit": 1, "fresh": 10}
     days, price = pd.date_range("2026-01-01", periods=4), np.array([100.0, 200.0, 300.0, 400.0])
     cost, orders, _ = buy6.simulate(days, price, np.ones(4, bool), np.array([3.0, -1, -1, -1]), a)
     assert orders == 1 and cost.tolist() == pytest.approx([100, 200, 200, 200])
@@ -186,3 +186,55 @@ def test_earlier_live_records_are_untouched():
         if old.returncode:
             pytest.skip("얕은 복제라 옛 커밋이 없음")
         assert (root / path).read_text(encoding="utf-8").startswith(old.stdout)
+
+
+def assume(**kw):
+    return {"cap": 10, "hold": 0, "waste": 0, "shrink": 0, "quality": 0, "delivery": 0, "short": 0.2, "unit": 1, "fresh": 10, **kw}
+
+
+def test_purchase_daily_target_survives_weekends_and_unit_rounds_up():
+    """감사에서 찾은 결함: 주말마다 품절, 5일 단위 내림으로 주문이 늘 0."""
+    buy6 = pytest.importorskip("buy6")
+    days = pd.date_range("2026-01-05", periods=40)  # 월요일부터 금요일까지
+    trade = days.dayofweek.to_numpy() < 5
+    on = np.flatnonzero(trade)
+    arrive = lambda t: on[min(np.searchsorted(on, t, side="right"), len(on) - 1)]
+    cover = np.array([max(1, arrive(t + 1) - t - 1) for t in range(len(days))], float)
+    assert cover[3] == 3 and cover[4] == 2 and cover[0] == 1  # 목요일 저녁에는 금·토·일 몫이 있어야 한다
+    _, _, short = buy6.simulate(days, np.full(40, 100.0), trade, cover, assume())
+    assert short == 1  # 처음 하루만
+    _, orders, short = buy6.simulate(days, np.full(40, 100.0), trade, cover, assume(unit=5, cap=45))
+    assert orders > 0 and short <= 1
+
+
+def test_purchase_delivery_quality_and_shortage_by_hand():
+    buy6 = pytest.importorskip("buy6")
+    a = assume(waste=-buy6.INTEREST, delivery=0.05, quality=0.03, fresh=2, cap=4)
+    cost, orders, short = buy6.simulate(pd.date_range("2026-01-01", periods=5), np.full(5, 100.0), np.ones(5, bool), np.array([4.0, -1, -1, -1, -1]), a)
+    assert (orders, short) == (1, 1) and cost.tolist() == pytest.approx([120] + [(4 * 101.5 + 5) / 4] * 4)
+
+
+def test_interval_score_coverage_and_wis_by_hand():
+    unc6 = pytest.importorskip("unc6")
+    t = pd.DataFrame({"item": "beef", "center": "oper", "method": "fixed", "goal": ["2023-01", "2023-02"], "actual": [0.0, 0.3], "forecast": 0.0, "level": 0.8, "low": -0.1, "high": 0.1})
+    r = unc6.calibration(t).iloc[0]
+    assert r.coverage == 50 and r.interval_score == pytest.approx((20 + 20 + 10 * 20) / 2)
+    assert r.wis == pytest.approx((0.5 * 15 + 0.1 * 120) / 1.5)
+
+
+def test_fixed_corrections_are_measured_from_operating_current_month():
+    """채점 전에 고친 결함: 0.5 보정의 기준점은 당월 어림이 아니라 운영이 본 이번 달이다."""
+    score6 = pytest.importorskip("score6")
+    d = pd.DataFrame([{"item": "pork", "seen": 5.0, "oper": 1.0, "oper_now": 0.8, "whole": 9.0, "mtd": 1.0, "mtd_w": 1.2, "last": 0.6, "ma3": 0.8, "ma7": 1.4}, {"item": "pork", "seen": np.nan, "oper": 2.0}])
+    out = score6.corrections(d)
+    assert out.loc[0, ["mtd_05", "S_mtd", "S_last", "S_ma3", "S_ma7"]].tolist() == pytest.approx([1.2, 1.1, 0.9, 1.0, 1.3])
+    assert (out.loc[1, ["mtd_05", "S_last"]] == 2.0).all()
+
+
+def test_kalman_first_step_and_gap_by_hand():
+    pytest.importorskip("numba")
+    shock6 = pytest.importorskip("shock6")
+    _, st = shock6.kalman(np.array([1.0]), np.array([2], np.int64), np.ones(1), 0.9, 0.5, 0.01, 0.02, 0.1, False, False)
+    p0 = 0.81 * (0.81 * 0.05 + 0.01) + 0.01
+    p1 = 0.25 * (0.25 * 0.002 + 0.02) + 0.02
+    assert st[0].tolist() == pytest.approx([p0 / (p0 + p1 + 0.1), p1 / (p0 + p1 + 0.1)])

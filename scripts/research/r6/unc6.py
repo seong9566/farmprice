@@ -60,7 +60,7 @@ def intervals(g: pd.DataFrame, center: str, pool: pd.DataFrame | None = None) ->
             if past not in done_goal:
                 done_goal.add(past)
                 r = known & (goal == past)
-                for (name, q) in level:
+                for name, q in list(level):
                     inside = np.where(np.isfinite(hi[name, q][r]), (err[r] <= hi[name, q][r]) & (err[r] >= -lo[name, q][r]), np.nan)
                     if np.isfinite(inside).any():
                         level[name, q] = float(np.clip(level[name, q] + GAMMA * (q - np.nanmean(inside)), 0.05, 0.995))
@@ -131,7 +131,7 @@ def probabilities(g: pd.DataFrame, center: str) -> pd.DataFrame:
         same = known & (cal == cal[now[0]])
         n = len(np.unique(goal[same]))
         w = n / (n + 3)  # 같은 달 표본이 적으면 전체 비율 쪽으로 당긴다
-        rate = [w * f(move[same]).mean() + (1 - w) * f(move[known]).mean() if same.any() else f(move[known]).mean() for f in (lambda v: v > 0, lambda v: v >= up, lambda v: v <= down)]
+        rate = [w * f(move[same]).mean() + (1 - w) * f(move[known]).mean() if same.any() else f(move[known]).mean() for f in (lambda v: v > 0, lambda v, up=up: v >= up, lambda v, down=down: v <= down)]
         for i in now:
             f = g[center].iat[i] + z * vol[i] - g.ma7.iat[i]
             out[i] = [(f > 0).mean(), (f >= up).mean(), (f <= down).mean(), *rate, up, down]
@@ -148,7 +148,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    d = pd.read_parquet(args.out / "scored_main.parquet")
+    # 축산은 빈 구간까지 이은 표를 쓴다. 안 그러면 2022-08 뒤 보정 예측의 60~70%가 운영과 같아진다
+    d = pd.concat([pd.read_parquet(args.out / "scored_main.parquet").query("item not in ('pork', 'beef')"), pd.read_parquet(args.out / "scored_holdout.parquet")], ignore_index=True)
     d = d[(d.k == 1) & d.oper.notna()].copy()
     crop = ~d["item"].isin(["pork", "beef"])
     d.loc[crop, "S_last"] = d.loc[crop, "stack"].fillna(d.oper)  # 농산물의 셋째 중심은 4차 stack

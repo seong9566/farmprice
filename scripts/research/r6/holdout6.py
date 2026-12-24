@@ -12,7 +12,7 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-from judge6 import J5, ape, tail
+from judge6 import J5, ape, holm, tail
 
 GAP = {"pork": ("2022-08", "2025-01"), "beef": ("2023-01", "2025-12")}  # 기준 달
 METHODS = ["adapt_smooth", "fixed_share", "shock2", "S_last", "mtd_05", "S_mtd", "S_ma3", "S_ma7", "reanchor", "smooth_day", "bma", "stacking", "switch", "mean_revert",
@@ -49,7 +49,11 @@ def main() -> None:
             sets = {"all": g} | ({"early": g[g.s < 1 / 3], "middle": g[g.s.between(1 / 3, 2 / 3)], "late": g[g.s > 2 / 3], "day23": g[g.on == 23], "day28": g[g.on == 28]} if k == 1 else {})
             out += [score(s).assign(item=item, k=k, sample=name) for name, s in sets.items()]
     t = pd.concat(out, ignore_index=True)
+    first = t.method.isin(["adapt_smooth", "fixed_share", "shock2", "S_last"]) & (t.k == 1) & (t["sample"] == "all") & (t["item"] == "pork")
+    t.loc[first, "holm_p"] = t[first].method.map(holm(t[first].set_index("method").p.to_dict()))
     t.to_csv(target, index=False)
+    q = d[(d["item"] == "pork") & d.month.between(*GAP["pork"]) & d.actual.notna() & (d.seen.fillna(0) > 0) & (d.k == 1)]
+    score(q, "S_last").rename(columns={"oper": "S_last"}).to_csv(args.out / "holdout_vs_s_last.csv", index=False)
     print(t[(t.k == 1) & t["sample"].isin(["all", "late"])].round(3).to_string())
     print(t[(t.k > 1) & t.method.isin(["adapt_smooth", "S_last", "shock2"])].round(3).to_string())
 
