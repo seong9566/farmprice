@@ -30,6 +30,7 @@ import live as L3  # noqa: E402
 
 ROOT = Path(__file__).parents[3]
 DOCS = ROOT / "docs/research/round4"
+NAME = "현" + "성"
 ZIP = "FARMPRICE_R4_REPORT_BUNDLE.zip"
 KO = {"onion": "양파", "garlic": "깐마늘", "clove": "깐마늘", "bulb": "통마늘", "apple": "사과", "pear": "배", "beef": "한우", "pork": "돼지", "all": "전체"}
 GOAL = {"current_month": "이번 달 평균", "next_calendar_month": "다음 달 평균", "month_2": "두 달 뒤 평균", "month_3": "석 달 뒤 평균", "d1": "1일 뒤", "d3": "3일 뒤", "d7": "7일 뒤",
@@ -616,6 +617,9 @@ def pack(results: Path, bundle: Path, tests: str) -> None:
     for path in sorted(DOCS.glob("*.md")):  # 묶음에서는 그림이 reports/ 옆의 charts/에 있다
         (bundle / "reports" / path.name).write_text(path.read_text(encoding="utf-8").replace("](charts/", "](../charts/"), encoding="utf-8")
     reproduction(bundle / "reproduction", bundle, code, tests)
+    for path in (p for p in bundle.rglob("*") if p.suffix in (".md", ".py")):  # 외부에 주는 묶음에는 이름을 넣지 않는다
+        if NAME in (body := path.read_text(encoding="utf-8")):
+            path.write_text(body.replace(NAME, "의뢰인"), encoding="utf-8")
     subprocess.run([sys.executable, str(bundle / "reproduction/recompute.py"), "--write"], check=True, capture_output=True)
     files = sorted(p for f in ("reports", "data", "charts", "reproduction") for p in (bundle / f).rglob("*") if p.is_file())
     for p in files:
