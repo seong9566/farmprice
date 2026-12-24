@@ -36,12 +36,13 @@ def crop_rows(panel: pd.DataFrame, data_dir: Path, item: str) -> list[dict]:
         except (ValueError, KeyError):
             continue
         for on in weekly.DAYS:
-            move = moves[on].get(cut)
             new = weekly.month_so_far(day, date(month.year, month.month, on))
-            if move is None or new is None:
+            if new is None:
                 continue
-            now = p.log_current.iloc[0] + move
-            old = fc.keep_near(p, fc.restart(p, item, cut, now), now)[p.h == 1].iloc[0]
+            move = moves[on].get(cut)  # 그 주에 조사가 없었으면 화면은 월초 예측 그대로다
+            now = p.log_current.iloc[0] + (move or 0)
+            start = p.log_price if move is None else fc.restart(p, item, cut, now)
+            old = fc.keep_near(p, start, now)[p.h == 1].iloc[0]
             rows.append({"item": item, "month": month, "on": on, "actual": model.prices[month], "old": old, "new": new})
     return rows
 
@@ -58,9 +59,9 @@ def fruit_rows(data_dir: Path, item: str) -> list[dict]:
         if month not in f.prices.index:
             continue
         for on in weekly.DAYS:
-            now = recent[on].get(month) if recent else None
+            now = recent[on].get(month) if recent else None  # 최근 7일에 조사가 없었으면 화면은 월초 예측 그대로다
             new = weekly.month_so_far(day, date(month.year, month.month, on))
-            if new is None or (recent and now is None):
+            if new is None:
                 continue
             try:
                 p = f.predict(month.year, cut, (method,)) if now is None else fr.weekly_predict(f, month.year, cut, now, method)
