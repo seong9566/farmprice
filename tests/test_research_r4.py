@@ -322,9 +322,11 @@ def test_experiment_ids_are_unique_and_do_not_reuse_older_rounds():
 
 
 def test_round4_did_not_change_the_production_model():
-    base = subprocess.run(["git", "rev-parse", "--verify", "-q", "4f6f967"], cwd=ROOT, capture_output=True, text=True, check=False)
-    if base.returncode:
-        pytest.skip("3차 끝 커밋이 없는 얕은 복제본")
-    changed = subprocess.run(["git", "diff", "--name-only", "4f6f967", "--", "src", "web", "docs/research/round3", "docs/research/round2"], cwd=ROOT,
+    """4차의 커밋(3차 끝 뒤부터 4차 끝까지)만 본다. 그 뒤의 운영 변경과 자동 갱신은 4차가 한 일이 아니다."""
+    first, last = "4f6f9674e00eb90858a3bd305a4c7af020df394a", "8715dd48b294492e8956aa13caca72c8ec377cc7"
+    for commit in (first, last):
+        if subprocess.run(["git", "cat-file", "-e", commit], cwd=ROOT, capture_output=True, check=False).returncode:
+            pytest.skip("4차의 처음과 끝 커밋이 없는 얕은 복제본")
+    changed = subprocess.run(["git", "diff", "--name-only", first, last, "--", "src", "web", "docs/research/round3", "docs/research/round2"], cwd=ROOT,
                              capture_output=True, text=True, check=True).stdout
     assert changed == ""

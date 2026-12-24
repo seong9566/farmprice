@@ -344,14 +344,15 @@ def test_no_dataframe_column_named_select_is_read_as_an_attribute():
 
 
 def test_round3_did_not_change_the_production_model():
-    base = "18cd1ffa53aa7a52c9252f044891d77016b94885"
+    """3차의 커밋(기준 커밋 뒤부터 3차 끝까지)만 본다. 그 뒤의 운영 변경과 자동 갱신은 3차가 한 일이 아니다."""
+    base, end = "18cd1ffa53aa7a52c9252f044891d77016b94885", "4f6f9674e00eb90858a3bd305a4c7af020df394a"
     try:
-        known = subprocess.run(["git", "cat-file", "-e", base], cwd=ROOT, capture_output=True).returncode == 0
+        known = all(subprocess.run(["git", "cat-file", "-e", c], cwd=ROOT, capture_output=True).returncode == 0 for c in (base, end))
     except OSError:
         known = False
     if not known:
-        pytest.skip("기준 커밋이 없는 얕은 복사본")
-    diff = subprocess.run(["git", "diff", "--name-only", base, "--", "src/farmprice", "web"], cwd=ROOT, capture_output=True, text=True).stdout.split()
+        pytest.skip("3차의 처음과 끝 커밋이 없는 얕은 복사본")
+    diff = subprocess.run(["git", "diff", "--name-only", base, end, "--", "src/farmprice", "web"], cwd=ROOT, capture_output=True, text=True).stdout.split()
     assert diff == []
 
 
