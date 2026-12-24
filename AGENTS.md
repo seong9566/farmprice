@@ -10,7 +10,9 @@
 2. [docs/research/RESEARCH_STATE.md](docs/research/RESEARCH_STATE.md): 지금까지 한 일과 다음에 할 일. 연구를 이어서 할 때는 여기서 시작하고, 끝낼 때 갱신합니다.
 3. 2차 연구: [RESEARCH_MISSION_R2.md](RESEARCH_MISSION_R2.md)(원문, 고치지 않음)와 [docs/research/round2/RESEARCH_STATE.md](docs/research/round2/RESEARCH_STATE.md).
    이어서 할 때는 round2의 상태 문서에서 시작하고, 결과도 round2에 적습니다. 1차 기록과 섞지 않습니다.
-4. [docs/](docs/)의 기존 시험 기록. 이미 떨어진 시험을 같은 조건으로 되풀이하지 않습니다.
+4. 3차 연구: [docs/research/round3/RESEARCH_STATE.md](docs/research/round3/RESEARCH_STATE.md)에서 시작하고 결과도 round3에 적습니다.
+   기준과 가설은 [RESEARCH_PLAN_R3.md](docs/research/round3/RESEARCH_PLAN_R3.md)에 채점 전에 적습니다.
+5. [docs/](docs/)의 기존 시험 기록. 이미 떨어진 시험을 같은 조건으로 되풀이하지 않습니다.
 
 RESEARCH_MISSION.md에 적힌 수치는 작성 당시의 요약입니다. 코드나 최근 시험 기록과 다르면 코드와 기록을 확인해 RESEARCH_STATE.md에 적습니다.
 
