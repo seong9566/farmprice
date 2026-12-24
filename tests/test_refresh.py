@@ -223,9 +223,24 @@ def test_published_fruit_prices_guard(tmp_path):
         refresh.check_against_published(panel.assign(wholesale=1500), ym("2026-11"), path, fr.ITEMS, ("wholesale",))
 
 
+def test_fruit_daily_prices_are_collected_for_both_from_last_month(tmp_path, monkeypatch):
+    calls = []
+
+    def fake(self, item, start, end):
+        calls.append((self.source, item.key, start, end))
+        return CollectResult(self.source, item.key, [{"a": 1}], [])
+
+    for source in (*refresh.FRUIT_STARTS, "region_price"):
+        monkeypatch.setattr(cli.COLLECTORS[source], "collect", fake)
+    refresh.collect_fruit(cli.Settings(None, None, None, None, tmp_path), date(2027, 1, 5))
+    daily = [call[1:] for call in calls if call[0] == "region_price"]
+    # 배는 매주 다시 예측하지 않아도 이번 달 평균에 쓴다. 월 가격이 늦으면 지난달이 기준일의 달이다.
+    assert daily == [(item, date(2026, 12, 1), date(2027, 1, 5)) for item in fr.ITEMS]
+
+
 def test_fruit_collectors_accept_the_items_they_are_asked_for(tmp_path):
     settings = cli.Settings("key", "key", "key", "key", tmp_path)
-    for source in refresh.FRUIT_STARTS:
+    for source in (*refresh.FRUIT_STARTS, "region_price"):
         for item in fr.ITEMS:
             reqs = cli.COLLECTORS[source](settings).plan(refresh.get_item(item), date(2025, 1, 1), date(2026, 11, 30))
             assert reqs, (source, item)

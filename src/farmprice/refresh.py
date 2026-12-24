@@ -110,7 +110,7 @@ def collect_fruit(settings: Settings, today: date) -> None:
             path = raw_path(settings.data_dir, source, key, start.isoformat(), end.isoformat())
             print(f"[{source}/{key}] {save_records(path, records)}건")
     start = (pd.Period(today, freq="M") - 1).start_time.date()  # 월 가격이 늦으면 지난달이 기준일의 달이다
-    for key in fr.WEEKLY:
+    for key in fr.ITEMS:  # 배는 매주 다시 예측하지 않지만 이번 달 평균에 쓴다
         records = COLLECTORS["region_price"](settings).collect(get_item(key), start, today).records
         if not records:
             raise RefreshError(f"region_price/{key}: 받은 자료가 없습니다")
@@ -132,6 +132,36 @@ def fruit_recent(data_dir: Path, fruit: fr.Fruit, cut: pd.Period, today: date) -
         raise RefreshError(f"{fruit.item} 최근 도매가가 {cut} 평균의 {math.exp(move):.1f}배입니다")
     print(f"[{fruit.item}] {cut + 1} {on}일까지 도매가: {cut} 평균보다 {(math.exp(move) - 1) * 100:+.1f}%")
     return float(now)
+
+
+def running_month(day: pd.DataFrame, name: str, before: float, cut: pd.Period, today: date) -> float | None:
+    """cut 다음 달의 평균 도매가 어림(로그). 기준일 전이거나 도시가 빠졌으면 None. before는 cut 달 가격(로그)이다."""
+    upto = weekly.last_day(cut, today)
+    value = None if upto is None else weekly.month_so_far(day, upto)
+    if value is None:
+        return None
+    if abs(value - before) > math.log(MAX_JUMP):
+        raise RefreshError(f"{name} {cut + 1} 도매가 어림이 {cut} 평균의 {math.exp(value - before):.1f}배입니다")
+    print(f"[{name}] {cut + 1} {upto.day}일까지 조사된 가격으로 본 그달 평균: {math.exp(value):,.0f}원")
+    return value
+
+
+def crop_running(data_dir: Path, panel: pd.DataFrame, cut: pd.Period, today: date) -> dict[tuple[str, str], float]:
+    """양파·깐마늘 도매가의 이번 달 평균 어림."""
+    out = {}
+    for item in fc.ITEMS:
+        day = weekly.daily_wholesale(load_raw(data_dir, "region_price", item), item)
+        before = math.log(panel[(panel["item"] == item) & (panel.month == cut)].wholesale.iloc[0])
+        value = running_month(day, item, before, cut, today)
+        if value is not None:
+            out[item, "wholesale"] = value
+    return out
+
+
+def fruit_running(data_dir: Path, fruit: fr.Fruit, cut: pd.Period, today: date) -> float | None:
+    """사과·배 도매가의 이번 달 평균 어림(로그)."""
+    day = fr.daily_wholesale(load_raw(data_dir, "region_price", fruit.item), fruit.item)
+    return running_month(day.rename(columns={"city": "key"}), fruit.item, float(fruit.prices[cut]), cut, today)
 
 
 def fruit_cut(fruits: dict[str, fr.Fruit], today: date) -> pd.Period:
