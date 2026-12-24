@@ -61,7 +61,7 @@ def main() -> None:
         j = judged[(judged["item"] == "apple") & (judged.target == target)]
         f = preds[(preds["item"] == "apple") & (preds.target == target)].set_index("date").join(x)
         f = f[(f.index >= START) & (f.index <= LAST_DAY)].dropna(subset=["auction_gap", *GRADE])
-        f["model"], end, out = f[j.loc[j.select.idxmin(), "candidate"]], D.target_end(f.index, target), []
+        f["model"], end, out = f[j.loc[j["select"].idxmin(), "candidate"]], D.target_end(f.index, target), []
         for year in range(FIRST, LAST_DAY.year + 1):
             learn, test = f[(end < pd.Timestamp(year, 1, 1)) & f.actual.notna()], f[f.index.year == year].copy()
             for name, (base, cols) in NAMES.items():
@@ -71,7 +71,7 @@ def main() -> None:
         t = judge(p, target, list(NAMES))
         same = judge(p, target, list(NAMES), base="model").set_index("candidate")
         t["model_mape"], t["vs_model"] = t.candidate.map(same.confirm_base), t.candidate.map(same.relative_gain)
-        good = (t.select < t.select_base) & (t.relative_gain >= 0.05) & (t.better_years == 3) & (t.gain_high < 0) & (t.tail_change <= 0.05)
+        good = (t["select"] < t.select_base) & (t.relative_gain >= 0.05) & (t.better_years == 3) & (t.gain_high < 0) & (t.tail_change <= 0.05)
         t["decision"] = np.where(good & t.challenger & (t.vs_model > 0), "HOLD", "REJECT")
         tables.append(t.assign(item="apple"))
     d = pd.concat(tables)

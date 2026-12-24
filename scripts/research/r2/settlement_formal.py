@@ -218,7 +218,7 @@ def main() -> None:
         for target in TARGETS:
             j = judged[(judged["item"] == item) & (judged.target == target)]
             f = preds[(preds["item"] == item) & (preds.target == target)].set_index("date").join(x)
-            jobs.append((f, item, target, j.loc[j.select.idxmin(), "candidate"]))
+            jobs.append((f, item, target, j.loc[j["select"].idxmin(), "candidate"]))
     with ProcessPoolExecutor(4) as pool:
         done = list(pool.map(one, jobs))
     d = pd.concat([t for _, t in done])

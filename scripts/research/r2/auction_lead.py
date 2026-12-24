@@ -87,7 +87,7 @@ def main() -> None:
         x = signals(day, D.load(args.data_dir, item).price)
         for target in TARGETS:
             j = judged[(judged["item"] == item) & (judged.target == target)]
-            best = j.loc[j.select.idxmin(), "candidate"]
+            best = j.loc[j["select"].idxmin(), "candidate"]
             p = run(preds, x, item, target, best)
             t = judge(p, target, names)
             same = judge(p, target, names, base="model").set_index("candidate")
