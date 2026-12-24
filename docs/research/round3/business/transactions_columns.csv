@@ -1,0 +1,12 @@
+column,설명,required
+order_date,주문일(YYYY-MM-DD),True
+delivery_date,입고일(YYYY-MM-DD),True
+commodity,"품목(onion, garlic, apple, pear, pork, beef)",True
+product_spec,규격·등급(자유 입력),False
+quantity_kg,입고량(kg),True
+unit_price_won_per_kg,"매입 단가(원/kg, 부가세 제외)",True
+supplier_code,거래처 구분 코드(이름 대신 임의의 코드),False
+delivery_fee_won,배송·주문 비용(원),False
+waste_kg,"폐기·감모량(kg, 없으면 0)",False
+used_or_sold_kg,"그 입고분 가운데 쓰거나 판 양(kg, 모르면 빈칸)",False
+note,비고,False
