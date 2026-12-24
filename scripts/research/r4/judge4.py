@@ -74,7 +74,7 @@ def compare(d: pd.DataFrame, method: str, base: str, days: int, block: str = "go
             "gain_pp": b[con].mean() - e[con].mean(), "relative_gain": relative, "better_years": int((yearly < 0).sum()), "years": len(yearly),
             "worst_year": int(e[con].groupby(year[con]).mean().idxmax()), "worst_year_mape": e[con].groupby(year[con]).mean().max(),
             "tail_change": tail(e[con]) / tail(b[con]) - 1, "ci_low": low, "ci_high": high,
-            "dm_p": dm_pvalue(d.loc[con, block].astype(str), gain.to_numpy(), lag=max(0, math.ceil(days / 30) - 1)),
+            "dm_p": dm_pvalue(d.loc[con, block].astype(str), gain.to_numpy(), lag=math.ceil(days / 30)),  # 겹치는 목표 기간만큼
             "unseen_base": b[old].mean() if old.any() else np.nan, "unseen": e[old].mean() if old.any() else np.nan,
             "rechecked": bool(len(early) >= 3 and (early < 0).sum() >= math.ceil(len(early) * 0.75)), "why": "; ".join(why)}
 

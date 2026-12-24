@@ -48,10 +48,13 @@ def read_table(text: str, year: int) -> dict[str, tuple[float, float]]:
             high = crop
         for name, ((a, b), (c, d)) in BANDS.items():
             if a <= area <= b and c <= crop <= d and has_production(text[m.end():m.end() + 24], area * crop / 100, area * high / 100):
+                title = text[max(0, m.start() - 75):m.start()]
+                if name == "onion_main" and re.search(r"년산양파생산량", title):  # 2013~2017년 여름 월보의 '양파 전체' 표. 조생종이 이미 들어 있다
+                    name = "onion_total"
                 found.setdefault(name, []).append((area, (crop + high) / 2))
         rest = text[m.end():m.end() + 40]  # 한 줄에 조생종과 중만생종이 함께 있는 표
         n = re.match(r"\d{2,3},\d{3}(?:~\d{2,3},\d{3})?(\d{1,2},\d{3})(\d,\d{3})", rest)
-        if n and BANDS["onion_main"][0][0] <= number(n[1]) <= BANDS["onion_main"][0][1] and 5000 <= number(n[2]) <= 8500:
+        if n and has_production(rest[n.end():] + text[m.end() + 40:m.end() + 64], number(n[1]) * number(n[2]) / 100, number(n[1]) * number(n[2]) / 100) and BANDS["onion_main"][0][0] <= number(n[1]) <= BANDS["onion_main"][0][1] and 5000 <= number(n[2]) <= 8500:
             found.setdefault("onion_main", []).append((number(n[1]), number(n[2])))
     return {k: v[0] for k, v in found.items()}
 
@@ -94,6 +97,9 @@ def known(d: pd.DataFrame, kind: str, year: int, cut: pd.Period) -> pd.Series | 
 def production(d: pd.DataFrame, supply: fc.Supply, item: str, year: int, cut: pd.Period) -> tuple[float, float] | None:
     """(로그 생산량 전망, 마지막 수정률). 양파는 조생종과 중만생종을 더한다. 둘 다 나온 뒤에만 쓴다."""
     parts = [known(d, k, year, cut) for k in (("onion_early", "onion_main") if item == "onion" else ("garlic",))]
+    whole = known(d, "onion_total", year, cut) if item == "onion" else None
+    if whole is not None and (parts[1] is None or str(whole.published_at) >= str(parts[1].published_at)):
+        parts = [whole]
     if any(p is None for p in parts):
         return None
     total = sum(p.production_t for p in parts)

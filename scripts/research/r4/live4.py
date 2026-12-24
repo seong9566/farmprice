@@ -1,6 +1,6 @@
 """4차 실전 예측: 새 예측 기록, 공개 시각을 지키는 채점, 수정 통계 재채점, 누락·성능 저하 감지.
 
-    python scripts/research/r4/live4.py build    --data-dir data --out out   # 오늘 자료로 now, short, base_monthly, uncertainty를 다시 만든다(약 3분)
+    python scripts/research/r4/live4.py build    --data-dir data --out out [--fm-python fm환경/bin/python]   # 오늘 자료로 now, short, base_monthly, uncertainty를 다시 만든다(약 3분)
     python scripts/research/r4/live4.py snapshot --data-dir data --out out   # 마지막 조사일의 예측을 덧붙인다
     python scripts/research/r4/live4.py score    --data-dir data             # 정답이 공개된 예측만 채점한다(2·3차 기록 포함)
     python scripts/research/r4/live4.py status                               # 누적 성능, 경고, 빠진 자료
@@ -45,6 +45,7 @@ FIELDS = ("forecast_id", "experiment_id", "origin", "commodity", "commodity_name
           "predicted_p10", "predicted_p50", "predicted_p90", "predicted_direction", "probability_up", "probability_flat", "probability_down", "risk_probability",
           "data_available_at", "issued_at", "actual_available_at", "evaluation_version", "prev_hash", "row_hash")
 MIN_SCORED, DEGRADE, OVERDUE_DAYS = 8, 1.5, 10
+MAX_AGE = 3  # 기준일에서 이보다 늦게 만든 일별 예측은 남기지 않는다(주말은 넘긴다). 뒤늦게 채워 넣는 일을 막는다
 TOLERANCE = 5e-4  # 정답이 이보다 크게 바뀌면 수정으로 본다
 
 
@@ -70,36 +71,47 @@ def make(item: str, target: str, model: str, origin: date, period: P.Period, def
             "issued_at": issued.isoformat(timespec="seconds"), "actual_available_at": str(period.actual_available_at), "evaluation_version": VERSION}
 
 
-def daily_rows(out: Path, last_day: pd.Timestamp, issued: datetime, version: str) -> list[dict]:
-    """양파·깐마늘·사과·배의 당월, 다음 달~석 달, 7·30일. 과거 시험과 같은 결과표의 마지막 날을 쓴다."""
+def daily_rows(out: Path, last_days: dict[str, dict[str, pd.Timestamp]], issued: datetime, version: str) -> list[dict]:
+    """양파·깐마늘·사과·배의 당월, 다음 달~석 달, 7·30일. 과거 시험과 같은 결과표에서 품목마다 마지막 조사일을 쓴다.
+
+    last_days는 품목마다 {"any": 그 철 품종까지 본 마지막 조사일, "main": 주 품종의 마지막 조사일}. 8~10월에는 후지·신고 조사가 없어
+    그 품목의 다음 달·7·30일 예측만 쉬고 나머지는 계속 남긴다.
+    """
     now, short, band = (pd.read_parquet(out / f"{n}.parquet") for n in ("now", "short", "uncertainty"))
-    if now.date.max() != last_day or short.date.max() != last_day:
-        raise ValueError(f"결과표가 자료({last_day.date()})보다 오래됐습니다. build를 먼저 돌리세요")
-    band = band[(band.date == last_day) & (band.interval == "empirical")].set_index(["item", "target", "method"])
-    now = now[now.date == last_day].assign(target="current_month")
-    short = short[(short.date == last_day) & short.target.isin(TARGET)]
-    rows = []
-    for part, models in ((now, ("oper", "now_ridge", "m_last")), (short, ("oper", "last", "stack"))):
-        for r in part.itertuples():
-            item, period = DAILY_NAME[r.item], P.target_period(last_day.date(), TARGET[r.target])
-            monthly = r.target in P.MONTH_TARGETS
-            for m in models:
-                value = getattr(r, m)
-                if not np.isfinite(value):
+    band, rows, today = band[band.interval == "empirical"], [], issued.astimezone(KST).date()
+    for name, days in last_days.items():
+        n, m = now[now["item"] == name], short[(short["item"] == name) & short.target.isin(TARGET)]
+        if n.date.max() != days["any"] or m.date.max() != days["main"]:
+            raise ValueError(f"{name}: 결과표가 자료({days['any'].date()})와 맞지 않습니다. build를 먼저 돌리세요")
+        for part, last, models in ((n.assign(target="current_month"), days["any"], ("oper", "now_ridge", "m_last")), (m, days["main"], ("oper", "last", "stack"))):
+            if (today - last.date()).days > MAX_AGE:
+                continue  # 조사가 끊긴 품목. missing()이 알린다
+            b = band[(band["item"] == name) & (band.date == last)].set_index(["target", "method"])
+            for r in part[part.date == last].itertuples():
+                period = P.target_period(last.date(), TARGET[r.target])
+                if period.end < today:
                     continue
-                key = (r.item, r.target, m)
-                rows.append(make(item, TARGET[r.target], m, last_day.date(), period, "official_month" if monthly else "daily_mean", last_day.date(), issued,
-                                 value, r.now, band.loc[key].to_dict() if key in band.index else {}, version))
+                for model in models:
+                    value = getattr(r, model)
+                    if np.isfinite(value):
+                        key = (r.target, model)
+                        rows.append(make(DAILY_NAME[name], TARGET[r.target], model, last.date(), period, "official_month" if r.target in P.MONTH_TARGETS else "daily_mean",
+                                         last.date(), issued, value, r.now, b.loc[key].to_dict() if key in b.index else {}, version))
     return rows
 
 
-def monthly_rows(out: Path, issued: datetime, version: str) -> list[dict]:
+def monthly_rows(out: Path, published: pd.Period, issued: datetime, version: str) -> list[dict]:
     """일곱 가격의 1~13개월 운영 예측(이듬해 12월까지의 연말 고정 예측 포함)과 돼지 계절 이탈 후보."""
     d = pd.read_parquet(out / "base_monthly.parquet")
     d = d.assign(cut=pd.PeriodIndex(d.cut, freq="M"), month=pd.PeriodIndex(d.month, freq="M"))
     last, this = d.cut.max(), pd.Period(issued.astimezone(KST).date(), freq="M")
+    if last != published:
+        raise ValueError(f"월 예측표는 {last}까지인데 월 가격은 {published}까지 나왔습니다. build를 먼저 돌리세요")
+    if (this - last).n > 2:
+        raise ValueError(f"월 가격이 {last}에서 멈췄습니다. 묵은 값으로 새 예측을 남기지 않습니다")
     d["error"] = d.actual - d.oper
-    released = (last + 1).start_time.date() + timedelta(days=P.MONTHLY_RELEASE_DAY - 1)
+    # 보통 다음 달 3일에 나온다. 더 일찍 받았으면 받은 날(만든 날)을 공개일로 적는다
+    released = min((last + 1).start_time.date() + timedelta(days=P.MONTHLY_RELEASE_DAY - 1), issued.astimezone(KST).date())
     old = d[(d.cut < last) & (d.month >= last - 60)].dropna(subset=["error"])
     rows, flat = [], np.log(1.03)
     gate = pd.read_parquet(out / "deviation.parquet").query("series == 'pork' and cut == @last_text", local_dict={"last_text": str(last)}).set_index("h").gate
@@ -130,6 +142,9 @@ def prices(data_dir: Path) -> tuple[dict, dict]:
     return ({"R3": {DAILY_NAME[i]: D.load(data_dir, i).price for i in D.SERIES}, "R4": {DAILY_NAME[i]: np.log(O.series(data_dir, i)[O.group_of(i, 1)]) for i in D.SERIES}}, m)
 
 
+NO_SURVEY = "목표일과 그 뒤 사흘에 조사가 없어 채점하지 않음"
+
+
 def actual(row: dict, daily: dict[str, pd.Series], monthly: dict[str, pd.Series], today: date) -> tuple[float | None, str]:
     """(정답, 이유). 정답이 아직 공개되지 않았으면 None."""
     if today < date.fromisoformat(row["actual_available_at"]):
@@ -146,6 +161,9 @@ def actual(row: dict, daily: dict[str, pd.Series], monthly: dict[str, pd.Series]
         inside = price[pd.Timestamp(row["target_period_start"]):pd.Timestamp(row["target_period_end"])]
         least = 3 if "7day" in row["target"] else 15
         return (float(np.exp(inside).mean()), "") if len(inside) >= least else (None, "조사일이 모자람")
+    end = pd.Timestamp(row["target_period_end"])
+    if price.index[-1] > end + pd.Timedelta(days=D.MAX_WAIT) and price[end:end + pd.Timedelta(days=D.MAX_WAIT)].empty:
+        return None, NO_SURVEY
     a = L3.actual(price, row)
     return (a, "") if a is not None else (None, "목표 기간의 자료가 다 들어오지 않음")
 
@@ -219,7 +237,7 @@ def append(path: Path, rows: list[dict]) -> int:
     return len(lines)
 
 
-def missing(forecasts: list[dict], scores: list[dict], days: dict[str, pd.DatetimeIndex], today: date) -> list[str]:
+def missing(forecasts: list[dict], scores: list[dict], days: dict[str, pd.DatetimeIndex], today: date, closed: frozenset = frozenset()) -> list[str]:
     """빠진 예측일과 늦은 채점. days는 품목마다 조사가 있던 날."""
     out, mine = [], pd.DataFrame([f for f in forecasts if f["source"] == "R4" and not f["target"].startswith("month:")])
     for item, d in days.items():
@@ -231,7 +249,7 @@ def missing(forecasts: list[dict], scores: list[dict], days: dict[str, pd.Dateti
                 gap = [str(t.date()) for t in d[d > pd.Timestamp(min(got))] if str(t.date()) not in got]
                 if gap:
                     out.append(f"{NAMES[item][0]}: 조사는 있었으나 예측을 남기지 않은 날 {len(gap)}일({gap[0]}~{gap[-1]})")
-    done = {s["forecast_id"] for s in scores}
+    done = {s["forecast_id"] for s in scores} | closed
     late = [f for f in forecasts if f["forecast_id"] not in done and (today - date.fromisoformat(f["actual_available_at"])).days > OVERDUE_DAYS]
     if late:
         out.append(f"정답 공개 예정일이 {OVERDUE_DAYS}일 넘게 지났으나 채점되지 않은 예측 {len(late)}건")
@@ -272,19 +290,55 @@ def expected_errors(out: Path) -> dict[str, float]:
     return got
 
 
+def seal(folder: Path = LIVE) -> None:
+    """줄 수와 마지막 해시를 따로 남긴다. 끝 줄을 지우거나 사슬을 통째로 다시 계산해도 드러난다."""
+    head = {n: {"rows": len(r), "last_hash": r[-1]["row_hash"] if r else ""} for n in ("forecasts", "scores") for r in [L3.read(folder / f"{n}.jsonl")]}
+    (folder / "head.json").write_text(json.dumps(head, indent=1) + "\n", encoding="utf-8")
+
+
+def check(folder: Path = LIVE) -> None:
+    """채점과 기록 전에 부른다. 사슬이 끊겼거나 head.json과 다르면 멈춘다."""
+    path = folder / "head.json"
+    head = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    for n in ("forecasts", "scores"):
+        rows = L3.read(folder / f"{n}.jsonl")
+        L3.verify(rows)
+        known = head.get(n, {"rows": 0, "last_hash": ""})
+        if len(rows) != known["rows"] or (rows[-1]["row_hash"] if rows else "") != known["last_hash"]:
+            raise ValueError(f"{n}.jsonl이 마지막으로 봉한 상태와 다릅니다({len(rows)}줄, 봉할 때 {known['rows']}줄)")
+
+
 def code_version() -> str:
     """연구 코드의 커밋. 커밋하지 않은 고침이 있으면 +dirty를 붙인다."""
     dirty = subprocess.run(["git", "status", "--porcelain", "scripts/research", "src"], cwd=ROOT, capture_output=True, text=True, check=False).stdout.strip()
     return L3.version() + ("+dirty" if dirty else "")
 
 
-def build(data_dir: Path, out: Path) -> None:
-    here = Path(__file__).parent
-    for name in ("now", "short", "uncertainty"):
-        cached = out / "oper4.parquet"
-        if name == "now" and cached.exists():
-            cached.unlink()  # 운영 값도 오늘 자료로 다시 만든다
-        subprocess.run([sys.executable, str(here / f"{name}.py"), *([] if name == "uncertainty" else ["--data-dir", str(data_dir)]), "--out", str(out)], check=True)
+def build(data_dir: Path, out: Path, fm_python: str) -> None:
+    """일별 표는 늘, 월 표는 새 달 가격이 나왔을 때만 다시 만든다. 월 표의 Chronos-2는 fm_python 환경에서 돈다."""
+    here, run = Path(__file__).parent, lambda *a, python=sys.executable: subprocess.run([python, *map(str, a)], check=True)
+    data = ("--data-dir", data_dir, "--out", out)
+    (out / "oper4.parquet").unlink(missing_ok=True)  # 운영 값도 오늘 자료로 다시 만든다
+    for name in ("now", "short"):
+        run(here / f"{name}.py", *data)
+    run(here / "uncertainty.py", "--out", out)
+    table = out / "base_monthly.parquet"
+    if not table.exists() or pd.Period(pd.read_parquet(table).cut.max(), "M") != last_month(data_dir):
+        run(here / "base_monthly.py", *data, "--series-only")
+        run(here / "fm.py", "--series", out / "monthly_series.parquet", "--out", out, "--models", "chronos2", python=fm_python)
+        run(here / "base_monthly.py", *data)
+        run(here / "monthly4.py", *data)
+
+
+def last_month(data_dir: Path) -> pd.Period:
+    """일곱 가격이 모두 나온 마지막 달."""
+    from base_monthly import prices as monthly
+
+    return min(s.index[-1] for s in monthly(data_dir).values())
+
+
+def survey_days(data_dir: Path) -> dict[str, dict[str, pd.Timestamp]]:
+    return {i: {"any": max(s.index[-1] for s in O.series(data_dir, i).values()), "main": O.series(data_dir, i)[O.group_of(i, 1)].index[-1]} for i in O.ITEMS}
 
 
 def main() -> None:
@@ -292,22 +346,26 @@ def main() -> None:
     parser.add_argument("command", choices=("build", "snapshot", "score", "status", "verify"))
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--fm-python", default=sys.executable, help="Chronos-2가 깔린 파이썬")
     args = parser.parse_args()
     now = datetime.now(timezone.utc)
     if args.command == "build":
-        return build(args.data_dir, args.out)
+        return build(args.data_dir, args.out, args.fm_python)
+    if args.command != "status":
+        check()
     if args.command == "snapshot":
-        last = min(D.load(args.data_dir, i).index[-1] for i in D.SERIES)
-        rows = daily_rows(args.out, last, now, version := code_version()) + monthly_rows(args.out, now, version)
+        version = code_version()
+        rows = daily_rows(args.out, survey_days(args.data_dir), now, version) + monthly_rows(args.out, last_month(args.data_dir), now, version)
         for r in rows:
             assert set(r) | {"prev_hash", "row_hash"} == set(FIELDS)
         print(f"덧붙인 예측 {append(LIVE / 'forecasts.jsonl', rows)}건 (만든 것 {len(rows)}건)")
+        seal()
         (LIVE / "expected.json").write_text(json.dumps(expected_errors(args.out), ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         return None
     if args.command == "verify":
+        L3.verify(L3.read(OLD["R3"]))
         for path in (LIVE / "forecasts.jsonl", LIVE / "scores.jsonl", OLD["R3"]):
             rows = L3.read(path)
-            L3.verify(rows)
             print(f"{path.relative_to(ROOT)}: {len(rows)}줄, 고친 흔적 없음")
         return None
     forecasts, scores = everything(), L3.read(LIVE / "scores.jsonl")
@@ -315,8 +373,10 @@ def main() -> None:
         daily, monthly = prices(args.data_dir)
         new, waiting = score(forecasts, scores, daily, monthly, now)
         print(f"채점 {append(LIVE / 'scores.jsonl', new)}건, 기다리는 예측 {len(waiting)}건")
+        seal()
         print(pd.Series([w["why"] for w in waiting]).value_counts().to_string())
-        warn = missing(forecasts, scores + new, {i: s.index for i, s in daily["R4"].items()}, now.astimezone(KST).date())
+        warn = missing(forecasts, scores + new, {i: s.index for i, s in daily["R4"].items()}, now.astimezone(KST).date(),
+                       frozenset(w["forecast_id"] for w in waiting if w["why"] == NO_SURVEY))
         (LIVE / "warnings.txt").write_text("\n".join(warn) + "\n" if warn else "경고 없음\n", encoding="utf-8")
         print("\n".join(warn) or "경고 없음")
         return None

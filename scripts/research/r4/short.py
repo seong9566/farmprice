@@ -129,7 +129,8 @@ def run(job: tuple[Path, Path, str]) -> tuple[pd.DataFrame, pd.DataFrame]:
         g["umidas"] = pd.Series(now + yearly_ridge(f, target, [f"w{j}" for j in range(WEEKS)] + ["usual", "vs_normal"], y), f.index).reindex(day)
         if target in SPACE:
             g["city_ridge"] = pd.Series(now + yearly_ridge(f, target, [*S.FEATURES, *CITY], y), f.index).reindex(day)
-        g["goal"] = (day.to_period("M") + MONTHS.get(target, 0)).astype(str)
+        # 블록은 목표 달이다(계획 2절). 일 단위 대상은 목표일이 든 달을 쓴다
+        g["goal"] = ((day.to_period("M") + MONTHS[target]) if target in MONTHS else (day + pd.Timedelta(days=SPAN[target])).to_period("M")).astype(str)
         g["refresh"] = M.refresh_days(day)
         names = [*(["oper"] if target in MONTHS else []), "last", "ridge", "lgbm", "season_half"]
         if target in MONTHS:

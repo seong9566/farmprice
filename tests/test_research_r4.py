@@ -125,9 +125,22 @@ def test_production_forecast_is_used_only_after_its_release():
 # ------------------------------------------------------------ 자료 읽기
 
 def test_report_table_ignores_import_volumes():
-    text = "수입동향202411,4306,95718,387끝 중만생종202415,8586,7311,067,374202315,0306,685"
+    text = "수입동향202411,4306,95718,387끝 중만생종양파생산량202415,8586,7311,067,374202315,0306,685"
     assert R.read_table(text, 2024) == {"onion_main": (15858.0, 6731.0)}
     assert R.read_table("201623,0001,398~1,441321.5~331.4", 2016)["garlic"] == (23000.0, 1419.5)  # 천 톤으로 적힌 해
+
+
+def test_whole_onion_table_is_not_added_to_early_onion():
+    assert R.read_table("2016년산양파생산량추정201619,8916,3751,268.0", 2016) == {"onion_total": (19891.0, 6375.0)}
+    d = pd.DataFrame({"kind": ["onion_early", "onion_main", "onion_total"], "crop_year": 2016, "published_at": ["2016-05-02", "2016-05-02", "2016-06-01"],
+                      "production_t": [177_667, 1_146_058, 1_268_051], "revision": np.nan})
+    total = lambda cut: round(np.exp(R.production(d, None, "onion", 2016, pd.Period(cut, "M"))[0]))  # noqa: E731
+    assert total("2016-04") == 177_667 + 1_146_058 and total("2016-05") == 1_268_051
+
+
+def test_second_crop_on_the_same_line_also_needs_its_production():
+    assert "onion_main" not in R.read_table("자료202411,4306,957180,00015,0007,000 다음", 2024)
+    assert R.read_table("20252,9826,911206,09815,2216,7471,026,90020242,9", 2025)["onion_main"] == (15221.0, 6747.0)
 
 
 def test_official_average_is_city_mean_of_daily_means():
@@ -217,6 +230,57 @@ def test_history_is_append_only(tmp_path):
     path.write_text(text.replace("1500.0", "1501.0"), encoding="utf-8")
     with pytest.raises(ValueError):
         L.append(path, [forecast(model="last")])
+
+
+def test_cut_tail_and_rebuilt_chain_are_detected(tmp_path):
+    path = tmp_path / "forecasts.jsonl"
+    L.append(path, [forecast(), forecast(model="last"), forecast(model="oper")])
+    L.seal(tmp_path)
+    L.check(tmp_path)
+    path.write_text("".join(path.read_text(encoding="utf-8").splitlines(keepends=True)[:2]), encoding="utf-8")
+    with pytest.raises(ValueError):
+        L.check(tmp_path)  # 끝 줄을 지움
+    path.unlink()
+    L.append(path, [forecast(), forecast(model="last"), forecast(model="gate")])
+    with pytest.raises(ValueError):
+        L.check(tmp_path)  # 사슬을 통째로 다시 계산
+
+
+def test_long_holiday_target_is_closed_not_waited_for():
+    row = forecast("target_day_7", definition="daily_mean")
+    price = pd.Series(np.log(1500), pd.DatetimeIndex(["2026-12-28", "2027-01-05"]))
+    new, waiting = run_score(row, datetime(2027, 1, 10, tzinfo=timezone.utc), daily=price)
+    assert new == [] and waiting[0]["why"] == L.NO_SURVEY
+    closed = frozenset(w["forecast_id"] for w in waiting)
+    assert not L.missing([{**row, "source": "R4"}], [], {}, date(2027, 3, 1), closed)
+
+
+def write_tables(out, last):
+    """마지막 조사일이 품목마다 다른 작은 결과표."""
+    now = pd.DataFrame([{"item": i, "date": d["any"], "now": 7.0, "oper": 7.0, "now_ridge": 7.1, "m_last": 7.0} for i, d in last.items()])
+    short = pd.DataFrame([{"item": i, "target": t, "date": d["main"], "now": 7.0, "oper": 7.0, "last": 7.0, "stack": 7.1} for i, d in last.items() for t in ("next_calendar_month", "d7")])
+    now.to_parquet(out / "now.parquet"), short.to_parquet(out / "short.parquet")
+    pd.DataFrame({"item": ["onion"], "target": ["d7"], "method": ["stack"], "interval": ["empirical"], "date": [last["onion"]["main"]], "p10": 6.9, "p50": 7.0, "p90": 7.2}
+                 ).to_parquet(out / "uncertainty.parquet")
+
+
+def test_snapshot_keeps_going_when_one_fruit_is_out_of_season(tmp_path):
+    day, old = pd.Timestamp("2026-09-10"), pd.Timestamp("2026-08-07")
+    last = {"onion": {"any": day, "main": day}, "apple": {"any": day, "main": old}}
+    write_tables(tmp_path, last)
+    rows = L.daily_rows(tmp_path, last, datetime(2026, 9, 10, 9, tzinfo=timezone.utc), "test")
+    assert {(r["commodity"], r["target"]) for r in rows} == {("onion", "current_month"), ("onion", "next_calendar_month"), ("onion", "target_day_7"), ("apple", "current_month")}
+    assert L.daily_rows(tmp_path, last, datetime(2026, 9, 20, 9, tzinfo=timezone.utc), "test") == []  # 뒤늦게 채워 넣지 않는다
+    with pytest.raises(ValueError):
+        L.daily_rows(tmp_path, {**last, "onion": {"any": day + pd.Timedelta(days=1), "main": day}}, ISSUED, "test")
+
+
+def test_stale_monthly_table_is_refused(tmp_path):
+    pd.DataFrame({"series": ["onion"], "cut": ["2026-11"], "month": ["2027-03"], "h": [4], "actual": [np.nan], "oper": [7.0], "last": [7.0]}).to_parquet(tmp_path / "base_monthly.parquet")
+    with pytest.raises(ValueError):
+        L.monthly_rows(tmp_path, pd.Period("2027-01", "M"), datetime(2027, 2, 20, tzinfo=timezone.utc), "test")
+    with pytest.raises(ValueError):
+        L.monthly_rows(tmp_path, pd.Period("2026-11", "M"), datetime(2027, 2, 20, tzinfo=timezone.utc), "test")
 
 
 def test_missing_days_and_overdue_scores_are_reported():

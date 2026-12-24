@@ -22,7 +22,7 @@ jobs:
         env:
           DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
           KOSIS_API_KEY: ${{ secrets.KOSIS_API_KEY }}
-      # 월 예측표(base_monthly.parquet, deviation.parquet)는 새 달 가격이 나온 날에만 다시 만든다
+      # 월 예측표는 새 달 가격이 나온 날에만 다시 만든다. 그날은 Chronos-2(requirements-r3.txt에 있음)를 받아 돌린다
       - run: python scripts/research/r4/live4.py build --data-dir data --out out
       - run: python scripts/research/r4/live4.py snapshot --data-dir data --out out
       - run: python scripts/research/r4/live4.py score --data-dir data

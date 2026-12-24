@@ -76,7 +76,9 @@ def official(data_dir: Path) -> dict[str, pd.Series]:
 
 
 def rebuilt(data_dir: Path, item: str) -> pd.Series:
-    """일별 가격으로 다시 만든 월평균(로그). official과 같아야 한다."""
+    """날마다 품종을 평균한 줄의 달 평균(로그). 두 품종이 함께 조사되는 달(양파 4월, 깐마늘 6·7월)은 공식 값과 다르다.
+
+    공식 값은 품종마다 달 평균을 낸 뒤 품종을 평균한다. 당월 예측(now.Month)은 그 순서로 더한다."""
     parts = []
     for name, s in series(data_dir, item).items():
         month = s.index.to_period("M")
