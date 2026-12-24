@@ -106,7 +106,7 @@ def points(days: dict, picks: pd.DataFrame, year: int, created: str, code: str, 
         for item, g in p.groupby("item"):
             now, cut = g.iloc[-1], g.date.iloc[-1]
             j = picks[(picks["item"] == item) & (picks.target == target)]
-            best = j.loc[j.select.idxmin()]
+            best = j.loc[j["select"].idxmin()]
             when, period, h = goal(cut, target)
             known = g[(D.target_end(pd.DatetimeIndex(g.date), target) < cut) & g.actual.notna()]
             for model, role in (("last", "baseline"), (best.candidate, "challenger" if best.decision == "PASS" else "shadow")):

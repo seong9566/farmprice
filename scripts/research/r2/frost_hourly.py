@@ -133,7 +133,7 @@ def main() -> None:
     for item in STATIONS:
         df, learned, link = run(args.data_dir, item, weather)
         t = pd.DataFrame([judge_frost(df.assign(frost=df[c])) | {"candidate": c} for c in CANDIDATES])
-        t["challenger"] = t.select == t.select.min()
+        t["challenger"] = t["select"] == t["select"].min()
         t["decision"] = np.where(t.passed & t.challenger, "PASS", "REJECT")
         scores.append(t.drop(columns=["december", "december_base", "passed"]).assign(item=item))
         years.append(learned)

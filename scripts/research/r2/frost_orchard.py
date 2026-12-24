@@ -119,7 +119,7 @@ def main() -> None:
         df = df[~df.stored].dropna(subset=["actual"])
         s = pd.DataFrame([judge_frost(df.assign(frost=df[c])) | {"candidate": c} for c in names])
         first = s.candidate.isin(FIRST_THREE)
-        s["challenger"] = ~first | (s.select == s.select[first].min())
+        s["challenger"] = ~first | (s["select"] == s["select"][first].min())
         s["decision"] = np.where(s.passed & s.challenger, "HOLD", "REJECT")
         err = pd.DataFrame({c: common.ape(df[c], df.actual) for c in ("base", *names)}).groupby(df.year.to_numpy()).mean()
         prices_by_year.append(err.rename_axis("year").assign(item=item))

@@ -147,7 +147,7 @@ def signals_of(d: pd.DataFrame, item: str, h: int, chance: pd.DataFrame, best: p
     m = best[(best["item"] == item) & (best.h == h)].model.iloc[0]
     c = chance[(chance["item"] == item) & (chance.h == h) & (chance.model == m)].set_index("date")
     q = pick[(pick["item"] == item) & (pick.target == f"d{h}")]
-    name = q.loc[q.select.idxmin(), "candidate"]
+    name = q.loc[q["select"].idxmin(), "candidate"]
     p = point[(point["item"] == item) & (point.target == f"d{h}")].set_index("date")
     out = pd.DataFrame({"vs_mean": d.price - d.price.rolling("30D").mean()})
     out["up"], out["down"], out["rise"] = c.up, c.down, p[name] - p.now

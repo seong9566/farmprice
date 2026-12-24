@@ -47,7 +47,7 @@ def mixed(preds: pd.DataFrame, judged: pd.DataFrame, r1: Path) -> pd.DataFrame:
     rows = []
     for (item, target), g in path.groupby(["item", "target"], sort=False):
         j = judged[(judged["item"] == item) & (judged.target == target)]
-        best = j.loc[j.select.idxmin(), "candidate"]
+        best = j.loc[j["select"].idxmin(), "candidate"]
         g = g.assign(mix=(g.path + g[best]) / 2, daily=g[best])
         t = judge(g, target, ["mix"], base="path")
         more = judge(g, target, ["daily", "last"], base="path").set_index("candidate")
