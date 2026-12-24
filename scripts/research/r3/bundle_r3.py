@@ -599,11 +599,12 @@ def main() -> None:
         shutil.rmtree(args.out / folder, ignore_errors=True)
     data(args.results, args.out / "data", args.forecast_2027, code)
     print("그림:", charts(args.results, args.out / "charts"))
+    shutil.copytree(args.out / "charts", DOCS / "charts", dirs_exist_ok=True)
     (args.out / "reports").mkdir(parents=True, exist_ok=True)
     for name in ("FARMPRICE_R3_COMPREHENSIVE_REPORT.md", "BASELINE_CORRECTIONS.md", "RESEARCH_STATE.md", "RESEARCH_PLAN_R3.md", "DATA_ACQUISITION.md",
                  "EXPERIMENT_REGISTRY.md", "MODEL_EVALUATION.md", "LIVE_FORECAST_STATUS.md"):
-        if (DOCS / name).exists():
-            shutil.copy(DOCS / name, args.out / "reports" / name)
+        if (DOCS / name).exists():  # 묶음에서는 그림이 reports/ 옆의 charts/에 있다
+            (args.out / "reports" / name).write_text((DOCS / name).read_text(encoding="utf-8").replace("](charts/", "](../charts/"), encoding="utf-8")
         else:
             print("없음:", name)
     reproduction(args.out / "reproduction", args.out, code, args.tests)
