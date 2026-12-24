@@ -82,7 +82,10 @@ def fruit(data_dir: Path, item: str) -> list[dict]:
     return rows
 
 
-def table(data_dir: Path) -> pd.DataFrame:
+def table(data_dir: Path, first: pd.Period | None = None) -> pd.DataFrame:
+    """first를 주면 그 달부터만 만든다(실전 기록처럼 최근 값만 필요할 때)."""
+    global FROM
+    FROM = first or FROM
     panel = build_panel(data_dir, weather=False)
     rows = crop(panel, data_dir, "onion") + crop(panel, data_dir, "garlic") + fruit(data_dir, "apple") + fruit(data_dir, "pear")
     return pd.DataFrame(rows)
