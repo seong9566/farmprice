@@ -1,7 +1,7 @@
 """2차 연구를 처음부터 다시 돌리거나, 새 자료가 들어온 뒤 필요한 단계만 돌린다. 운영 코드와 화면은 건드리지 않는다.
 
     python scripts/research/r2/run_all.py --data-dir data --r1 data/processed/research-r1 --out data/processed/research-r2
-    python scripts/research/r2/run_all.py ... --only settlement_formal livestock_daily record  # 자료가 늘어난 묶음만
+    python scripts/research/r2/run_all.py ... --only livestock_formal record  # 자료가 늘어난 묶음만
     python scripts/research/r2/run_all.py ... --shadow                                      # 채점하고 새 예측을 남긴다
 
 단계 하나가 실패하면 그 뒤를 돌리지 않는다. 예약 실행은 등록하지 않았다(사용자 승인 범위).
@@ -23,10 +23,12 @@ CUT_SHADOW = Path("docs/research/round2/shadow/pork_cuts.jsonl")
 def steps(a: argparse.Namespace) -> list[tuple[str, list]]:
     data, out, r1 = ["--data-dir", a.data_dir], ["--out", a.out], ["--r1", a.r1]
     crops = r1[1] / "crops_predictions.csv"
+    monthly = a.out.parent / "research-r3" / "livestock_monthly_predictions.csv"  # 3차가 원점마다 다시 만든 운영 월 예측
     return [
         ("short_term", [*data, *out]), ("champion", [*data, *out]), ("krei_test", [*data, "--reports-csv", a.out / "krei_reports.csv", *out]),
         ("krei_december", ["--crops", crops, "--reports-csv", a.out / "krei_reports.csv", *out]),
-        ("settlement", [*data, *out]), ("settlement_formal", [*data, *out]), ("livestock_daily", [*data, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
+        ("settlement", [*data, *out]), ("settlement_formal", [*data, *out]), ("livestock_daily", [*data, *out]),
+        ("livestock_formal", [*data, "--monthly", monthly, *out]), ("direction", [*data, *out]), ("confidence_r1", [*r1, *out]),
         ("purchase", [*data, *out]), ("evaluate", [*r1, *out]), ("loop2", [*data, *r1, *out]),
         ("fetch_garak", ["--raw", a.data_dir / "raw/seoul_auction", *out]), ("auction_lead", [*data, *out]),
         ("frost_hourly", [*data, *out]), ("frost_orchard", [*data, *out]),

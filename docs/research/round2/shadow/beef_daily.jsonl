@@ -1,0 +1,4 @@
+{"item": "beef", "origin": "2026-12-22", "target": "d14", "model": "ridge_heads", "predicted": 24396, "now": 24449, "ma7": 23813}
+{"item": "beef", "origin": "2026-12-22", "target": "d30", "model": "ridge_heads", "predicted": 24011, "now": 24449, "ma7": 23813}
+{"item": "beef", "origin": "2026-12-22", "target": "avg30", "model": "ridge_heads", "predicted": 23936, "now": 24449, "ma7": 23813}
+{"item": "beef", "origin": "2026-12-22", "target": "next_month", "model": "ridge_heads", "predicted": 24133, "now": 24449, "ma7": 23813}

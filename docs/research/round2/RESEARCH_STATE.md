@@ -1,13 +1,13 @@
 # 2차 연구 상태
 
-마지막 갱신: 2026-12-24. 이어서 할 때 이 문서부터 읽는다. 지침은 [RESEARCH_MISSION_R2.md](../../../RESEARCH_MISSION_R2.md), 계획과 기준은 [00](00_RESEARCH_PLAN.md).
+마지막 갱신: 2026-12-28. 이어서 할 때 이 문서부터 읽는다. 지침은 [RESEARCH_MISSION_R2.md](../../../RESEARCH_MISSION_R2.md), 계획과 기준은 [00](00_RESEARCH_PLAN.md).
 
 | 항목 | 내용 |
 |---|---|
-| 단계 | 1회차(묶음 A~F), 2회차(안 쓴 기간, 섞기, 창고 30일), 3회차(경락가), 4회차(지침에서 빠졌던 것: 냉해, 수입 원가, 부위별 시차, 사과 등급, 상대 급등락), 5회차(정산정보 거래량·등급·크기, 256개 모두 탈락) 끝. 축산 일별 자료를 기다리는 시험이 남음. 지침과의 대조는 [17](17_MISSION_CHECK.md) |
+| 단계 | 1회차(묶음 A~F), 2회차(안 쓴 기간, 섞기, 창고 30일), 3회차(경락가), 4회차(지침에서 빠졌던 것: 냉해, 수입 원가, 부위별 시차, 사과 등급, 상대 급등락), 5회차(정산정보 거래량·등급·크기, 256개 모두 탈락), 6회차(한우 일별 정식 채점, 네 기간 통과) 끝. 축산 일별 자료를 기다리는 시험이 남음. 지침과의 대조는 [17](17_MISSION_CHECK.md) |
 | 최고 성능 모델 | 운영 그대로. 예외: 깐마늘 다음 달은 "오늘 가격"이 나아 2026-12-23 승인을 받고 적용했다(`forecast.NEAR`) |
-| 실험 기록 | [experiments.jsonl](experiments.jsonl) 1,470줄. 새 시험 전에 `record.tried()`로 같은 조건을 찾는다 |
-| Shadow | [shadow/forecasts.jsonl](shadow/forecasts.jsonl) 100개, 기준일 2026-12-22. 돼지 부위별은 [shadow/pork_cuts.jsonl](shadow/pork_cuts.jsonl) |
+| 실험 기록 | [experiments.jsonl](experiments.jsonl) 1,478줄. 새 시험 전에 `record.tried()`로 같은 조건을 찾는다 |
+| Shadow | [shadow/forecasts.jsonl](shadow/forecasts.jsonl) 100개, 기준일 2026-12-22. 돼지 부위별은 [shadow/pork_cuts.jsonl](shadow/pork_cuts.jsonl), 한우 일별은 [shadow/beef_daily.jsonl](shadow/beef_daily.jsonl) |
 
 ## 끝난 것
 
@@ -15,7 +15,7 @@
 
 ## 보류(자료 부족)
 
-돼지·한우 일별, 배 120일 넘는 예측, 배 월보 90일·다음 달, 사과 180일, 돼지 부위별 시차(삼겹살·목심·앞다리·갈비).
+돼지 일별, 배 120일 넘는 예측, 배 월보 90일·다음 달, 사과 180일, 돼지 부위별 시차(삼겹살·목심·앞다리·갈비).
 
 ## 자료
 
@@ -28,7 +28,7 @@
 | 농업기상 사과·배 산지(raw/agri_weather_fruit) | 2026-05-31 | 있음. 2011년부터, 2~5월 하루 최저·평균 |
 | 사과 만개일(raw/apple_growth) | 2026 | 있음. 2000년부터, 품종 이름 없음 |
 | NOAA 시간별 기온(raw/isd), 원/유로(raw/fred) | 2025-04, 2026-11 | 있음 |
-| 축산 일별 경락가 | 돼지 2019-06, 한우 2022-12, 거세 한우 2026년 | 하루 500회씩 받는 중(자동 갱신과 한도를 나눠 씀). 돼지 1/1, 한우 1/4 무렵 예상 |
+| 축산 일별 경락가 | 2026-12-22 | 한우 거세 2023년부터 있음(raw/ekape_auction_recent). 돼지 탕박은 2021-11부터 있고 2019-07~2021-10은 12/30 무렵. 2015~2022년(돼지는 2019-06까지)은 "전체" 구분(raw/ekape_auction) |
 
 자료와 결과 csv는 `/mnt/project-files/data`의 `raw/`와 `processed/research-r2/`에 있다.
 
@@ -39,7 +39,7 @@
 ```bash
 D=data; R1=$D/processed/research-r1; O=$D/processed/research-r2
 python scripts/research/r2/run_all.py --data-dir $D --r1 $R1 --out $O                        # 전체
-python scripts/research/r2/run_all.py --data-dir $D --r1 $R1 --out $O --only livestock_daily record
+python scripts/research/r2/run_all.py --data-dir $D --r1 $R1 --out $O --only livestock_formal record
 python scripts/research/r2/run_all.py --data-dir $D --r1 $R1 --out $O --shadow               # 채점하고 새 예측 남기기
 python -m pytest tests/test_research_r2.py
 ```
