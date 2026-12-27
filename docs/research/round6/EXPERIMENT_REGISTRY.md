@@ -15,6 +15,7 @@
 | UNC 범위(따로 셈) | - | `aci_scaled` 한우 80% | REJECTED(포함률 74.7%, 구간 점수도 짐) |
 | BUY 구매(따로 셈) | - | 적응형 예측을 쓴 구매 | 절감 확인 안 됨 |
 | 새 구간 | 304 | 돼지 `adapt_smooth`, `fixed_share`, `shock2`, `S_last` | 넷 모두 "방향만 맞음" |
+| 한우 재확인(거세, 36달) | - | `mtd_05`, `adapt_smooth` | 둘 다 확인됨(4.05에서 3.19, 3.25). 적응의 추가 이득 없음 |
 
 감사 전 표에서는 BACKTEST_PASSED가 3줄이었다(돼지 `adapt_smooth`, `shock2`, 배 `adapt_smooth`). 감사 뒤 배 하나만 남았다. 전체 판정은 REJECTED 2,726, EXPERIMENTAL 743, BACKTEST_PASSED 3(감사 전 표 기준)이다. 두 표의 칸은 `decision`(감사 전)과 `final_after_audit`(감사 뒤)다.
 
