@@ -31,8 +31,8 @@ ROOT = HERE.parents[2]
 DOCS, TOP, LIMIT = ROOT / "docs/research/round9", "FARMPRICE_R9_REPORT_BUNDLE", 45_000_000
 MISSING = {
     "농업관측 월보 원문·정리한 숫자": "한국농촌경제연구원. 원문 재게시를 피함. aglook.krei.re.kr에서 다시 받아 source/r9/krei9.py로 정리한다. 묶음에는 채점 결과(data/outlook_check.csv)만 있음",
-    "가락시장 일별 반입 물량·정산가": "aT 전국 도매시장 정산정보(공공데이터포털 15141809, 활용신청 필요). 재배포 조건을 확인하지 못해 뺌. 물량 예측은 실제값에 대한 비율로만 실음(data/arrive_ratio.csv.gz)",
-    "마늘·양파 산지공판장 정산": "aT 산지공판장 정산정보(활용신청 필요). 뺌",
+    "가락시장 일별 반입 물량·정산가": "aT 전국 도매시장 정산정보(공공데이터포털 15141809, 활용신청 필요). 포털 표기는 이용허락범위 제한 없음이지만 재배포를 허락한 문구를 찾지 못해 뺌. 물량 예측은 실제값에 대한 비율로만 실음(data/arrive_ratio.csv.gz)",
+    "마늘·양파 산지공판장 정산": "aT 산지공판장 정산정보(공공데이터포털 15156054, 활용신청 필요). 같은 까닭으로 뺌",
     "협회(kmta) 일별 원값": "재배포 조건 미확인. source/r5/fetch_kmta_daily.py로 다시 받는다. 그 값이 든 날(돼지 2019-07~2021-10 등)의 줄은 빼고, 그 값에서 온 기준 열(평년·지난해)은 비움",
     "부분육 도매가, 다봄 화면 자료": "가격을 싣지 않는 조건. 부위별 예측은 실제값에 대한 비율로만 실음",
     "가격 원본(aT 15156062)": "8차 묶음(FARMPRICE_R8_REPORT_BUNDLE의 data/raw_kamis_wholesale)에 그대로 있음. 크기 때문에 다시 싣지 않음",
@@ -130,7 +130,7 @@ def main() -> None:
     for n in range(2, 9):  # 지난 차수의 실전 원본(바꾸지 않음)
         for f in (DOCS.parent / f"round{n}").glob("*/forecasts.jsonl"):
             shutil.copy(f, top / f"live/round{n}_forecasts.jsonl")
-    keep = ["dev_*.csv", "head_*.csv", "arrive_scores.csv", "outlook_check.csv", "national_*.csv", "supply_value.csv", "econ9.csv", "fx9.csv", "asym9.csv", "lead9.csv", "drivers.csv", "item_*.csv", "definition9.csv", "city_choice9.csv", "choice9.csv", "cuts9_scores.csv", "live_latest.csv"]
+    keep = ["dev_*.csv", "head_*.csv", "arrive_scores.csv", "outlook_check.csv", "national_*.csv", "supply_value.csv", "econ9.csv", "fx9.csv", "asym9.csv", "lead9.csv", "drivers.csv", "item_*.csv", "definition9.csv", "fair9.csv", "trend9.csv", "auction_lag9.csv", "cuts9_pooled.csv", "city_choice9.csv", "choice9.csv", "cuts9_scores.csv", "live_latest.csv"]
     for pat in keep:
         for f in w.glob(pat):
             shutil.copy(f, top / "data" / f.name)

@@ -178,7 +178,7 @@ def charts(w: Path, to: Path, fp: pd.DataFrame, new: pd.DataFrame) -> None:
         ax.set_yticks(range(len(s)), [ko[k] for k in s.key])
         ax.grid(axis="x")
         ax.set_xlabel("7일 뒤 가격 오차 감소율(%)")
-        ax.set_title("앞으로 7일의 실제 물량을 미리 안다면 줄어들 가격 오차(상한, 예측 아님)")
+        ax.set_title("앞으로 7일의 실제 물량을 넣으면 줄어드는 가격 오차(예측이 아닌 가정 계산)")
         save(fig, to, "05_supply_upper_bound")
     c = w / "head_spike_cal.csv"
     if c.exists():
