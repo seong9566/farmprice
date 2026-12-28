@@ -1,0 +1,41 @@
+# 예시일 뿐이며 등록되어 있지 않다(.github/workflows 밖에 있어 실행되지 않음). 현성의 승인 뒤에만 옮긴다.
+# 필요한 것: Secrets의 DATA_GO_KR_SERVICE_KEY, 원자료를 두고 이어받을 저장 공간(공개 저장소에 원자료를 올리지 않음)
+name: 9차 실전 기록
+
+on:
+  schedule:
+    - cron: "30 8 * * 1-5" # 평일 오후 5시 30분(한국 시간)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: research-live
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+      OMP_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[model]" lightgbm pyarrow holidays
+      # 1. 자료: 가격(aT 15156062), 정산 물량(aT 15141809), 경락가(축평원 15058822), 월보(KREI)를 새로 받는다. 받은 곳은 out/r8, out/r9
+      # 2. 줄과 특징: r8/series8.py → r9/arrive9.py → r9/frame9.py → r9/model9.py(해가 바뀐 뒤 첫 실행에서만 다시 배움)
+      # 3. 자료 상태: 끝 코드 2면 조사가 10일 넘게 끊긴 줄이 있다. 그 줄은 예측을 내지 않는다
+      - run: python scripts/research/r9/live9.py status --work out/r9 --r8 out/r8 || test $? -eq 2
+      - run: python scripts/research/r9/live9.py record --work out/r9 --r8 out/r8 --to docs/research/round9/live || test $? -eq 2
+      # 4. 1~9차 기록 채점. 끝 코드 3이면 실전 오차가 백테스트의 1.5배를 넘은 줄이 있어 작업이 실패로 표시되고 알림이 간다
+      - run: python scripts/research/r9/live9.py score --work out/r9 --r8 out/r8 --docs docs/research --to docs/research/round9/live
+      - if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/research/round9/live
+          git diff --cached --quiet || (git commit -m "9차 실전 기록 갱신" && git push)
