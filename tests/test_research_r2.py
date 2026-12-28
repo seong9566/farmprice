@@ -26,6 +26,7 @@ import import_cost  # noqa: E402
 import judge as J  # noqa: E402
 import krei_reports as K  # noqa: E402
 import krei_test  # noqa: E402
+import livestock_formal as LF  # noqa: E402
 import purchase as P  # noqa: E402
 import record as R  # noqa: E402
 import settlement as T  # noqa: E402
@@ -172,6 +173,26 @@ def test_formal_signals_use_only_finished_days(day):
 def test_holiday_window_ends_before_the_day():
     days = pd.DatetimeIndex(["2025-08-31", "2025-09-06", "2025-10-05", "2025-10-06"])
     assert TF.before_holiday(days).tolist() == [False, True, True, False]
+
+
+def test_livestock_must_beat_every_baseline_and_the_unseen_years():
+    dates = pd.bdate_range("2023-04-03", "2026-12-01")
+    rng = np.random.default_rng(0)
+    actual = 10 + rng.normal(0, 0.01, len(dates))
+    g = pd.DataFrame({"date": dates, "actual": actual, "goal": dates.to_period("M").astype(str), LF.MAIN: actual + 0.02, LF.SIMPLE: actual + 0.03,
+                      "B0_last": actual + 0.04, "B1_ma7": actual + 0.04, "B5_oper": actual + 0.05})
+    assert set(LF.decide(g, "d14", "beef").final) == {"PASS"}
+    assert set(LF.decide(g.assign(B1_ma7=actual + 0.0201), "d14", "beef").final) == {"REJECT"}  # 7일 평균과 같으면 탈락
+    assert set(LF.decide(g.assign(**{LF.SIMPLE: actual + 0.01}), "d14", "beef").final) == {"REJECT"}  # 단순한 방법이 나으면 탈락
+
+
+def test_livestock_shadow_never_rewrites(tmp_path):
+    p = pd.DataFrame({"date": pd.to_datetime(["2026-12-21", "2026-12-22"]), "target": "d30", LF.MAIN: 10.0, "B0_last": 10.1, "B1_ma7": 10.2})
+    path = tmp_path / "s.jsonl"
+    LF.shadow(p, "beef", path)
+    first = path.read_text(encoding="utf-8")
+    LF.shadow(p.assign(**{LF.MAIN: 11.0}), "beef", path)
+    assert path.read_text(encoding="utf-8") == first and len(first.splitlines()) == 1
 
 
 # ------------------------------------------------------------ 월보

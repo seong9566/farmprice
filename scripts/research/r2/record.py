@@ -236,6 +236,17 @@ def fourth(read, sha, daily: str) -> list[dict]:
                     "hypothesis": "상품 공급량과 큰 과일 비중이 도매가보다 먼저 움직인다" if fruit else "가락시장 거래량이 도매가보다 먼저 움직인다",
                     "validation_method": "고르기 2021~2022, 확인 2023~2026. 2020-03부터 배우고 신호는 하루 늦춤",
                     "expected_improvement": "상대 5% 이상, 4년 모두(3년이면 HOLD), 일별 모델보다 나음"})
+    f = read("livestock_formal")
+    for (item, target), g in f.groupby(["item", "target"], sort=False):
+        b, r = g.set_index("base"), g.iloc[0]
+        out.append(line(f"R2-F2-{item}-{target}-{r.method}", f"축평원 일별 경락가 2015~2026 {sha('livestock_formal.parquet')}", "가격 움직임, 계절, 경매 마릿수",
+                        "현재 가격, 7일 평균, 운영 월 예측", None, commodity=item, forecast_horizon=target, model=r.method, parent_experiment=f"R2-F-{item}-{target}", decision=r.final,
+                        hypothesis="일별 경락가 움직임과 경매두수가 단기 가격을 말한다", validation_method="2023-04~2026-12 채점, 다달이 다시 배움. 2023~2025년은 처음 보는 해",
+                        expected_improvement="기준 셋보다 5%와 0.3%p 이상, 네 해 모두", next_hypothesis=NEXT[r.final],
+                        actual_improvement={"candidate_mape": r.confirm, "last_mape": b.confirm_base["B0_last"], "ma7_mape": b.confirm_base["B1_ma7"],
+                                            "operating_mape": b.confirm_base["B5_oper"], "simple_mape": r.floor_mape, "better_years_vs_last": r.better_years},
+                        statistical_uncertainty={"gain_90pct_pp_vs_ma7": [b.ci_low["B1_ma7"], b.ci_high["B1_ma7"]], "forecasts": r.n, "windows": r.windows},
+                        failure_reason="" if r.final == "PASS" else "; ".join(f"{k}: {v}" for k, v in b.why.dropna().items() if v)))
     return clean(out)
 
 

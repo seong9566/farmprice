@@ -1,5 +1,5 @@
 item,market,month,season,mid,low,high
-onion,wholesale,2026-12,old,1490,1070,2070
+onion,wholesale,2026-12,old,1470,1060,2040
 onion,wholesale,2027-01,old,1490,1070,2070
 onion,wholesale,2027-02,old,1490,1070,2070
 onion,wholesale,2027-03,old,1490,1070,2070
@@ -25,7 +25,7 @@ onion,retail,2027-09,main,2500,2120,2960
 onion,retail,2027-10,main,2640,2230,3120
 onion,retail,2027-11,main,2470,2090,2920
 onion,retail,2027-12,main,2610,2210,3090
-garlic,wholesale,2026-12,old,9220,8680,9800
+garlic,wholesale,2026-12,old,9200,8660,9780
 garlic,wholesale,2027-01,old,9220,8680,9800
 garlic,wholesale,2027-02,old,9220,8680,9800
 garlic,wholesale,2027-03,old,9220,8680,9800
