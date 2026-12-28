@@ -167,4 +167,4 @@ if __name__ == "__main__":
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--to", type=Path)
     a = ap.parse_args()
-    {"record": lambda: record(a.out, a.to), "blend": lambda: blend(a.to, Path("docs/research/round7/live/forecasts.jsonl")), "card": lambda: card(a.out), "score": lambda: score(a.out, a.to)}[a.cmd]()
+    {"record": lambda: record(a.out, a.to), "blend": lambda: blend(a.to, Path(__file__).parents[3] / "docs/research/round7/live/forecasts.jsonl"), "card": lambda: card(a.out), "score": lambda: score(a.out, a.to)}[a.cmd]()

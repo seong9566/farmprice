@@ -42,7 +42,8 @@ python old8.py --out <w> --data-dir <d>
 python norm8.py --out <w>; python normscore8.py --out <w>   # 덧붙임
 python limit8.py --out <w> --kamis <k>; python econ8.py --out <w>; python spikelife8.py --out <w>
 python cuts8.py …; python garak8.py …                       # 머리말의 사용법
-python live8.py record --out <w> --to ../../../docs/research/round8/live; python live8.py card --out <w>
+python live8.py record --out <w> --to ../../../docs/research/round8/live
+python live8.py blend --out <w> --to ../../../docs/research/round8/live; python live8.py card --out <w>   # blend 는 돼지 30일의 채택 후보(7차 기록이 먼저 있어야 함)
 python report8.py --out <w> --data-dir <d> --to ../../../docs/research/round8
 python write8.py --out <w> --data-dir <d>                   # 본문은 report_template.md 를 고친다
 python bundle8.py --out <w> --kamis <k> --to <묶음 폴더>
