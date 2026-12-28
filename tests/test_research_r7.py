@@ -15,7 +15,7 @@ model7 = pytest.importorskip("model7")
 import score7
 import unc7
 
-FIRST, LAST = "ab3d890", "HEAD"  # 7차의 첫 커밋(계획서)과 끝
+FIRST, LAST = "ab3d890", "07cd7f0"  # 7차의 첫 커밋(계획서)과 보고서 커밋. 그 뒤의 운영 변경은 7차가 한 일이 아니다
 
 
 def daily(n=1500, seed=0, shift_after=None):
