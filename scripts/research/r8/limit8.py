@@ -30,7 +30,7 @@ def formula(out: Path) -> pd.DataFrame:
             continue
         y, e = g.y.to_numpy(), (g.y - g.g8).to_numpy()
         m_now, m_mod = np.abs(np.expm1(y)).mean(), np.abs(np.expm1(-e)).mean()
-        k = lambda v: ((v - v.mean()) ** 4).mean() / v.var() ** 2  # noqa: E731
+        k = lambda v: ((v - v.mean()) ** 4).mean() / v.var() ** 2
         rows.append({"key": key, "target": t, "n": len(g), "mape_now": m_now * 100, "mape_g8": m_mod * 100,
                      "share_by_variance": 1 - (e ** 2).mean() / (y ** 2).mean(), "share_by_formula": 1 - (m_mod / m_now) ** 2,
                      "abs_over_sd_change": np.abs(y).mean() / np.sqrt((y ** 2).mean()), "abs_over_sd_error": np.abs(e).mean() / np.sqrt((e ** 2).mean()),

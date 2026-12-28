@@ -18,7 +18,7 @@ import pandas as pd
 from sklearn.linear_model import Ridge
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "r7"))
-from score7 import block_ci, block_p  # noqa: E402
+from score7 import block_ci, block_p
 
 GROUP = {"apple_rep": ("apple", "apple_hongro", "apple_tsugaru"), "pear_rep": ("pear", "pear_wonhwang"),
          "baechu": ("baechu_spring", "baechu_highland", "baechu_fall", "baechu_winter"), "radish": ("radish_spring", "radish_highland", "radish_fall", "radish_winter"),
@@ -64,7 +64,7 @@ def rows(frame: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
 def fit(t: pd.DataFrame) -> pd.DataFrame:
     t = t.copy()
     t["t8"] = np.nan
-    x = lambda d: np.column_stack([d.yoy, d.devL.fillna(0), d.devL.isna()])  # noqa: E731
+    x = lambda d: np.column_stack([d.yoy, d.devL.fillna(0), d.devL.isna()])
     for y in range(2015, 2028):
         for k in KS:
             tr = (t.known < pd.Timestamp(y, 1, 1)) & t.y.notna() & (t.k == k)
@@ -79,7 +79,7 @@ def fit(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def score(t: pd.DataFrame) -> pd.DataFrame:
-    ape = lambda p, y: np.abs(np.exp(p - y) - 1) * 100  # noqa: E731
+    ape = lambda p, y: np.abs(np.exp(p - y) - 1) * 100
     t = t.dropna(subset=["y", "t8", "N"])
     t = t.assign(period=np.select([(t.goal >= HEAD[0]) & (t.goal <= HEAD[1]), (t.goal >= OTHER[0]) & (t.goal <= OTHER[1])], ["head", "other"], ""))
     out = []

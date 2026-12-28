@@ -103,7 +103,7 @@ def one(key: str, g: pd.DataFrame) -> pd.DataFrame:
     start = pd.Series(np.where(gap > 45, 1, 0), index=day).cumsum()
     f["gap"] = np.clip(gap, 0, 60)
     f["in_season"] = (day - day.to_series().groupby(start.to_numpy()).transform("min")).dt.days.to_numpy().clip(0, 400)
-    y1 = lambda s, k, shift=0: before(s, day - pd.Timedelta(days=365 * k - shift), 20)  # noqa: E731
+    y1 = lambda s, k, shift=0: before(s, day - pd.Timedelta(days=365 * k - shift), 20)
     f["yoy"] = ma[7].to_numpy() - y1(ma[30], 1)
     f["norm_dev"] = ma[7].to_numpy() - past_years(lambda k: y1(ma[30], k))
     for extra in ("mid", "spread", "seoul"):
@@ -136,7 +136,7 @@ def one(key: str, g: pd.DataFrame) -> pd.DataFrame:
         f[f"known_{t}"] = day + pd.Timedelta(days=n)
     for t in (*DAYS, *AVGS):
         h = DAYS.get(t) or MID[t]
-        then = lambda k, h=h: y1(ma[7], k, h + 3)  # noqa: E731  k해 전 같은 시기 목표 무렵의 수준
+        then = lambda k, h=h: y1(ma[7], k, h + 3)
         f[f"U_{t}"] = past_years(lambda k: then(k) - y1(ma[7], k))
         f[f"N_{t}"] = past_years(then)
         f[f"L_{t}"] = then(1)
@@ -144,7 +144,7 @@ def one(key: str, g: pd.DataFrame) -> pd.DataFrame:
         goal = month + k
         f[f"y_{t}"] = done.reindex(goal).to_numpy()
         f[f"known_{t}"] = goal.to_timestamp(how="end").normalize()
-        mon = lambda j, goal=goal: monthly.reindex(goal - 12 * j).to_numpy()  # noqa: E731
+        mon = lambda j, goal=goal: monthly.reindex(goal - 12 * j).to_numpy()
         f[f"U_{t}"] = past_years(lambda j: mon(j) - y1(ma[7], j))
         f[f"N_{t}"] = past_years(mon)
         f[f"L_{t}"] = mon(1)

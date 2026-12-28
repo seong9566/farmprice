@@ -91,7 +91,7 @@ def fit(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def score(t: pd.DataFrame, ann7: pd.DataFrame) -> pd.DataFrame:
-    ape = lambda p, y: np.abs(np.exp(p - y) - 1) * 100  # noqa: E731
+    ape = lambda p, y: np.abs(np.exp(p - y) - 1) * 100
     o = ann7[["item", "month", "oper", "actual"]].rename(columns={"item": "key", "actual": "actual7"})
     t = t.merge(o, how="left", on=["key", "month"])
     t["actual"] = t.actual7.fillna(t.actual)

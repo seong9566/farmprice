@@ -213,7 +213,7 @@ def granger(y: pd.Series, x: pd.Series, lags: int, control: pd.Series | None = N
     cols |= {f"y{k}": y.diff().shift(k) for k in range(1, lags + 1)}
     cols |= {f"x{k}": x.diff().shift(k) for k in range(1, lags + 1)}
     if control is not None:
-        cols |= {f"c{k}": control.diff().shift(k) for k in range(0, lags + 1)}
+        cols |= {f"c{k}": control.diff().shift(k) for k in range(lags + 1)}
     d = pd.DataFrame(cols).dropna()
     if season:
         dummies = pd.get_dummies(d.index.month, drop_first=True, dtype=float)

@@ -19,8 +19,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "r7"))
-import data7 as X  # noqa: E402
-import score7 as S  # noqa: E402
+import data7 as X
+import score7 as S
 
 DAY = {"d7": "d7", "d30": "d30", "avg7": "a7", "avg30": "a30"}
 VARIETY = {"apple": {8: "apple_tsugaru", 9: "apple_hongro", 10: "apple_hongro"}, "pear": {8: "pear_wonhwang"}}
@@ -99,7 +99,7 @@ def verdict(q: pd.DataFrame, cand: str, base: str, item: str, name: str, view: s
     rel, rel_base = 1 - e.mean() / ep.mean(), 1 - e.mean() / eb.mean()
     won = pd.Series(e - ep, head.index).groupby(head.block.str[:4]).mean() < 0
     d = "TIE" if abs(rel) <= 0.01 else "CONFIRMED" if rel > 0 and hi < 0 and rel_base >= 0.05 else "BETTER_NOT_SIG" if rel > 0 else "WORSE"
-    top = lambda v: np.sort(v)[-max(1, len(v) // 10):].mean()  # noqa: E731
+    top = lambda v: np.sort(v)[-max(1, len(v) // 10):].mean()
     return {"item": item, "target": name, "view": view, "cand": cand, "primary": primary, "n": len(head), "blocks": head.block.nunique(), "base_mape": eb.mean(), "prior_mape": ep.mean(),
             "cand_mape": e.mean(), "gain_vs_prior_pct": rel * 100, "ci_low": lo, "ci_high": hi, "p": S.block_p(head.block.to_numpy(), e - ep), "years_won": int(won.sum()), "years": len(won),
             "top10_prior": top(ep), "top10_cand": top(e), "top10_gain_pct": (1 - top(e) / top(ep)) * 100,
@@ -131,7 +131,7 @@ def run(out: Path, data_dir: Path) -> dict[str, pd.DataFrame]:
     p, t = pd.read_parquet(out / "pred8.parquet"), pd.read_parquet(out / "trans8.parquet")
     d = attach_day(d, p)
     m = month_pred(m, p, t)
-    scores, verdicts, table, spike, days = [], [], [], [], []
+    scores, verdicts, spike, days = [], [], [], []
 
     def cell(q, item, name, view, base, mine, primary, ref):
         choice = choice_of(v7, item, name, mine)
@@ -163,7 +163,6 @@ def run(out: Path, data_dir: Path) -> dict[str, pd.DataFrame]:
             continue
         name = S.MON_NAME[k]
         g = g.assign(ref=g["last"].fillna(g.month_last))
-        month = pd.PeriodIndex(g.month, freq="M")
         first = g.on == g.groupby("month").on.transform(lambda s: s[g.loc[s.index, "date"].notna()].min() if g.loc[s.index, "date"].notna().any() else 1)
         view = {"all": g, "d23": g[g.on == 23], "eom": g[g.eom]}
         if k == 1:

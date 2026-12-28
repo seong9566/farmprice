@@ -1,6 +1,7 @@
 """8차 실전 기록과 서비스 카드.
 
     python scripts/research/r8/live8.py record --out out/r8 --to docs/research/round8/live      # forecasts.jsonl 에 덧붙임(기존 줄은 바꾸지 않는다)
+    python scripts/research/r8/live8.py blend --out out/r8 --to docs/research/round8/live       # 돼지 30일 뒤의 채택 후보(7차 기록과 평균)
     python scripts/research/r8/live8.py card --out out/r8                                       # service8.json, service8.md
     python scripts/research/r8/live8.py score --out out/r8 --to docs/research/round8/live       # 정답이 나온 줄 채점(series8.parquet 을 새로 만든 뒤)
 
@@ -74,6 +75,26 @@ def record(out: Path, to: Path) -> None:
     print(f"기록 {len(new)}건 추가, 모두 {len(seen) + len(new)}건")
 
 
+def blend(to: Path, r7: Path) -> None:
+    """돼지 30일 뒤의 채택 후보 g8b = 7차 실전 기록과 8차 g8의 기하 평균. 같은 자료 기준일·목표일끼리만 만든다."""
+    f = to / "forecasts.jsonl"
+    rows = [json.loads(x) for x in f.open(encoding="utf-8")]
+    old = {(r["observation_time"], r["target_period_start"]): r for r in map(json.loads, r7.open(encoding="utf-8")) if r["commodity"] == "pork" and r["target_name"] == "D30"}
+    seen, now = {r["forecast_id"] for r in rows}, datetime.now(KST).isoformat(timespec="seconds")
+    new = []
+    for r in rows:
+        o = old.get((r["data_cutoff"], r["target_period_start"]))
+        if r["series"] != "pork" or r["target_name"] != "d30" or r["model_name"] != "g8" or o is None:
+            continue
+        fid = r["forecast_id"] + ":g8b"
+        if fid not in seen and r["target_period_start"] > now[:10]:
+            new.append({**r, "model_name": "g8b", "issued_at": now, "predicted_price": round(float(np.sqrt(r["predicted_price"] * o["predicted_price"])), 1), "lower80": None, "upper80": None, "forecast_id": fid})
+    with f.open("a", encoding="utf-8") as h:
+        for r in new:
+            h.write(json.dumps(r, ensure_ascii=False) + "\n")
+    print(f"g8b 기록 {len(new)}건 추가")
+
+
 def score(out: Path, to: Path) -> None:
     """정답이 나온 줄을 채점해 scored.csv 로 쓴다. forecasts.jsonl 은 바꾸지 않는다."""
     f = pd.read_parquet(out / "frame8.parquet")
@@ -84,7 +105,7 @@ def score(out: Path, to: Path) -> None:
         y = g[f"y_{r['target_name']}"].iat[0] if len(g) else np.nan
         if np.isfinite(y):
             a = float(np.exp(y))
-            rows.append({**{k: r.get(k) for k in ("forecast_id", "future_status", "series", "name", "target_name", "data_cutoff", "target_period_end", "current_price", "predicted_price", "lower80", "upper80")},
+            rows.append({**{k: r.get(k) for k in ("forecast_id", "model_name", "future_status", "series", "name", "target_name", "data_cutoff", "target_period_end", "current_price", "predicted_price", "lower80", "upper80")},
                          "actual_price": round(a, 1), "ape_pct": abs(r["predicted_price"] / a - 1) * 100, "ape_now_pct": abs(r["current_price"] / a - 1) * 100,
                          "in80": None if r["lower80"] is None else bool(r["lower80"] <= a <= r["upper80"])})
     s = pd.DataFrame(rows)
@@ -102,6 +123,9 @@ def card(out: Path) -> None:
     cards = {}
     for key, g in p.groupby("key"):
         g = g.set_index("target")
+        if key not in set(sc.key):  # 과거 시험을 못 한 줄(가지)은 예측을 내지 않는다
+            cards[key] = {"name": meta.ko[key], "data_cutoff": str(g.date.iat[0].date()), "current_price": won(g.now.iat[0]), "forecasts": {"unavailable": "자료가 부족해 과거 시험을 하지 못했다. 정확도를 모르는 예측은 내지 않는다"}}
+            continue
         c = {"name": meta.ko[key], "price_stage": "경락가" if g["cat"].iat[0] == "live" else "도매가", "data_cutoff": str(g.date.iat[0].date()), "current_price": won(g.now.iat[0]), "forecasts": {}}
         for t in LABEL:
             if t not in g.index:
@@ -139,8 +163,8 @@ def card(out: Path) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("record", "card", "score"))
+    ap.add_argument("cmd", choices=("record", "blend", "card", "score"))
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--to", type=Path)
     a = ap.parse_args()
-    {"record": lambda: record(a.out, a.to), "card": lambda: card(a.out), "score": lambda: score(a.out, a.to)}[a.cmd]()
+    {"record": lambda: record(a.out, a.to), "blend": lambda: blend(a.to, Path("docs/research/round7/live/forecasts.jsonl")), "card": lambda: card(a.out), "score": lambda: score(a.out, a.to)}[a.cmd]()

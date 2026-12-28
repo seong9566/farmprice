@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "r7"))
-from score7 import block_ci, block_p, holm  # noqa: E402
+from score7 import block_ci, block_p, holm
 
 SIMPLE = ["now", "ma7", "ma30", "normal", "last_year", "season_half", "season_full"]
 MODELS = ["lgbm", "ridge", "g8", "g8s"]
@@ -97,7 +97,7 @@ def verdict(g: pd.DataFrame, cand: str, key: str, target: str, view: str) -> dic
         d = "WORSE"
     eo = ape(other[cand], other.y).mean() if len(other) else np.nan
     bo = ape(other[best], other.y).mean() if len(other) else np.nan
-    top = lambda v: np.sort(v)[-max(1, len(v) // 10):].mean()  # noqa: E731
+    top = lambda v: np.sort(v)[-max(1, len(v) // 10):].mean()
     return {"key": key, "target": NAME[target], "view": view, "cand": cand, "n": len(head), "blocks": head.block.nunique(), "now_mape": en.mean(), "best_simple": best, "simple_mape": eb.mean(),
             "cand_mape": e.mean(), "rel_gain_pct": rel * 100, "ci_low": lo, "ci_high": hi, "p": block_p(head.block.to_numpy(), e - eb), "years_won": int(won.sum()), "years": len(won),
             "top10_simple": top(eb), "top10_cand": top(e), "other_simple": bo, "other_cand": eo, "other_rel_gain_pct": (1 - eo / bo) * 100 if bo else np.nan, "need_pct": need, "decision": d}

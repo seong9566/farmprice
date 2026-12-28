@@ -311,7 +311,7 @@ def classify(cat: str, raw: str) -> tuple[str, str, str, str, bool]:
 
 # ---------------------------------------------------------------- 2. 읽기
 SPLIT = re.compile(r'"\s*[;,]\s*"')
-KG = re.compile(r"\d*\.?\d+kg", re.I)
+KG = re.compile(r"\d*\.?\d+kg", re.IGNORECASE)
 DAY = re.compile(r"\d{8}")
 KEYS = ["date", "name", "unit", "grade", "origin", "eco", "price"]
 

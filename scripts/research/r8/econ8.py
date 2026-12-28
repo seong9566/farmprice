@@ -16,6 +16,7 @@
   - 계절 규칙: U(30일)가 비용보다 크면 30일 뒤에 판다.
   - 예측 규칙: g8의 30일 뒤 예상 상승률이 비용보다 크면 30일 뒤에 판다.
   30일 보관에는 보관비와 감모가 붙는다.
+비교 상대(무예측 규칙)에는 매주 구매와 즉시 판매도 들어간다. 독립 감사 뒤 고친 것: 매주 구매를 상대에 넣고, 두 주 치를 산 다음 주를 실제로 건너뛰게 함.
 구간은 달 블록 부트스트랩 90%. 대표 기간(2022-01~2026-11).
 """
 
@@ -29,7 +30,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "r7"))
-from score7 import block_ci  # noqa: E402
+from score7 import block_ci
 
 # 한 주 더 보관할 때의 비용(가격 대비 비율): 보관비 + 감모·품질 저하. 근거가 약한 가정이며 보고서에 그대로 적는다
 WEEK_COST = {"store": 0.006, "semi": 0.03, "fresh": 0.10, "meat": 0.01}
@@ -44,21 +45,29 @@ HEAD = ("2022-01-01", "2026-11-30")
 
 
 def buyer(g7: pd.DataFrame, cost: float) -> dict:
-    """g7: 한 줄의 d7 표(date, now, y, g8, U=season_full, ma30). 주마다 첫 조사일에 결정한다."""
+    """g7: 한 줄의 d7 표. 주마다 첫 조사일에 결정한다. 두 주 치를 산 다음 주에는 재고로 버티고 사지 않는다."""
     g = g7.dropna(subset=["y", "g8"]).sort_values("date")
-    g = g[g.date == g.groupby(g.date.dt.to_period("W")).date.transform("min")]
+    week = g.date.dt.to_period("W")
+    g = g[g.date == g.groupby(week).date.transform("min")]
+    no = np.array([w.ordinal for w in g.date.dt.to_period("W")])
     p0, p1 = np.exp(g.now_abs.to_numpy()), np.exp((g.now_abs + g.y).to_numpy())  # 이번 주 가격, 다음 주 가격
-    rules = {"forecast": g.g8.to_numpy() > cost, "season": g.season_full.to_numpy() > cost, "average": g.ma30.to_numpy() > cost, "always": np.ones(len(g), bool), "oracle": g.y.to_numpy() > cost}
-    base = p0 + p1  # 두 주를 각각 삼
-    out = {"weeks": len(g)}
+    n = len(g)
+    rules = {"forecast": g.g8.to_numpy() > cost, "season": g.season_full.to_numpy() > cost, "average": g.ma30.to_numpy() > cost, "always": np.ones(n, bool), "weekly": np.zeros(n, bool), "oracle": g.y.to_numpy() > cost}
+    out = {"weeks": n}
     block = g.date.dt.to_period("M").astype(str).to_numpy()
     save = {}
-    for name, buy2 in rules.items():
-        paid = np.where(buy2, p0 * (2 + cost), base)
-        save[name] = (base - paid) / base * 100
+    for name, want in rules.items():
+        got, stocked = np.zeros(n), None
+        for i in range(n):
+            if no[i] == stocked:  # 지난주에 산 재고로 버틴다
+                continue
+            if want[i]:
+                got[i] = p1[i] - p0[i] * (1 + cost)
+                stocked = no[i] + 1
+        save[name] = got / p0.mean() * 100  # 한 주 지출 대비
         out[f"save_{name}_pct"] = save[name].mean()
-        out[f"use_{name}_pct"] = buy2.mean() * 100
-    best = max(("season", "average", "always"), key=lambda n: save[n].mean())
+        out[f"use_{name}_pct"] = (got != 0).mean() * 100
+    best = max(("weekly", "season", "average", "always"), key=lambda r: save[r].mean())
     lo, hi = block_ci(block, save["forecast"] - save[best])
     lo0, hi0 = block_ci(block, save["forecast"])
     return out | {"best_no_forecast": best, "extra_vs_best_pp": (save["forecast"] - save[best]).mean(), "extra_ci_low": lo, "extra_ci_high": hi, "vs_weekly_ci_low": lo0, "vs_weekly_ci_high": hi0}
@@ -71,11 +80,11 @@ def seller(g30: pd.DataFrame, cost: float) -> dict:
     block = g.date.dt.to_period("M").astype(str).to_numpy()
     r = {name: np.where(hold, gain, 0.0) * 100 for name, hold in rules.items()}
     out = {"days": len(g)} | {f"gain_{n}_pct": v.mean() for n, v in r.items()} | {f"hold_{n}_pct": rules[n].mean() * 100 for n in rules}
-    best = max(("season", "always"), key=lambda n: r[n].mean())
+    r["sell_now"] = np.zeros(len(g))
+    best = max(("sell_now", "season", "always"), key=lambda n: r[n].mean())
     lo, hi = block_ci(block, r["forecast"] - r[best])
     lo0, hi0 = block_ci(block, r["forecast"])
-    return out | {"best_no_forecast": best if r[best].mean() > 0 else "sell_now", "extra_vs_best_pp": (r["forecast"] - np.maximum(r[best].mean() > 0, 0) * r[best]).mean(),
-                  "extra_ci_low": lo, "extra_ci_high": hi, "vs_now_ci_low": lo0, "vs_now_ci_high": hi0}
+    return out | {"best_no_forecast": best, "extra_vs_best_pp": (r["forecast"] - r[best]).mean(), "extra_ci_low": lo, "extra_ci_high": hi, "vs_now_ci_low": lo0, "vs_now_ci_high": hi0}
 
 
 def run(out: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
