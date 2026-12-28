@@ -3,7 +3,7 @@
     python scripts/research/r7/bundle7.py --out out/r7 --to <묶음을 둘 폴더>      # 약 1분
 
 협회(kmta) 일별 원값에서 온 줄(돼지 2019-07~2021-10의 일 단위 대상)은 줄 단위로 싣지 않고 목표 달마다의 평균 오차(monthly_errors.csv)로만 싣는다.
-그 구간의 월 대상 줄에서는 원값을 되짚을 수 있는 칸(현재 가격, 마지막 가격 절반 보정)을 비운다. 대표 기간(2022-01~)의 줄은 모두 공개 자료(aT, 축평원)다.
+그 구간의 월 대상 줄에서는 원값에 가까운 칸(마지막 가격, 7일·30일·당월 평균과 그 절반 보정, 계절 절반)을 비운다. 대표 기간(2022-01~)의 줄은 모두 공개 자료(aT, 축평원)다.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def month_rows(out: Path, data_dir: Path | None) -> pd.DataFrame:
              "lo50", "hi50", "lo80", "hi80", "lo90", "hi90", "r7_low"]
     t = won(m[["item", "k", "month", "on", "origin", "date", "goal", "known", "period", "comparable", "has_oper", "definition", "s", *[c for c in price if c in m], "p_up", "p_flat", "p_down", "p_spike_up", "p_spike_down"]], price)
     hide = from_kmta(m["item"], pd.to_datetime(m.date))
-    t.loc[hide, ["last", "S_last"]] = np.nan
+    t.loc[hide, [c for c in ("last", "S_last", "ma7", "ma30", "mtd", "mtd_05", "season_half") if c in t]] = np.nan
     return t.round({c: 4 for c in ("s", "p_up", "p_flat", "p_down", "p_spike_up", "p_spike_down")})
 
 
