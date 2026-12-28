@@ -12,12 +12,11 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-from scipy.optimize import nnls
-
-import data7 as X
 from frame7 import LIVE_FEATURES
+from scipy.optimize import nnls
 
 FM = ("chronos2", "timesfm25", "toto2")
 FIRST_PRED, FIRST_STACK = "2013-01", "2017-01"

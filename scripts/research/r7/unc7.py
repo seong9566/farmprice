@@ -12,10 +12,9 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 import score7 as S
 
 WINDOW, LEAST = 36, 150
@@ -116,9 +115,9 @@ def summarize(t: pd.DataFrame, name: str, view: str) -> dict[str, list[dict]]:
         d = q.dropna(subset=["p_up", "cls", "b_up", "s_up"])
         if len(d):
             hit = np.column_stack([(d.cls == j) for j in range(3)]).astype(float)
-            brier = lambda cols: float(((d[cols].to_numpy() - hit) ** 2).sum(axis=1).mean())  # noqa: E731
+            brier = lambda cols: float(((d[cols].to_numpy() - hit) ** 2).sum(axis=1).mean())  # noqa: B023
             mine, base, season = brier(["p_down", "p_flat", "p_up"]), brier(["b_down", "b_flat", "b_up"]), brier(["s_down", "s_flat", "s_up"])
-            top = lambda cols: float((d[cols].to_numpy().argmax(axis=1) == d.cls.to_numpy()).mean() * 100)  # noqa: E731
+            top = lambda cols: float((d[cols].to_numpy().argmax(axis=1) == d.cls.to_numpy()).mean() * 100)  # noqa: B023
             out["direction"].append({**tag, "n": len(d), "blocks": d.block.nunique(), "brier": mine, "brier_base_rate": base, "brier_season": season, "skill_vs_base": 1 - mine / base,
                                      "skill_vs_season": 1 - mine / season, "hit": top(["p_down", "p_flat", "p_up"]), "hit_base_rate": top(["b_down", "b_flat", "b_up"]),
                                      "hit_season": top(["s_down", "s_flat", "s_up"]), "share_up": hit[:, 2].mean() * 100, "share_flat": hit[:, 1].mean() * 100, "share_down": hit[:, 0].mean() * 100})

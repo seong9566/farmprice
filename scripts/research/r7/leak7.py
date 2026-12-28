@@ -14,10 +14,9 @@ import argparse
 import shutil
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 
 CUTS = ("2018-05-16", "2021-03-10", "2023-11-22", "2026-06-10")  # 품종이 바뀌는 달(사과 8~10월, 배 8월)은 자른 자료에 주 품종의 그달 값이 없어 줄이 생기지 않으므로 피한다. 그달의 첫 거래 전 날짜도 같은 까닭으로 피한다
 SKIP = {"actual", "known", "r6_adapt_smooth", "r6_fixed_share", "r6_stacking", "r2_ridge_heads", "r3_ridge_heads", "r4_stack", "r4_ridge", "r4_lgbm", "r4_e", "ridge", "lgbm"}
@@ -36,9 +35,10 @@ def cut_sources(cut: pd.Timestamp) -> None:
     if not hasattr(cut_sources, "real"):
         cut_sources.real = (K.load, L3.series, D.load, O.series, B.prices)
     k_load, l_series, d_load, o_series, b_prices = cut_sources.real
-    K.load = lambda *a, **k: (lambda d: d[d.index <= cut])(k_load(*a, **k))
-    L3.series = lambda *a, **k: (lambda d: d[d.index <= cut])(l_series(*a, **k))
-    D.load = lambda *a, **k: (lambda d: d[d.index <= cut])(d_load(*a, **k))
+    until = lambda d: d[d.index <= cut]
+    K.load = lambda *a, **k: until(k_load(*a, **k))
+    L3.series = lambda *a, **k: until(l_series(*a, **k))
+    D.load = lambda *a, **k: until(d_load(*a, **k))
     O.series = lambda *a, **k: {n: s[s.index <= cut] for n, s in o_series(*a, **k).items()}
     B.prices = lambda *a, **k: {n: s[s.index < cut.to_period("M")] for n, s in b_prices(*a, **k).items()}
 

@@ -19,10 +19,9 @@ import sys
 import zipfile
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 import score7 as S
 
 ROOT = Path(__file__).parents[3]
@@ -119,7 +118,7 @@ def main() -> None:
     shutil.rmtree(top, ignore_errors=True)
     for name in ("reports", "data", "charts", "reproduction/source", "reproduction/tests"):
         (top / name).mkdir(parents=True)
-    save = lambda t, name: t.to_csv(top / "data" / name, index=False)  # noqa: E731
+    save = lambda t, name: t.to_csv(top / "data" / name, index=False)
     for f in DOCS.glob("*.md"):
         shutil.copy(f, top / "reports" / f.name)
     for f in (DOCS / "charts").glob("*.png"):

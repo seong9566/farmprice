@@ -10,10 +10,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 
 TARGET = {  # 지시문 2절의 목표 MAPE(%)
     "onion": {"D7": 3.5, "D30": 8.0, "NM": 6.5, "M3": 13, "M6": 15, "ANN": 18}, "bulb": {"NM": 3.5, "M3": 4.5, "M6": 6, "ANN": 9},
@@ -112,7 +111,7 @@ def verdict(q: pd.DataFrame, base: str, rivals: list[str], item: str, name: str,
     return {"item": item, "target": name, "view": view, "primary": primary, "n": len(head), "blocks": head.block.nunique(), "base": base, "base_mape": eb.mean(), "r7_mape": e7.mean(),
             "gain_vs_base_pct": rel_base * 100, "base_ci_low": low_b, "base_ci_high": high_b, "p_vs_base": block_p(head.block.to_numpy(), e7 - eb),
             "best_rival": best, "rival_mape": er.mean(), "gain_vs_rival_pct": rel_best * 100, "rival_ci_low": low_r, "rival_ci_high": high_r,
-            "p_vs_rival": block_p(head.block.to_numpy(), e7 - er), "better_years": int(better.sum()), "years": int(len(better)),
+            "p_vs_rival": block_p(head.block.to_numpy(), e7 - er), "better_years": int(better.sum()), "years": len(better),
             "other_base": mape(other, base), "other_r7": mape(other, "r7_stack"), "other_rival": mape(other, best), "other_blocks": other.block.nunique(), "decision": decision}
 
 
@@ -208,7 +207,7 @@ def targets(t: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """지시문 2절의 표: 품목 × 기간마다 목표, 운영(현재 가격), 1~6차 최고, 7차, 달성 여부. 대표 기간·서비스 표본."""
     s, rows = t["scores"], []
     s = s[s.period == "head"]
-    pick = lambda item, name, view, sample, method: s[(s["item"] == item) & (s.target == name) & (s["view"] == view) & (s["sample"] == sample) & (s.method == method)].mape  # noqa: E731
+    pick = lambda item, name, view, sample, method: s[(s["item"] == item) & (s.target == name) & (s["view"] == view) & (s["sample"] == sample) & (s.method == method)].mape
     for item, goals in TARGET.items():
         for name, goal in goals.items():
             if name == "ANN":

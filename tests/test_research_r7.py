@@ -12,8 +12,8 @@ ROOT = Path(__file__).parents[1]
 sys.path[:0] = [str(ROOT / "scripts/research/r7")]
 pytest.importorskip("scipy")
 model7 = pytest.importorskip("model7")
-import score7  # noqa: E402
-import unc7  # noqa: E402
+import score7
+import unc7
 
 FIRST, LAST = "ab3d890", "HEAD"  # 7차의 첫 커밋(계획서)과 끝
 
@@ -44,7 +44,7 @@ def test_ridge_learns_only_from_answers_known_before_the_month():
 def test_trees_learn_only_from_answers_known_before_the_year():
     pytest.importorskip("lightgbm")
     cut = pd.Timestamp("2019-06-01")
-    run = lambda shift: model7.walk_trees(*(d := daily(shift_after=shift))[:2], pd.DataFrame(d[2], columns=["a", "b", "c"]).assign(code=0), d[3], np.zeros(1500, int), np.ones(1500, bool), first="2017")  # noqa: E731
+    run = lambda shift: model7.walk_trees(*(d := daily(shift_after=shift))[:2], pd.DataFrame(d[2], columns=["a", "b", "c"]).assign(code=0), d[3], np.zeros(1500, int), np.ones(1500, bool), first="2017")
     a, b = run(None), run(cut)
     before = (daily()[0] < "2020-01-01").to_numpy()
     assert np.isfinite(a[before]).sum() > 500
@@ -52,7 +52,7 @@ def test_trees_learn_only_from_answers_known_before_the_year():
 
 
 def experts(shift_after=None):
-    date, known, x, y = daily(shift_after=shift_after)
+    date, known, _, y = daily(shift_after=shift_after)
     rng = np.random.default_rng(1)
     clean = daily()[3]
     return pd.DataFrame({"date": date, "known": known, "actual": y, "now": 0.0, "good": clean + rng.normal(0, 0.002, len(y)), "bad": rng.normal(0, 0.05, len(y)), "flat": 0.0})
@@ -163,3 +163,28 @@ def test_operating_code_and_earlier_rounds_are_untouched():
     paths = ["src", "web", "RESEARCH_MISSION.md", "RESEARCH_MISSION_R2.md", *(f"docs/research/round{r}" for r in range(2, 7)), *(f"scripts/research/r{r}" for r in range(2, 7))]
     changed = subprocess.run(["git", "diff", "--name-only", FIRST, LAST, "--", *paths], cwd=ROOT, capture_output=True, text=True, check=False).stdout.split()
     assert changed == []
+
+
+def card(day="2026-12-22"):
+    block = lambda price, **kw: {"예상 가격": price, "80% 범위": [price * 0.9, price * 1.1], "확률(%)": {"상승": 10, "보합": 50, "하락": 40}, "급등 가능성(%)": 1, "급락 가능성(%)": 2, **kw}
+    return {"pork": {"품목": "돼지", "기준일": day, "1 현재 가격": 5600.0, "2~9 단기 예측": {"7일 뒤": block(5500.0, 목표일="2026-12-29"), "앞 7일 평균": block(5550.0, 목표일="2026-12-29")},
+                     "2~9 월 예측": {"다음 달 월평균": block(5200.0, **{"목표 달": "2027-01", "운영 화면의 예측": 5000.0})}}}
+
+
+def test_live_records_only_pure_future_and_scores_after_publication():
+    live7 = pytest.importorskip("live7")
+    at = lambda text: __import__("datetime").datetime.fromisoformat(text).replace(tzinfo=live7.KST)
+    assert live7.build(card(), at("2026-12-22T23:00"), "v" * 12, [])[0] == []  # 자료 공개 전
+    rows, _ = live7.build(card(), at("2026-12-28T10:00"), "v" * 12, [])
+    assert {r["target_name"] for r in rows} == {"D7", "M+1"}  # 앞 7일 평균은 이미 시작한 기간이라 적지 않는다
+    late, refused = live7.build(card(), at("2026-12-29T10:00"), "v" * 12, [])
+    assert {r["target_name"] for r in late} == {"M+1"} and any("이미 시작" in x for x in refused)
+    again, refused = live7.build(card(), at("2026-12-28T11:00"), "v" * 12, rows)
+    assert again == [] and all("묵은 입력" in x for x in refused)
+    monthly = {"pork": pd.Series({pd.Period("2027-01", freq="M"): np.log(5000.0)})}
+    daily = {"pork": pd.Series([np.log(5400.0)], index=pd.to_datetime(["2026-12-30"]))}
+    assert live7.evaluate(rows, monthly, daily, at("2027-01-01T00:00"), [])[0] == []
+    done, _ = live7.evaluate(rows, monthly, daily, at("2027-02-03T00:00"), [])
+    by = {r["forecast_id"].split(":")[3]: r for r in done}
+    assert by["M+1"]["ape"] == 4.0 and by["M+1"]["ape_operating"] == 0.0 and by["M+1"]["inside_80"]
+    assert by["D7"]["actual_price"] == 5400.0 and by["D7"]["ape"] == pytest.approx(1.852, abs=1e-3)  # 12/29에 거래가 없으면 사흘 안의 다음 거래일

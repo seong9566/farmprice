@@ -18,11 +18,9 @@ import math
 from datetime import datetime
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
-import score7 as S
 from live6 import KST, append, read, verify
 
 ROOT = Path(__file__).parents[3]
@@ -73,7 +71,7 @@ def history(t: pd.DataFrame, pred: str = "pred") -> dict:
     e = X.ape(q[pred], q.actual)
     cover = q.dropna(subset=["lo80"])
     return {"평균 오차(MAPE %)": round(float(e.mean()), 2), "중앙 오차(%)": round(float(np.median(e)), 2), "가장 크게 틀린 10%의 평균 오차(%)": round(float(np.sort(e)[-max(1, len(e) // 10):].mean()), 2),
-            "예측 수": int(len(q)), "정답 달 수": int(q.block.nunique()), "80% 범위의 실제 포함률(%)": round(float(((cover.actual >= cover.lo80) & (cover.actual <= cover.hi80)).mean() * 100), 1) if len(cover) else None,
+            "예측 수": len(q), "정답 달 수": int(q.block.nunique()), "80% 범위의 실제 포함률(%)": round(float(((cover.actual >= cover.lo80) & (cover.actual <= cover.hi80)).mean() * 100), 1) if len(cover) else None,
             "방향(오름·보합·내림) 적중률(%)": round(float((q[["p_down", "p_flat", "p_up"]].to_numpy().argmax(axis=1) == q.cls.to_numpy())[q.cls.notna() & q.p_up.notna()].mean() * 100), 1) if q.p_up.notna().any() else None}
 
 
@@ -191,7 +189,7 @@ def build(cards_: dict, now: datetime, version: str, old: list[dict]) -> tuple[l
             refused.append(f"{item}: 자료 공개({ready:%Y-%m-%d %H:%M}) 전에 만들 수 없음")
             continue
         blocks = [("D7" if "7일" in k else "D30", v["목표일"], v["목표일"], v) for k, v in c.get("2~9 단기 예측", {}).items() if "뒤" in k]
-        for k, v in c["2~9 월 예측"].items():
+        for v in c["2~9 월 예측"].values():
             g = pd.Period(v["목표 달"], freq="M")
             blocks.append((f"M+{(g.year - seen.year) * 12 + g.month - seen.month}", str(g.start_time.date()), str(g.end_time.date()), v))
         for name, start, end, v in blocks:
@@ -243,7 +241,7 @@ def evaluate(forecasts: list[dict], monthly: dict, daily: dict, now: datetime, o
         if last and last["actual_price"] == a:
             skipped["그대로"] += 1
             continue
-        err = lambda p: None if p is None else round(abs(p / a - 1) * 100, 3)  # noqa: E731, B023
+        err = lambda p: None if p is None else round(abs(p / a - 1) * 100, 3)  # noqa: B023
         move = a / f["current_price"] - 1
         rows.append({"forecast_id": f["forecast_id"], "revision": last["revision"] + 1 if last else 0, "previous_actual": last["actual_price"] if last else None, "evaluated_at": now.isoformat(timespec="seconds"),
                      "actual_price": a, "ape": err(f["predicted_price"]), "ape_current_price": err(f["current_price"]), "ape_operating": err(f.get("operating_price")),

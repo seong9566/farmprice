@@ -14,7 +14,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 import score7 as S
 
 LABEL = {"r7_stack": "7차 통합 결합", "r4_stack": "4차 결합", "r2_ridge_heads": "2차 단기 릿지(마릿수 포함)", "r6_stacking": "6차 Stacking", "r6_fixed_share": "6차 Fixed Share", "r6_adapt_smooth": "6차 적응형",
@@ -70,7 +69,7 @@ def main() -> None:
     t = pd.DataFrame(rows)
     t.round(3).to_csv(args.out / "final.csv", index=False)
     pd.set_option("display.width", 280, "display.max_rows", 300, "display.max_columns", 30)
-    show = t[t.goal.notna() & ((t["view"] == "all") | ((t.target == "NM")))]
+    show = t[t.goal.notna() & ((t["view"] == "all") | (t.target == "NM"))]
     print(show[["item", "target", "view", "goal", "blocks", "oper", "prior", "r7", "final", "final_method", "decision", "gain_vs_oper_pct", "gain_vs_prior_pct", "met", "other_oper", "other_prior", "other_r7", "other_final"]].round(2).to_string())
 
 

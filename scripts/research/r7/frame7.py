@@ -13,10 +13,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 
 AHEAD = (1, 2, 3, 5, 6)
 DAY_TARGETS = ("d7", "d30", "avg7", "avg30")
@@ -107,7 +106,6 @@ def base_path(data_dir: Path, results: Path, item: str) -> dict:
 
 def month_frame(data_dir: Path, results: Path, item: str) -> pd.DataFrame:
     import frame6 as F6
-    import official as O
     import oper4
 
     off, d = X.official(data_dir)[item], X.days(data_dir, item)

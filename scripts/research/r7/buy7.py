@@ -13,10 +13,9 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+import data7 as X
 import numpy as np
 import pandas as pd
-
-import data7 as X
 from buy6 import ASSUME, INTEREST, foresight, simulate
 
 ITEMS = ("pork", "beef", "onion", "pear")
@@ -40,7 +39,7 @@ def table(job: tuple) -> pd.DataFrame:
     m = m[(m["item"] == item) & (m.k == 1)].set_index("origin")
     g["oper"], g["r7_month"] = m.base.reindex(cal), m.r7_served.reindex(cal)
     left = np.flatnonzero(trade)
-    arrive = lambda t: left[min(np.searchsorted(left, t, side="right"), len(left) - 1)]  # noqa: E731
+    arrive = lambda t: left[min(np.searchsorted(left, t, side="right"), len(left) - 1)]
     g["cover_day"] = [max(1, arrive(t + 1) - t - 1) for t in range(len(g))]
     g["cover_week"] = [max(1, arrive(t + 7) - t - 1) for t in range(len(g))]
     to_mid = (cal.days_in_month - cal.day + 15).to_numpy(float)
@@ -52,7 +51,7 @@ def table(job: tuple) -> pd.DataFrame:
         keep = np.maximum(keep, np.where(g.cover_day > 1, low, -1))
         carry = a["hold"] + INTEREST + a["waste"] + a["shrink"] + a["quality"] * max(0, cap - a["fresh"]) / cap / cap
         name, mid = HORIZON[scenario]
-        rule = lambda x: np.where(np.isnan(x), keep, np.where(x > carry, cap, np.where(x < 0, low, keep))).astype(float)  # noqa: E731, B023
+        rule = lambda x: np.where(np.isnan(x), keep, np.where(x > carry, cap, np.where(x < 0, low, keep))).astype(float)  # noqa: B023
         plans = {"1 매일 구매": low.astype(float), "2 주 1회 구매": keep.astype(float),
                  "3 운영 다음 달 예측 기반": rule(((g.oper - g.ma3) / np.clip(to_mid, 10, None)).to_numpy()),
                  "4 7차 다음 달 예측 기반": rule(((g.r7_month - g.ma3) / np.clip(to_mid, 10, None)).to_numpy()),
