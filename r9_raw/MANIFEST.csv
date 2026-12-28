@@ -1,2 +1,4 @@
 file,rows,period,fetched_at,source
 probe.md,,,2026-12-28T15:50+09:00,data.go.kr 5종과 농식품부 정산정보 확인
+kosis_crop_area_production.csv,4813,2005~2026,2026-12-28,"KOSIS 농작물생산조사 DT_1ET0291·0028·0029·0027·0292·0026, 전국"
+kosis_livestock_herd.csv,3098,1983Q1~2026Q3,2026-12-28,"KOSIS 가축동향조사 DT_1EO096·1EO312(돼지)·1EO093·1EO222(한우), 전국"
