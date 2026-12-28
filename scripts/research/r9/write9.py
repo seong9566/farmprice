@@ -34,7 +34,7 @@ def md(head: list[str], rows: list[list]) -> str:
 
 
 def page(t: pd.DataFrame) -> str:
-    rows = [[r["품목"], r["예측 기간"], num(r["R1~R8 최고 MAPE"]), num(r["R9 MAPE"]), num(r["R1~R8 최고 MAPE"] - r["R9 MAPE"]), num(r["상대 개선율(%)"], 1), num(r["목표 MAPE"], 2 if r["목표 MAPE"] % 0.5 else 1), r["목표 달성 여부"], r["근거의 신뢰 수준"], 0, r["최종 권장 모델"]] for _, r in t.iterrows()]
+    rows = [[r["품목"], r["예측 기간"], num(r["R1~R8 최고 MAPE"]), num(r["R9 MAPE"]), num(r["R1~R8 최고 MAPE"] - r["R9 MAPE"]), num(r["상대 개선율(%)"], 1), f"{r['목표 MAPE']:.2f}".removesuffix("0"), r["목표 달성 여부"], r["근거의 신뢰 수준"], 0, r["최종 권장 모델"]] for _, r in t.iterrows()]
     return md(["품목", "예측 기간", "R1~R8 최고 MAPE", "R9 MAPE", "절대 개선폭(%p)", "상대 개선율(%)", "목표 MAPE", "목표 달성 여부", "근거의 신뢰 수준", "실전 채점 건수", "최종 권장 모델"], rows)
 
 
@@ -52,7 +52,7 @@ def facts(w: Path, r8: Path) -> dict[str, str]:
     for n, t in (("OLD", old), ("NEW", new)):
         out |= {f"{n}_CELLS": str(len(t)), f"{n}_HIT": str((t["목표 달성 여부"] == "R9 달성").sum()), f"{n}_PRIOR": str((t["기존 모델의 목표 달성"] == "달성").sum())}
         hit = t[t["목표 달성 여부"] == "R9 달성"]
-        out[f"{n}_HITLIST"] = ", ".join(f"{r['품목']} {r['예측 기간']}({num(r['R9 MAPE'])}%, 목표 {num(r['목표 MAPE'])}%)" for _, r in hit.iterrows()) or "없음"
+        out[f"{n}_HITLIST"] = ", ".join(f"{r['품목']} {r['예측 기간']} {num(r['R9 MAPE'])}%(목표 {num(r['목표 MAPE'])}%)" for _, r in hit.iterrows()) or "없음"
         out[f"{n}_BETTER"], out[f"{n}_WITH"] = str((t["상대 개선율(%)"] > 0).sum()), str(t["R9 MAPE"].notna().sum())
     given = new[new["목표의 뜻"] == "지시문 숫자"]
     out["GIVEN_CELLS"], out["GIVEN_HIT"] = str(len(given)), str((given["목표 달성 여부"] == "R9 달성").sum())
@@ -80,7 +80,10 @@ def facts(w: Path, r8: Path) -> dict[str, str]:
     views = [("first", "월초"), ("d5", "5일"), ("d10", "10일"), ("d15", "15일"), ("d20", "20일"), ("d23", "**23일**"), ("d25", "25일"), ("eom", "말일"), ("all", "전체")]
     o = ho[(ho.target == "NM") & (ho.cand == "r9b")].set_index(["item", "view"]).r9_mape
     m = pool[pool.target == "NM"].set_index(["key", "view"]).r9_mape
-    rows = [[k, *[num(o.get((e, v), np.nan), 1) for v, _ in views]] for k, e in EN.items()]
+    d = pd.read_parquet(w / "old9_pred.parquet")
+    d = d[(d.target == "NM") & (d.on <= 5)].sort_values("on").groupby(["item", "block"]).head(1)
+    first = ((np.exp(d.r9b.astype(float) - d.actual.astype(float)) - 1).abs() * 100).groupby(d["item"]).mean()
+    rows = [[k, num(first.get(e), 1), *[num(o.get((e, v), np.nan), 1) for v, _ in views[1:]]] for k, e in EN.items()]
     rows += [[k, *[num(m.get((e, v), np.nan), 1) for v, _ in views]] for k, e in ITEM32.items() if k not in (*EN, "통마늘") and (e, "all") in m.index]
     out["DAYS"] = md(["품목", *[b for _, b in views]], rows)
     hz = ("D1", "D3", "D7", "D14", "D30", "A7", "A30", "CM", "NM", "M2", "M3", "M6", "M12")
@@ -105,7 +108,10 @@ def facts(w: Path, r8: Path) -> dict[str, str]:
     rows = [[k, *[f"{num(piv.loc[e, ('best_mape', t)], 1)} → {num(piv.loc[e, ('r9_mape', t)], 1)}" for t in ("M2", "M3", "M6", "M12")]] for k, e in ITEM32.items() if e in piv.index]
     out["LONG"] = md(["품목", "2개월 뒤", "3개월 뒤", "6개월 뒤", "12개월 뒤"], rows)
     q = p[p.target == "M2"].sort_values("gain_pct", ascending=False)
-    out["M2_OK"] = ", ".join(f"{ko[r.key]} {num(r.best_mape)}→{num(r.r9_mape)}%" for r in q[q.decision == "CONFIRMED"].itertuples()) or "없음"
+    out["M2_OK"] = ", ".join(f"{ko[r.key]} {num(r.best_mape)}→{num(r.r9_mape)}%" for r in q[q.decision == "CONFIRMED"].itertuples())
+    out["M2_OK"] = f"뚜렷한 곳은 {out['M2_OK']}입니다" if out["M2_OK"] else "뚜렷하게 나아진 곳은 없습니다"
+    z = pool[(pool.target == "M12") & (pool["view"] == "all")]
+    out |= {"M12_N": str(len(z)), "M12_BAD": str((z.decision == "WORSE").sum()), "M2_BEST": f"{-(np.exp(np.log(f[(f.target == 'M2') & (f['view'] == 'd23')].eval('r9_mape / best_mape')).mean()) - 1) * 100:.0f}"}
     # ---- 새 자료
     a = rd("head_ablation.csv")
     G = {"auction": "가락 경매가(조사가보다 먼저 나오는 값)", "outlook": "농업관측 월보 전망", "volume": "가락 반입 물량과 정산가", "arrive": "반입 물량 예측", "fm": "시계열 AI(Chronos-2)"}
