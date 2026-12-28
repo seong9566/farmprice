@@ -24,35 +24,28 @@ def need(goal: float, naive: float) -> float:
     return 1 - (goal / naive) ** 2
 
 
-def limits(out: Path, t: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    s, rows = t["scores"], []
-    s = s[(s.period == "head")]
-    pick = lambda item, name, view, sample, method: s[(s["item"] == item) & (s.target == name) & (s["view"] == view) & (s["sample"] == sample) & (s.method == method)].mape  # noqa: E731
+def limits(out: Path, t: dict[str, pd.DataFrame], data_dir: Path | None) -> pd.DataFrame:
+    """현재 가격을 그대로 둔 값과 7차를 같은 줄에서 견준다. 월 대상의 '현재 가격'은 최근 7일 평균이고, 그 값이 없는 줄(품종이 바뀌는 달 등)은 뺀다."""
+    d, m, rows = S.load_day(out), S.load_mon(out, data_dir), []
+    d, m = d[d.period == "head"], m[m.period == "head"]
     for item, goals in S.TARGET.items():
         for name, goal in goals.items():
             if name == "ANN":
                 a = t["annual"]
                 a = a[(a["item"] == item) & (a.period == "2017-2026")].set_index("method").mape
-                naive, mine, view = a["last"], a["oper"], "12월 초"
+                naive, mine, view, n = a["last"], a["oper"], "12월 초", 10
             elif name in ("D7", "D30"):
-                naive, mine, view = pick(item, name, "all", "each", "now").iloc[0], pick(item, name, "all", "each", "r7_stack").iloc[0], "all"
+                q = d[(d["item"] == item) & (d.target == name.lower())].dropna(subset=["r7_stack"])
+                naive, mine, view, n = S.mape(q, "now"), S.mape(q, "r7_stack"), "all", q.block.nunique()
             else:
+                k = {v: k for k, v in S.MON_NAME.items()}[name]
+                q = m[(m["item"] == item) & (m.k == k)]
                 view = "d23" if name == "NM" and item != "bulb" else "all"
-                mine = pick(item, name, view, "served", "r7_served").iloc[0]
-                last = pick(item, name, view, "served", "ma7")  # 최근 7일 평균을 그대로 둔 값
-                naive = last.iloc[0] if len(last) else np.nan
-                if item == "bulb":
-                    naive = np.nan
-            rows.append({"item": item, "target": name, "view": view, "goal": goal, "naive": naive, "r7": mine, "need_r2_pct": need(goal, naive) * 100 if naive == naive else np.nan,
-                         "got_r2_pct": need(mine, naive) * 100 if naive == naive else np.nan, "met": mine <= goal})
+                q = q[q.on == 23] if view == "d23" else q
+                q = q.assign(flat=q.month_last) if item == "bulb" else q.assign(flat=q.ma7).dropna(subset=["flat"])
+                naive, mine, n = S.mape(q, "flat"), S.mape(q, "r7_served"), q.block.nunique()
+            rows.append({"item": item, "target": name, "view": view, "blocks": n, "goal": goal, "naive": naive, "r7": mine, "need_r2_pct": need(goal, naive) * 100, "got_r2_pct": need(mine, naive) * 100, "met_on_these_rows": mine <= goal})
     return pd.DataFrame(rows)
-
-
-def bulb_naive(out: Path) -> dict:
-    """통마늘: 지난달 값을 그대로 둔 오차(대표 기간)."""
-    m = pd.read_parquet(out / "mon7_pred.parquet")
-    m = m[(m["item"] == "bulb") & m.actual.notna() & (m.goal >= "2022-01") & (m.goal <= X.HEAD_TO)]
-    return {S.MON_NAME[k]: float(X.ape(g.month_last, g.actual).mean()) for k, g in m.groupby("k")}
 
 
 def spikes(out: Path, data_dir: Path | None) -> pd.DataFrame:
@@ -83,18 +76,13 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--data-dir", type=Path)
     args = parser.parse_args()
-    t = {k: pd.read_csv(args.out / f"{k}.csv") for k in ("scores", "annual")}
-    lim = limits(args.out, t)
-    naive = bulb_naive(args.out)
-    at = (lim["item"] == "bulb") & lim.target.isin(naive)
-    lim.loc[at, "naive"] = lim.target[at].map(naive)
-    lim.loc[at, "need_r2_pct"], lim.loc[at, "got_r2_pct"] = need(lim.goal[at], lim.naive[at]) * 100, need(lim.r7[at], lim.naive[at]) * 100
+    t = {"annual": pd.read_csv(args.out / "annual.csv")}
+    lim = limits(args.out, t, args.data_dir)
     lim.round(3).to_csv(args.out / "limits.csv", index=False)
     sp = spikes(args.out, args.data_dir)
     sp.round(3).to_csv(args.out / "spikes.csv", index=False)
     pd.set_option("display.width", 250, "display.max_rows", 300)
     print(lim.round(2).to_string())
-    print(sp[sp.kind != "평소"].round(2).to_string())
 
 
 if __name__ == "__main__":

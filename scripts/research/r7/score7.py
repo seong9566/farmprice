@@ -88,7 +88,7 @@ def score_rows(q: pd.DataFrame, methods: list[str], **tags) -> list[dict]:
 
 def verdict(q: pd.DataFrame, base: str, rivals: list[str], item: str, name: str, view: str, primary: bool) -> dict:
     """대표 기간 공통 표본에서 r7_stack을 운영(base)과 가장 좋은 경쟁 후보에 견준다."""
-    rivals = [c for c in rivals if c in q and q[c].notna().mean() > 0.5]
+    rivals = [c for c in rivals if c in q and q.loc[q.period == "head", c].notna().mean() > 0.5]  # 대표 기간의 절반 넘게 값이 있는 후보만
     c = q.dropna(subset=["r7_stack", base, *rivals])
     head, other = c[c.period == "head"], c[c.period == "other"]
     if head.block.nunique() < 12:

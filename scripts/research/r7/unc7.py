@@ -29,6 +29,7 @@ def cell(job: tuple) -> pd.DataFrame:
     g, when = job
     g = g.sort_values(when).reset_index(drop=True)
     item = g["item"].iloc[0]
+    LEAST = 24 if item == "bulb" else globals()["LEAST"]  # 통마늘은 한 달에 한 줄뿐이다
     band, spike = np.log1p(BAND.get(item, 0.03)), np.log1p(SPIKE.get(item, 0.05))
     e, origin, known, bucket = (g.actual - g.pred).to_numpy(float), g[when].to_numpy(), g.known.to_numpy(), g.bucket.to_numpy()
     move = (g.actual - g.ref).to_numpy(float)
