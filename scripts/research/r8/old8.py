@@ -50,46 +50,43 @@ def attach_day(d: pd.DataFrame, p: pd.DataFrame) -> pd.DataFrame:
 
 def month_pred(m: pd.DataFrame, p: pd.DataFrame, t: pd.DataFrame) -> pd.DataFrame:
     """mon7의 줄마다 8차 예측(로그 가격)과 출처(src: g8 같은 품종, g8v 다른 품종 줄, t8 전환 모델)."""
-    m = m.copy()
-    m["g8"], m["src"] = np.nan, ""
+    m = m.reset_index(drop=True)
     pm = p[p.target.isin(["m1", "m3", "m6"])].assign(k=lambda q: q.target.str[1:].astype(int), pred=lambda q: q.now + q.g8)
-    origin, goal = pd.to_datetime(m.origin), pd.PeriodIndex(m.goal, freq="M")
-    for item in m["item"].unique():
+    origin, goal = pd.DatetimeIndex(pd.to_datetime(m.origin)), pd.PeriodIndex(m.goal, freq="M")
+    g8, src_name = np.full(len(m), np.nan), np.full(len(m), "", dtype=object)
+    item_of, k_ok = m["item"].to_numpy(), m.k.isin(KS).to_numpy()
+
+    def last_day(days: pd.DatetimeIndex, pos: np.ndarray) -> tuple[pd.DatetimeIndex, np.ndarray]:
+        at = days.searchsorted(origin[pos], side="right") - 1
+        last = days[np.maximum(at, 0)]
+        return last, (at >= 0) & ((origin[pos] - last).days <= STALE)
+
+    for item in pd.unique(item_of):
         if item == "bulb":
             continue
-        rows = (m["item"] == item) & m.k.isin(KS)
+        rows = np.where((item_of == item) & k_ok)[0]
         keys = np.array([VARIETY.get(item, {}).get(g.month, item) for g in goal[rows]])
         for key in np.unique(keys):
-            idx = m.index[rows][keys == key]
-            src = pm[pm.key == key].sort_values("date")
-            days = pd.DatetimeIndex(np.sort(src.date.unique()))
-            pos = days.searchsorted(origin[idx], side="right") - 1
-            ok = pos >= 0
-            last = days[np.maximum(pos, 0)]
-            ok &= (origin[idx] - last).days.to_numpy() <= STALE
-            kk = (goal[m.index.get_indexer(idx)].year - last.year) * 12 + goal[m.index.get_indexer(idx)].month - last.month
-            look = src.set_index(["date", "k"]).pred
-            val = look.reindex(pd.MultiIndex.from_arrays([last, kk])).to_numpy()
+            pos = rows[keys == key]
+            src = pm[pm.key == key]
+            last, ok = last_day(pd.DatetimeIndex(np.sort(src.date.unique())), pos)
+            kk = (goal[pos].year - last.year) * 12 + goal[pos].month - last.month
+            val = src.set_index(["date", "k"]).pred.reindex(pd.MultiIndex.from_arrays([last, kk])).to_numpy().copy()
             val[~ok] = np.nan
-            m.loc[idx, "g8"] = val
-            m.loc[idx[np.isfinite(val)], "src"] = "g8" if key == item else "g8v"
+            g8[pos] = val
+            src_name[pos[np.isfinite(val)]] = "g8" if key == item else "g8v"
         if item in REP:  # 목표 품종이 거래되지 않는 날: 전환 모델
             tt = t[t.rep == REP[item]]
-            days = pd.DatetimeIndex(np.sort(tt.date.unique()))
-            idx = m.index[rows & m.g8.isna()]
-            if len(idx) == 0 or len(days) == 0:
+            pos = rows[np.isnan(g8[rows])]
+            if len(pos) == 0 or tt.empty:
                 continue
-            o, g = origin[m.index.get_indexer(idx)], goal[m.index.get_indexer(idx)]
-            pos = days.searchsorted(o, side="right") - 1
-            last = days[np.maximum(pos, 0)]
-            ok = (pos >= 0) & ((o - last).days.to_numpy() <= STALE)
-            keys = [VARIETY[item].get(x.month, item) for x in g]
-            look = tt.set_index(["key", "date", "goal"]).t8
-            val = look.reindex(pd.MultiIndex.from_arrays([keys, last, g.astype(str)])).to_numpy()
+            last, ok = last_day(pd.DatetimeIndex(np.sort(tt.date.unique())), pos)
+            keys = [VARIETY[item].get(x.month, item) for x in goal[pos]]
+            val = tt.set_index(["key", "date", "goal"]).t8.reindex(pd.MultiIndex.from_arrays([keys, last, goal[pos].astype(str)])).to_numpy().copy()
             val[~ok] = np.nan
-            m.loc[idx, "g8"] = val
-            m.loc[idx[np.isfinite(val)], "src"] = "t8"
-    return m
+            g8[pos] = val
+            src_name[pos[np.isfinite(val)]] = "t8"
+    return m.assign(g8=g8, src=src_name)
 
 
 def verdict(q: pd.DataFrame, cand: str, base: str, item: str, name: str, view: str, primary: bool) -> dict:

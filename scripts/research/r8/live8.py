@@ -56,6 +56,8 @@ def records(out: Path) -> list[dict]:
                "current_price": won(r.now), "predicted_price": won(r.now + r.g8), "lower80": won(r.now + r.q10) if np.isfinite(r.q10) else None, "upper80": won(r.now + r.q90) if np.isfinite(r.q90) else None,
                "prob_spike_up": None if not np.isfinite(getattr(r, "p_up", np.nan)) else round(float(r.p_up), 3), "prob_spike_down": None if not np.isfinite(getattr(r, "p_dn", np.nan)) else round(float(r.p_dn), 3),
                "actual_price": None, "scored_at": None}
+        today = pd.Timestamp(now[:10])
+        rec["future_status"] = "순수 미래" if start > today else "일부 경과(목표 기간이 발행일 전에 시작)" if end >= today else "발행 전에 지난 날(실전 성적에서 뺌)"
         rec["forecast_id"] = f"r8:{rec['data_cutoff']}:{r.key}:{r.target}:{version[:6]}"
         rows.append(rec)
     return rows
@@ -82,7 +84,7 @@ def score(out: Path, to: Path) -> None:
         y = g[f"y_{r['target_name']}"].iat[0] if len(g) else np.nan
         if np.isfinite(y):
             a = float(np.exp(y))
-            rows.append({**{k: r[k] for k in ("forecast_id", "series", "name", "target_name", "data_cutoff", "target_period_end", "current_price", "predicted_price", "lower80", "upper80")},
+            rows.append({**{k: r.get(k) for k in ("forecast_id", "future_status", "series", "name", "target_name", "data_cutoff", "target_period_end", "current_price", "predicted_price", "lower80", "upper80")},
                          "actual_price": round(a, 1), "ape_pct": abs(r["predicted_price"] / a - 1) * 100, "ape_now_pct": abs(r["current_price"] / a - 1) * 100,
                          "in80": None if r["lower80"] is None else bool(r["lower80"] <= a <= r["upper80"])})
     s = pd.DataFrame(rows)
