@@ -2,7 +2,7 @@
 
     python scripts/research/r9/arrive9.py --work out/r9    # arrive9.parquet, arrive_scores.csv
 
-자료가 2022~2023년부터라 채점은 자료 시작 두 해 뒤부터다(결론은 탐색으로만 쓴다). 분기마다 그때까지 정답이 나온 줄로 다시 배운다.
+자료는 2018년부터이고 채점은 두 해 뒤인 2020년부터다(결론은 탐색으로만 쓴다). 점수는 기준일 당일 물량까지 안다고 보고 낸 것이고, 가격 모델에는 이틀 전 값까지만 들어간다. 분기마다 그때까지 정답이 나온 줄로 다시 배운다.
 """
 
 from __future__ import annotations

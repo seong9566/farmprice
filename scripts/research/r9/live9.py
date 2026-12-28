@@ -82,7 +82,7 @@ def make(e: pd.DataFrame, st: pd.DataFrame, meta: pd.DataFrame, acc: pd.DataFram
             got[t] = (y, today + pd.Timedelta(days=h), today + pd.Timedelta(days=h), far)
         for t, n in AVG.items():
             days = [at_day({SPAN[k]: v[k] for k in SPAN if k in v}, j + gap)[0] for j in range(1, n + 1)]
-            got[t] = (float(np.log(np.mean(np.exp(days)))), today + pd.Timedelta(days=1), today + pd.Timedelta(days=n), False)
+            got[t] = (float(np.log(np.mean(np.exp(days)))), today + pd.Timedelta(days=1), today + pd.Timedelta(days=n), n + gap > 30)
         shift = (today.year - obs.year) * 12 + today.month - obs.month
         for t, k in MON.items():
             src = next((c for c, m in MON.items() if m == k + shift), None)
@@ -99,6 +99,10 @@ def make(e: pd.DataFrame, st: pd.DataFrame, meta: pd.DataFrame, acc: pd.DataFram
                  "target_name": t, "target_label": LABEL[t], "target_start": str(a.date()), "target_end": str(b.date()), "scoreable_from": str((b + pd.Timedelta(days=4)).date()),
                  "current_price": round(float(np.exp(now)), 1), "predicted_price": round(float(np.exp(now + y)), 1), "beyond_30d": bool(far), "future_status": state}
             m = acc.get((key, t))
+            if t in SPAN and m is not None:  # 자료가 묵은 만큼 더 먼 예측이므로 그 거리의 과거 오차를 적는다
+                hs = [h for k, h in SPAN.items() if (key, k) in acc]
+                m = np.interp(SPAN[t] + gap, hs, [acc[(key, k)] for k in SPAN if (key, k) in acc])
+                r["effective_days_ahead"] = SPAN[t] + gap
             r["backtest_mape_pct"] = None if m is None else round(float(m), 2)
             r["forecast_id"] = f"r9:{today.date()}:{r['observed_at']}:{key}:{t}:{version[:6]}"
             out.append(r)
@@ -106,7 +110,7 @@ def make(e: pd.DataFrame, st: pd.DataFrame, meta: pd.DataFrame, acc: pd.DataFram
 
 
 def append(path: Path, rows: list[dict]) -> int:
-    """덧붙이기만 한다. 줄마다 앞줄의 해시를 이어 과거 줄이 바뀌면 드러난다."""
+    """덧붙이기만 한다. 줄마다 앞줄의 해시를 이어 과거 줄이 바뀌면 드러난다. 끝을 자르거나 전부 다시 쓴 것은 git 기록으로만 알 수 있으므로 기록할 때마다 커밋한다."""
     old = [json.loads(x) for x in path.open(encoding="utf8")] if path.exists() else []
     verify(old)
     seen, prev = {r["forecast_id"] for r in old}, old[-1]["row_hash"] if old else ""
@@ -153,7 +157,8 @@ def old_records(docs: Path) -> pd.DataFrame:
             if rnd == "R2" and name.startswith("avg"):
                 start = str((pd.Timestamp(end) - pd.Timedelta(days=int(name[3:]) - 1)).date())
             rows.append({"round": rnd, "forecast_id": r["forecast_id"], "key": key, "model": r.get("model_name") or r.get("model_id"), "target": name, "issued_at": issued, "start": start, "end": end,
-                         "current": r.get("current_price"), "predicted": r.get("predicted_price"), "backtest": r.get("backtest_mape_pct"), "bulb": key == "bulb"})
+                         "current": r.get("current_price"), "predicted": r.get("predicted_price"), "backtest": r.get("backtest_mape_pct"), "bulb": key == "bulb",
+                         "version": r.get("model_version") if rnd == "R9" else None})
     d = pd.DataFrame(rows)
     t = pd.to_datetime(d.issued_at, utc=True).dt.tz_convert("Asia/Seoul").dt.tz_localize(None).dt.normalize()
     a, b = pd.to_datetime(d.start), pd.to_datetime(d.end)
@@ -181,7 +186,8 @@ def score(series: pd.DataFrame, docs: Path) -> tuple[pd.DataFrame, pd.DataFrame,
     d["actual"] = [actual(x[k], pd.Timestamp(a), pd.Timestamp(b)) if k in x else np.nan for k, a, b in zip(d.key, d.start, d.end)]
     d["ape"] = (d.predicted / d.actual - 1).abs() * 100
     d["ape_now"] = (d.current / d.actual - 1).abs() * 100
-    total = d.groupby(["round", "status"]).agg(records=("forecast_id", "size"), scored=("ape", "count"), mape=("ape", "mean"), mape_now=("ape_now", "mean")).reset_index()
+    d["version"] = d.version.fillna("")
+    total = d.groupby(["round", "version", "status"]).agg(records=("forecast_id", "size"), scored=("ape", "count"), mape=("ape", "mean"), mape_now=("ape_now", "mean")).reset_index()
     q = d[(d["round"] == "R9") & (d.status == "순수 미래") & d.ape.notna() & d.backtest.notna()]
     bad = q.groupby(["key", "target"]).agg(ape=("ape", "mean"), base=("backtest", "mean"), months=("end", lambda s: s.str[:7].nunique()))
     worse = bad[(bad.months >= 3) & (bad.ape > WORSE * bad.base)]
@@ -214,7 +220,7 @@ if __name__ == "__main__":
         sc = pd.read_csv(a.work / "head_pool.csv")
         back = {v: k for k, v in {"d1": "D1", "d3": "D3", "d7": "D7", "d14": "D14", "d30": "D30", "a7": "A7", "a30": "A30", "m0": "CM", "m1": "NM", "m2": "M2", "m3": "M3", "m6": "M6", "m12": "M12"}.items()}
         acc = {(r.key, back[r.target]): r.r9_mape for r in sc[sc["view"] == "all"].itertuples()}
-        version = hashlib.sha256((Path(__file__).parent / "model9.py").read_bytes()).hexdigest()[:12]
+        version = hashlib.sha256(b"".join((Path(__file__).parent / n).read_bytes() for n in ("frame9.py", "model9.py", "score9.py"))).hexdigest()[:12]
         a.to.mkdir(parents=True, exist_ok=True)
         known = {k for k, _ in acc}  # 과거 시험을 못 한 줄은 예측을 내지 않는다
         rows = make(e[e.key.isin(known)], st.set_index("key"), meta, acc, issued, version)

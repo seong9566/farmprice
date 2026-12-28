@@ -34,6 +34,27 @@ KCOLS = ["kr_age", "kr_dprev", "kr_dly", "kr_ship0", "kr_ship1", "kr_imp0"]
 TCOLS = ["kr_ship_t", "kr_imp_t"]  # 목표 달에 따라 달라지는 것
 
 
+def month_to_date(x: pd.Series) -> pd.Series:
+    """기준일마다 이달 1일부터 그날까지의 평균(로그). 끝나지 않은 달을 월평균 자리에 쓸 때는 이것만 쓴다."""
+    g = np.exp(x).groupby(x.index.to_period("M"))
+    return np.log(g.cumsum() / (g.cumcount() + 1))
+
+
+def year_ahead(f: pd.DataFrame, series: pd.DataFrame) -> pd.DataFrame:
+    """열두 달 뒤의 계절 재료(U, N, L)를 다시 만든다. '목표 달의 1년 전'이 끝나지 않은 이번 달이므로 그날까지의 평균을 쓴다(독립 감사에서 찾은 누수를 고친 것)."""
+    f = f.copy()
+    for key, g in f.groupby("key", sort=False):
+        x = series[series.key == key].set_index("date").x
+        day = pd.DatetimeIndex(g.date)
+        n = np.exp(x).groupby(x.index.to_period("M"))
+        monthly, ma7 = np.log(n.mean())[n.size() >= F.MIN_MONTH_DAYS], np.log(np.exp(x).rolling("7D").mean())
+        mtd, month = month_to_date(x).reindex(day).to_numpy(), day.to_period("M")
+        mon = lambda j, mtd=mtd, monthly=monthly, month=month: mtd if j == 1 else monthly.reindex(month - 12 * (j - 1)).to_numpy()
+        y1 = lambda j, ma7=ma7, day=day: F.before(ma7, day - pd.Timedelta(days=365 * j), 20)
+        f.loc[g.index, "U_m12"], f.loc[g.index, "N_m12"], f.loc[g.index, "L_m12"] = F.past_years(lambda j, mon=mon, y1=y1: mon(j) - y1(j)), F.past_years(mon), mon(1)
+    return f
+
+
 def krei_rows(k: pd.DataFrame) -> pd.DataFrame:
     k = k.copy()
     k["pub"] = pd.to_datetime(k["pub"])
@@ -55,8 +76,11 @@ def pork_rows(csv: Path, index: Path, series: pd.DataFrame) -> pd.DataFrame:
     s = np.exp(series[series.key == "pork"].set_index("date").x)
     m = s.groupby(s.index.to_period("M")).mean()
     issue, goal = pd.PeriodIndex(o.issue, freq="M"), pd.PeriodIndex(o.month, freq="M")
+    day = pd.to_datetime(o.issue.map(pub))
+    part = np.exp(month_to_date(np.log(s))).reindex(day.fillna(s.index[0]), method="ffill").to_numpy()  # 직전 달이 안 끝났을 때 나온 호는 그날까지의 평균
+    prev = np.where(day.dt.to_period("M").to_numpy() == (issue - 1).to_numpy(), part, m.reindex(issue - 1).to_numpy())
     out = pd.DataFrame({"item": "pork", "pub": o.issue.map(pub), "issue": o.issue, "goal": o.month, "k": [(b - a).n for a, b in zip(issue, goal)], "price": (o.low + o.high) / 2,
-                        "prev": m.reindex(issue - 1).to_numpy(), "ly": m.reindex(goal - 12).to_numpy()})
+                        "prev": prev, "ly": m.reindex(goal - 12).to_numpy()})
     return out.dropna(subset=["pub"])
 
 
@@ -80,7 +104,8 @@ def krei_features(f: pd.DataFrame, k: pd.DataFrame, series: pd.DataFrame) -> pd.
             mon = np.log(s.groupby(s.index.to_period("M")).mean())
             now = g.now.to_numpy()
             # 월보 달(issue)의 우리 가격 수준: 직전 달 월평균 + 비율, 전년 같은 달 월평균 + 비율의 평균
-            a = mon.reindex(issue - 1).to_numpy() + get("dprev", 0)
+            unfinished = issue - 1 == pd.DatetimeIndex(g.date).to_period("M")
+            a = np.where(unfinished, month_to_date(np.log(s)).reindex(pd.DatetimeIndex(g.date)).to_numpy(), mon.reindex(issue - 1).to_numpy()) + get("dprev", 0)
             b = mon.reindex(issue - 12).to_numpy() + get("dly", 0)
             imp = np.where(np.isfinite(a) & np.isfinite(b), (a + b) / 2, np.where(np.isfinite(a), a, b))
             ships = {j: np.where(use, get("ship", j), np.nan) for j in (0, 1, 2)}
@@ -196,6 +221,7 @@ if __name__ == "__main__":
     wx = old.filter(regex="^w_").groupby(old.date).first()
     F.weather = lambda _: wx
     f = F.build(series, pd.read_csv(a.r8 / "series_meta.csv"), a.r8).reset_index(drop=True)
+    f = year_ahead(f, series)
     k = pd.concat([pd.read_csv(a.work / "krei9.csv"), pork_rows(a.pork_outlook, a.work / "krei" / "index.json", series)], ignore_index=True)
     f = f.join(krei_features(f, krei_rows(k), series))
     f = f.merge(pd.read_parquet(a.work / "auction9.parquet"), on=["key", "date"], how="left")

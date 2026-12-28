@@ -225,6 +225,9 @@ if __name__ == "__main__":
     if a.period == "head":
         e.to_parquet(a.work / "pred9.parquet")
     p8 = pd.read_parquet(a.r8 / "pred8.parquet", columns=["key", "date", "target", *R8])
+    mid = p8[p8.target.isin(["m1", "m3"])].groupby(["key", "date"])[R8].agg(["mean", "size"])  # 8차에는 두 달 뒤가 없어 다음 달과 석 달 뒤의 평균을 8차 값으로 둔다(독립 감사 뒤 더함)
+    mid = pd.DataFrame({c: mid[(c, "mean")].where(mid[(c, "size")] == 2) for c in R8}).reset_index().assign(target="m2")
+    p8 = pd.concat([p8, mid[mid.g8.notna()]], ignore_index=True)
     r, meth, abl = pool(e, p8, a.period)
     o, om, kept = old_items(e, a.r8, a.period)
     if a.period == "head" and len(o):

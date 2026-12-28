@@ -111,3 +111,27 @@ def test_answer_waits_until_the_whole_target_period_is_observed():
     x = pd.Series(np.log([100.0] * 10), pd.bdate_range("2027-01-04", periods=10))
     assert np.isnan(live9.actual(x, pd.Timestamp("2027-01-01"), pd.Timestamp("2027-01-31")))
     assert live9.actual(x, pd.Timestamp("2027-01-08"), pd.Timestamp("2027-01-08")) == pytest.approx(100)
+
+
+def test_year_ahead_uses_only_past_days_of_unfinished_month():
+    """열두 달 뒤의 '1년 전 달'은 이번 달이다. 기준일 뒤의 가격을 바꿔도 특징이 같아야 한다(독립 감사에서 찾은 누수)."""
+    import frame9 as F9
+
+    day = pd.bdate_range("2021-01-01", "2024-06-28")
+    rng = np.random.default_rng(1)
+    s = pd.DataFrame({"key": "a", "date": day, "x": 7 + rng.normal(0, 0.02, len(day)).cumsum()})
+    f = pd.DataFrame({"key": "a", "date": day})
+    cut = pd.Timestamp("2024-06-12")
+    t = s.copy()
+    t.loc[t.date > cut, "x"] += 1.0
+    a, b = F9.year_ahead(f, s), F9.year_ahead(f, t)
+    cols, past = ["U_m12", "N_m12", "L_m12"], f.date <= cut
+    pd.testing.assert_frame_equal(a.loc[past, cols], b.loc[past, cols])
+    assert a.L_m12.notna().all()
+
+
+def test_outlook_area_word_is_not_a_decrease():
+    import krei9 as K9
+
+    assert K9.signed("7", "출하면적") == 7
+    assert K9.signed("7", "적을") == -7
