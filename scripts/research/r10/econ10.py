@@ -61,7 +61,7 @@ def cuts(w: Path, until: str) -> pd.DataFrame:
                 ok = np.isfinite(y) & np.isfinite(p)
                 if ok.sum() < 80:
                     continue
-                err = pd.Series((y - p)[ok]).shift(2).rolling(104, min_periods=26).quantile(0.25)  # 이미 결과가 나온 지난 주들의 25% 분위
+                err = pd.Series((y - p)[ok]).shift(2 if base is cur else 4).rolling(104, min_periods=26).quantile(0.25)  # 그때 이미 아는 지난 주들의 25% 분위(공표값만 알 때는 더 늦다)
                 lo = np.where(err.notna(), p[ok] + err.to_numpy(), -1.0)
                 q = pd.DataFrame({"date": g.date.to_numpy()[ok], "y": y[ok], "p": p[ok], "now": cur[ok], "season_full": g.sea.to_numpy()[ok], "ma30": (-g.mom).to_numpy()[ok], "lo50": lo})
                 rows.append({"user": user, "decision": "한 주 치를 살지 두 주 치를 살지", "key": part, "ko": part, "cost_level": level, "cost_pct": cost * 100, **two(q, cost)})

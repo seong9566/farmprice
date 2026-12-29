@@ -264,9 +264,9 @@ def test_retry_duplicates_holiday_and_wrong_unit(home, api):
     assert st["sources"]["kamis"]["duplicates"] > 0 and st["exit_code"] == 0
     api.mode = "ok"
     api.factor[("토마토", "20260506")] = 10  # 단위 착오
-    code, st, e = go(home, "2026-05-07")
+    code, st, _e = go(home, "2026-05-07")
     assert code == 0 and st["sources"]["kamis"]["held_back"] == 10  # 5개 도시 × 두 등급
-    code, st, e = go(home, "2026-05-08")
+    code, st, _e = go(home, "2026-05-08")
     assert st["sources"]["kamis"]["held_back"] == 10  # 하루짜리 착오는 계속 막힌다
     q = pd.read_csv(home / "reports/quality_2026-05-07.csv").set_index("key")
     assert q.missed_surveys["onion"] == 0 and q.state["onion"] == "정상"  # 5월 5일 공휴일은 누락이 아니다
@@ -306,6 +306,41 @@ def test_empty_or_http_200_error_is_not_normal(home, api):
     assert code == 2 and "SERVICE_KEY" in st["sources"]["auction"]["error"] and "secret-key-for-test" not in json.dumps(st)
 
 
+def test_answering_but_frozen_source_is_partial(home):
+    """응답은 오는데 새 날이 없으면 정상이 아니다."""
+    e = E.Engine(home, at("2026-05-25"), replay=True)
+    old = pd.DataFrame({"series": ["1101|양파|a", "2100|사과|a"], "day": ["2026-05-01", "2026-04-20"], "value": [1.0, 1.0]})
+    got = e.behind("kamis", old, e.today.date())
+    assert {"양파", "깐마늘(국산)", "도시 1101", "도시 2100"} <= set(got)
+    assert e.behind("auction", old, e.today.date()) == ["beef", "pork"]
+
+
+def test_ranges_nest_and_match_price_and_replay_is_separate(home, api):
+    _, _, e = go(home, "2026-04-30")
+    for x in e.forecasts.rows():
+        if "interval" in x:
+            a, b, c = (x["interval"][k] for k in ("50", "80", "90"))
+            assert c[0] <= b[0] <= a[0] <= x["prices"]["serve"] <= a[1] <= b[1] <= c[1]
+        assert x["final_model"] != "now" or "p_up" not in x
+    p = home / "ledger/forecasts.jsonl"
+    p.unlink()
+    (home / "ledger/forecasts.head.json").unlink(missing_ok=True)
+    e.store.db.execute("delete from runs where step like 'ledger:%'")
+    e.store.db.commit()
+    e.forecasts.append([{"forecast_id": "real", "issued_at": "2026-04-30T09:00:00+09:00", "kind": "price"}])
+    with pytest.raises(SystemExit, match="폴더를 따로"):
+        go(home, "2026-05-01")
+
+
+def test_last_issued_forecast_is_counted(tmp_path):
+    """값이 갔다가 되돌아온 날에는 마지막에 낸 예측을 센다."""
+    z = pd.DataFrame({"round": "R10", "issued_at": "2026-05-01T09", "series": "x", "basis": None, "target_name": "d1", "forecast_id": ["a", "b"], "recorded_at": ["2026-05-01T09:00", "2026-05-01T10:00"]})
+    assert live10.served(z, tmp_path).forecast_id.tolist() == ["b"]
+    (tmp_path / "ledger").mkdir()
+    (tmp_path / "ledger/reissued.jsonl").write_text(json.dumps({"at": "2026-05-01T11:00", "ids": ["a"]}))
+    assert live10.served(z, tmp_path).forecast_id.tolist() == ["a"]
+
+
 def test_comma_and_renamed_fields():
     row = {"exmn_ymd": "20260504", "sgg_cd": "1101", "item_nm": "양파", "vrty_nm": "양파", "grd_nm": "상품", "unit": "kg", "unit_sz": "15", "exmn_dd_avg_prc": "22,300"}
     assert X.kamis_rows(pd.DataFrame([row])).value.tolist() == [22300]
@@ -339,7 +374,7 @@ def test_changed_item_does_not_duplicate_others_and_service_matches_ledger(home,
     _, _, e = go(home, "2026-04-30")
     n = len(e.forecasts.rows())
     api.factor[("토마토", "20260429")] = 1.02
-    _, st, e = go(home, "2026-04-30")
+    _, _st, e = go(home, "2026-04-30")
     again = [x for x in e.forecasts.rows() if x["round"] == "R10"][n:] if "round" in e.forecasts.rows()[0] else e.forecasts.rows()[n:]
     first = {(x["kind"], x["series"], x["target_name"], x.get("basis")): (x["prices"], x.get("interval")) for x in e.forecasts.rows()[:n]}
     assert 0 < len(again) < n  # 값이 바뀐 줄만 새로 남는다(부류 평균을 쓰는 이웃 품목 포함)
@@ -384,7 +419,7 @@ def test_ledger_detects_edit_cut_and_removal(home, api):
     p.write_text("\n".join(line[:-3]) + "\n", encoding="utf8")
     with pytest.raises(RuntimeError, match="잘렸거나"):
         e.forecasts.rows()
-    code, st, _ = go(home, "2026-05-01")  # 상한 기록에 덧붙이지 않는다
+    _code, st, _ = go(home, "2026-05-01")  # 상한 기록에 덧붙이지 않는다
     assert any(x["step"] == "기록" and x["status"] == "failed" for x in st["steps"]) and len(p.read_text().splitlines()) == len(line) - 3
     p.unlink()
     with pytest.raises(RuntimeError, match="없어졌다"):

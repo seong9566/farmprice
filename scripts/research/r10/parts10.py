@@ -32,8 +32,8 @@ class LayoutError(RuntimeError):
 def table(text: str) -> list[list[str]]:
     """'구분'으로 시작하고 부위 이름이 있는 마지막 표."""
     found = None
-    for t in re.findall(r"<table.*?</table>", text, re.S):
-        rows = [[re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r, re.S)] for r in re.findall(r"<tr.*?</tr>", t, re.S)]
+    for t in re.findall(r"<table.*?</table>", text, re.DOTALL):
+        rows = [[re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", c))).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", r, re.DOTALL)] for r in re.findall(r"<tr.*?</tr>", t, re.DOTALL)]
         rows = [r for r in rows if r]
         if rows and rows[0][0] == "구분" and "안심" in rows[0]:
             found = rows

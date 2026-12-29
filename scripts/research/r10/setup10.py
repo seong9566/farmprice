@@ -9,13 +9,13 @@ import argparse
 import shutil
 from pathlib import Path
 
+import cut10 as K
 import numpy as np
 import pandas as pd
-
-import cut10 as K
 from model10 import EXPERTS
 from score10 import load
 from stale10 import DAYS, after, path
+
 
 def stale_ratio(w: Path) -> pd.DataFrame:
     """발행일이 관측일보다 g일 뒤일 때, 같은 이름의 예측(발행일에서 h일 뒤)이 묵지 않은 때보다 몇 배 틀렸나. 줄마다 구해 가운데 값."""

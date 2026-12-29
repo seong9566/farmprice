@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 맥에서 매일 18:10에 돌리는 예시. 등록되어 있지 않다. 승인 뒤 경로를 고치고 launchctl로 등록한다. 인증키는 저장소가 아니라 이 컴퓨터의 .env에서 읽게 한다. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>kr.farmprice.daily</string>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string>
+    <string>set -a; . "$HOME/farmprice/.env"; set +a; FARMPRICE_HOME="$HOME/farmprice_live/home" FARMPRICE_START="$HOME/farmprice_live/start" PYTHON="$HOME/farmprice_live/venv/bin/python" "$HOME/farmprice/scripts/research/r10/daily.sh"</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>10</integer></dict>
+</dict></plist>

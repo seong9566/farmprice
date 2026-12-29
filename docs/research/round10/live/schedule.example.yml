@@ -1,0 +1,25 @@
+# 등록되어 있지 않다(.github/workflows 밖이라 실행되지 않음). 현성의 승인 뒤에만 옮긴다.
+# 준비물: Secrets의 DATA_GO_KR_SERVICE_KEY, 비공개 저장 공간(시작 자료와 상태 폴더. 공개 저장소에 올리지 않음).
+# 상태 폴더는 self-hosted 러너의 디스크에 두는 것으로 적었다. 9차 예시와 달리 모든 단계가 daily.sh 하나로 실제로 돈다.
+name: 10차 실전 예측
+on:
+  schedule:
+    - cron: "10 9 * * *" # 매일 오후 6시 10분(한국 시간). 경매와 조사가 끝난 뒤. 당일 값은 다음 날부터 쓴다
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: farmprice-r10
+jobs:
+  daily:
+    runs-on: self-hosted
+    timeout-minutes: 60
+    env:
+      DATA_GO_KR_SERVICE_KEY: ${{ secrets.DATA_GO_KR_SERVICE_KEY }}
+      FARMPRICE_HOME: /srv/farmprice/home
+      FARMPRICE_START: /srv/farmprice/start
+      FARMPRICE_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m venv /srv/farmprice/venv && /srv/farmprice/venv/bin/pip install -q -e . lightgbm scikit-learn scipy pyarrow holidays joblib requests
+      - run: PYTHON=/srv/farmprice/venv/bin/python scripts/research/r10/daily.sh

@@ -27,7 +27,7 @@ from sklearn.linear_model import Ridge
 HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "r9"), str(HERE.parent / "r8")]
 import model8 as M
-from model9 import LEAST, scale_of
+from model9 import LEAST
 
 warnings.filterwarnings("ignore")
 TARGETS = ("d1", "d3", "d7", "d14", "d30", "d37", "d45", "a7", "a30", "m0", "m1", "m2", "m3", "m6", "m12")

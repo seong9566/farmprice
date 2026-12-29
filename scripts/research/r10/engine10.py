@@ -56,6 +56,7 @@ FLAT = np.log(1.03)  # 이보다 적게 움직이면 보합
 WHY = {"최근 움직임": ("chg", "vs_ma", "vol30", "nobs60", "gap"), "지난 해들의 같은 시기": ("U", "N_gap", "L_gap", "norm_dev", "yoy", "in_season", "sin", "cos"), "이번 달 평균과의 차이·요일": ("mtd_gap", "dom", "dow"),
        "다른 품목의 움직임": ("cat_", "all_"), "등급·지역 가격 차이": ("mid_", "spread", "seoul"), "명절까지 남은 날": ("to_fest", "from_fest"), "도축 마릿수": ("heads",)}
 ALL_YEAR = ("onion", "clove", "beef", "pork")  # 한 해 내내 조사하는 주요 품목. 끊기면 언제나 '중단'
+REST = {"apple": (8, 9, 10), "pear": (8, 9, 10)}  # 해마다 조사가 쉬는 달(2018~2026년). 다른 달에 끊기면 '중단'
 STAPLE = {"양파", "깐마늘(국산)", "사과", "배"}  # 원천이 살아 있으면 꼭 있어야 할 품목
 MAX_GAP = 15  # 45일 예측까지 있으므로 30일 뒤를 말할 수 있는 가장 묵은 자료
 
@@ -182,20 +183,27 @@ class Engine:
                 d = fn()
                 bad = self.odd(src, d)
                 r = self.store.add(src, d[~bad], self.stamp)
-                lack = [] if src == "auction" else sorted(STAPLE - set(d.series.str.split("|").str[1]))
-                if src == "auction":
-                    lack = sorted({"beef", "pork"} - set(d.series))
-                due = len(pd.bdate_range(first[src], end - timedelta(days=1))) >= 7  # 이만큼이면 연휴여도 조사일이 하루는 있다
-                out[src] = {"status": "ok" if not (due and lack) else "failed" if d.empty else "partial", **({"missing": lack, "error": "올 때가 된 자료가 없다"} if due and lack else {}), **r, "held_back": int(bad.sum()), "from": str(first[src]), "to": str(end)}
-            except Exception as e:
+                lack = self.behind(src, d, end) if len(pd.bdate_range(first[src], end - timedelta(days=1))) >= 7 else []
+                out[src] = {"status": "ok" if not lack else "failed" if d.empty else "partial", **({"missing": lack, "error": "올 때가 된 자료가 없다"} if lack else {}), **r, "held_back": int(bad.sum()), "from": str(first[src]), "to": str(end)}
+            except Exception as e:  # noqa: BLE001
                 text = f"{type(e).__name__}: {str(e)[:160]}"
                 out[src] = {"status": "schema_changed" if isinstance(e, X.SchemaChanged) else "failed", "error": text.replace(key, "***") if key else text}
         try:
             d, bad = X.parts(self.home / "inbox/parts", self.store.read("parts"), min(self.today, pd.Timestamp(datetime.now(KST).date())) if not self.replay else self.today)
             out["parts"] = {"status": "failed" if bad else "ok" if len(d) else "empty", **self.store.add("parts", d, self.stamp), "unread": bad}
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             out["parts"] = {"status": "failed", "error": f"{type(e).__name__}: {str(e)[:160]}"}
         return out
+
+    def behind(self, src: str, d: pd.DataFrame, end: date) -> list[str]:
+        """열흘 동안(연휴보다 길다) 새 값이 하나도 없는 주요 품목과 조사 도시. 응답이 왔어도 새 날이 없으면 여기에 걸린다."""
+        have = pd.concat([d[["series", "day"]], self.store.read(src)[["series", "day"]]])
+        new, was = have[have.day >= str(end - timedelta(days=10))], have[have.day >= str(end - timedelta(days=60))]
+        if src == "auction":
+            return sorted({"beef", "pork"} - set(new.series))
+        part = lambda x, i: set(x.series.str.split("|").str[i])
+        rest = {n for n, k in (("사과", "apple"), ("배", "pear")) if end.month in REST[k]}
+        return sorted((STAPLE - rest - part(new, 1)) | {f"도시 {c}" for c in part(was, 0) - part(new, 0)})
 
     def last_file_day(self) -> date:
         f = sorted((self.home / "baseline/kamis").glob("*.csv.gz"))
@@ -266,7 +274,8 @@ class Engine:
             span = [d for d in pd.bdate_range(max(x.index[0], last - pd.Timedelta(days=28)), last) if d not in off]
             age = (self.today - last).days
             odd = recent > max(12 * usual, 0.35)
-            state = "비출하기" if age > 45 and key not in ALL_YEAR else "중단" if age > MAX_GAP else "급변 직후" if odd else "묵음" if len(due) > 2 else "정상"
+            rests = key not in ALL_YEAR and self.today.month in REST.get(key, range(1, 13))
+            state = "비출하기" if age > 45 and rests else "중단" if age > MAX_GAP else "급변 직후" if odd else "묵음" if len(due) > 2 else "정상"
             rows.append({"key": key, "observed_at": str(last.date()), "age_days": age, "missed_surveys": len(due), "missing_28d": len(span) - int(x.index.isin(span).sum()), "last_jump_pct": np.expm1(recent) * 100, "state": state})
         return pd.DataFrame(rows).set_index("key")
 
@@ -279,7 +288,7 @@ class Engine:
         f = f.merge(pd.concat(own), on=["key", "date"], how="left")
         return f
 
-    def train(self, targets=M.TARGETS, threads: int = int(os.environ.get("FARMPRICE_THREADS", 4))) -> str:
+    def train(self, targets=M.TARGETS, threads: int = int(os.environ.get("FARMPRICE_THREADS", "4"))) -> str:
         """지금까지 공개된 정답으로 배운다. 검사를 지난 묶음만 ACTIVE가 된다."""
         s, m = self.series()
         f = self.frame(s, m)
@@ -306,7 +315,7 @@ class Engine:
         problems = self.sane(d, f, targets)
         write(d / "manifest.json", dump({"version": ver, "made_at": self.stamp, "code": code_version(), "data_until": s.date.max().date(), "targets": info, "problems": problems, "files": {p.name: sha(p) for p in sorted(d.glob("*.joblib"))}}))
         if problems:
-            d.rename(self.home / "models" / f"rejected-{ver}")
+            d.rename(self.home / "models" / f"rejected-{ver}-{datetime.now(KST):%H%M%S%f}")
             raise RuntimeError(f"새 묶음 {ver}이 검사에 걸려 쓰지 않는다: {problems}")
         d.rename(self.home / "models" / ver)
         self.activate(ver, "train")
@@ -343,7 +352,7 @@ class Engine:
         """지금 쓰는 묶음 바로 전에 쓰던 묶음으로 돌아간다."""
         h = [json.loads(x) for x in (self.home / "models/HISTORY.jsonl").open(encoding="utf8")]
         cur = self.active()
-        prev = next((r["from"] for r in reversed(h) if r["to"] == cur and r["from"] and r["from"] != cur), None)
+        prev = next((r["from"] for r in reversed(h) if r["why"] == "train" and r["to"] == cur and r["from"] and r["from"] != cur), None)  # 되돌리기 기록은 건너뛴다: 두 번 하면 더 옛 묶음으로
         if not prev:
             raise SystemExit("돌아갈 이전 묶음이 없다")
         self.activate(prev, "rollback")
@@ -422,7 +431,13 @@ class Engine:
                 self.why[r.key, t] = why[r.Index]
                 val.setdefault(r.key, {})[t] = {"c10": r.c10, "g10": r.g10, "p10": r.p10, "final": r.final}
             if h is not None and t in C.NAME:
-                band[t] = self.bands(q, h, t)
+                h["g10"] = np.where(h.grp.notna(), (h.c10 + h.grp) / 2, h.c10)
+                h["p10"] = C.weighted(h.assign(now=0.0), h.c10.astype(float)) if t in ("m2", "m3", "m6", "m12") else h.c10
+                use = {k: "now" if KEEP.get((k, t)) == "now" else n for k, n in zip(tail.key, name)}  # 이용자가 받는 값의 과거 오차로 폭을 구한다(운영 값은 old_band)
+                p = h.c10.copy()
+                for n in ("g10", "p10", "season_half", "now"):
+                    p = p.where(h.key.map(use) != n, 0.0 if n == "now" else h[n])
+                band[t] = self.bands(q, h.assign(p=p), t)
             if t in risk:
                 g = tail[tail.key.isin(risk[t].cut)].merge(f[["key", "date", *RISK_COLS]], on=["key", "date"], how="left")
                 prob[t] = g[["key"]].join(risk[t].predict(g)).set_index("key")
@@ -433,8 +448,7 @@ class Engine:
         q = q[["key", "date", "now"]].sort_values(["key", "date"]).reset_index(drop=True)
         q["scale"] = R.scales(q)
         d = h.merge(q[["key", "date", "scale"]], on=["key", "date"])
-        d["p"] = d.c10
-        d = d[d.date >= self.today - pd.DateOffset(years=R.YEARS + 1)]
+        d = d[d.p.notna() & (d.date >= self.today - pd.DateOffset(years=R.YEARS + 1))]
         end = d.date.max()
         live = q[q.date == q.groupby("key").date.transform("max")].assign(p=0.0, y=np.nan, known=pd.NaT)
         live["cat"] = live.key.map(d.drop_duplicates("key").set_index("key")["cat"])
@@ -450,7 +464,7 @@ class Engine:
             return {}
         d, out = pd.read_csv(p), {}
         for r in d[d.issued == str(self.today.date())].itertuples():
-            out.setdefault((r.series, r.target_name), {})[r.model] = (r.price, r.observed_at)
+            out.setdefault((r.series, r.target_name), {})[r.model] = (float(r.price), r.observed_at)
         return out
 
     def past(self) -> dict:
@@ -484,7 +498,7 @@ class Engine:
         ko, unit = meta.set_index("key").ko, meta.set_index("key").unit
         try:
             ops = self.ops()
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             ops = {}
             self.steps.append({"step": "운영 예측 읽기", "status": "failed", "error": f"{type(e).__name__}: {str(e)[:120]}"})
         out, skip = [], {}
@@ -492,7 +506,7 @@ class Engine:
         code = code_version()
         try:
             side = self.tracks()
-        except Exception as e:  # 견줄 값이 상해도 예측은 낸다
+        except Exception as e:  # 견줄 값이 상해도 예측은 낸다  # noqa: BLE001
             side = {}
             self.steps.append({"step": "바깥 모델 값", "status": "failed", "error": f"{type(e).__name__}: {str(e)[:120]}"})
         oldband, past, ratio = self.old_band(), self.past(), self.stale()
@@ -564,7 +578,7 @@ class Engine:
                 kept = KEEP.get((key, t))
                 if kept in price:
                     used = kept
-                price["serve"] = served = price[kept] if kept in price else final  # 이용자가 받는 값
+                price["serve"] = served = price.get(kept, final)  # 이용자가 받는 값
                 extra = side.get((key, t), {})
                 price |= {m: p for m, (p, _) in extra.items()}
                 r = {"kind": "price", "research_round": "R10", "series": key, "name": ko[key], "unit": f"원/{unit[key]}", "price_stage": "경락가" if key in ("beef", "pork") else "도매가(중도매인 판매가격)", "target_name": t, "target_label": L.LABEL[t], "target_start": str(a.date()), "target_end": str(b.date()),
@@ -579,11 +593,16 @@ class Engine:
                     mult = float(np.sqrt(max(1.0, (DAYS[t] + gap) / DAYS[t]))) if t in DAYS else ratio(t, gap) if t in ("a7", "a30") else 1.0  # 묵은 만큼 넓힌다
                     if np.isfinite(w.lo80):
                         r["interval"] = {lv: [round(served * float(np.exp(w[f"lo{lv}"] * mult)), 1), round(served * float(np.exp(w[f"hi{lv}"] * mult)), 1)] for lv in R.LEVELS}
-                if "interval" in r:
+                if "interval" in r:  # 넓은 범위가 좁은 범위를 품고, 예측이 범위 안에 있게 한다
+                    lo = hi = r["prices"].get(used, round(served, 1))
+                    for lv in sorted(R.LEVELS):
+                        lo, hi = min(lo, r["interval"][lv][0]), max(hi, r["interval"][lv][1])
+                        r["interval"][lv] = [lo, hi]
+                if "interval" in r and used != "now":  # 현재 가격을 유지하는 칸은 방향을 말하지 않는다
                     r |= direction(r["interval"]["80"], price["now"])
                 p0 = past.get((key, eff))
                 r["past_mape"] = round(p0 * ratio(t, gap), 2) if p0 is not None and checked and gap <= 10 else None  # 그 거리를 시험한 적이 없으면 비운다
-                r["accuracy_note"] = "과거 시험(2022-01~2026-11)" + ("" if eff == t else f", 새 달 자료가 아직 없어 '{L.LABEL[eff]}'의 오차") + (f", 자료가 {gap}일 묵은 만큼 늘려 잡음" if t in ("d1", "d3", "d7", "d14", "d30", "a7", "a30") and gap else "") if r["past_mape"] is not None else "이 거리는 시험하지 않음"
+                r["accuracy_note"] = "과거 시험(2022-01~2026-11)" + ("" if eff == t else f", 새 달 자료가 아직 없어 '{L.LABEL[eff]}'의 오차") + (f", 자료가 {gap}일 묵은 만큼 늘려 잡음" if t in ("d1", "d3", "d7", "d14", "d30", "a7", "a30") and gap else "") + (", 이 칸의 방식은 같은 기간의 성적을 보고 골라 실제보다 좋아 보일 수 있음" if kept in price else "") if r["past_mape"] is not None else f"자료가 {gap}일 묵어 정확도를 말하지 않음" if checked and p0 is not None else "이 거리는 시험하지 않음"
                 if eff in prob and key in prob[eff].index:
                     pr = prob[eff].loc[key]
                     r["p_spike_up"], r["p_spike_down"], r["error_size"] = (round(float(pr[c]), 3) for c in ("p_up", "p_dn", "size"))
@@ -669,7 +688,7 @@ class Engine:
             self.steps.append({"step": name, "status": "ok"})
             self.store.log(self.stamp, name, "ok", None, self.stamp)
             return v
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             self.steps.append({"step": name, "status": "failed", "error": f"{type(e).__name__}: {str(e)[:200]}", "at": traceback.format_exc().strip().splitlines()[-3:]})
             self.store.log(self.stamp, name, "failed", str(e)[:200], self.stamp)
             return None
@@ -690,7 +709,11 @@ class Engine:
         s, meta = built
         st = self.quality(s)
         led = self.step("기록 확인", self.forecasts.rows)
+        if self.replay and any(not r.get("replay") for r in led or []):
+            raise SystemExit("실전 기록이 있는 폴더에서는 되짚기를 돌리지 않는다. 폴더를 따로 만든다")
         if led and led[-1]["issued_at"][:10] > str(self.today.date()):
+            self.steps.append({"step": "기록 순서", "status": "failed", "error": f"마지막 기록 {led[-1]['issued_at'][:10]}보다 이르다"})
+            self.finish(got, st, None, None, [], {}, 1)
             raise SystemExit(f"마지막 기록({led[-1]['issued_at'][:10]})보다 이른 날짜로는 기록하지 않는다(시계 확인)")
         if not self.trained_this_year():  # 해마다 한 번 다시 배운다(과거 시험과 같은 주기). 실패하면 쓰던 묶음으로 계속한다
             self.step("모델 갱신", self.train)
@@ -698,6 +721,11 @@ class Engine:
         rows, skip = res if res else ([], {})
         cut = self.step("부분육 예측", lambda: self.cuts(s)) or []
         added = self.step("기록", lambda: self.forecasts.append([*rows, *cut]))
+        if added is not None:  # 전에 낸 것과 똑같아 새로 적지 않은 예측도 '이번에 다시 냈다'고 남긴다(마지막에 낸 것을 세기 위해)
+            old = {r["forecast_id"] for r in led or []}
+            again = [r["forecast_id"] for r in [*rows, *cut] if r["forecast_id"] in old]
+            with (self.home / "ledger/reissued.jsonl").open("a", encoding="utf8") as h:
+                h.write(json.dumps({"at": datetime.now(KST).isoformat(timespec="seconds"), "ids": again}) + "\n")
         if rows:
             self.step("예측 쌓기", self.keep_oos)
         scored = self.step("채점", lambda: L.score_all(self, s, docs))

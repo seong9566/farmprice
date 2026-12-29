@@ -136,7 +136,7 @@ def value(g: pd.DataFrame, w: Path) -> pd.DataFrame:
             e[name] = e.p + add * size
         q = e.dropna(subset=["y", "six_markets"])
         for key, h in [*q.groupby("key"), ("전체", q)]:
-            b = h.date.dt.to_period("M").astype(str).to_numpy()
+            b = (h.date + pd.Timedelta(days={"d7": 7, "d30": 30, "m1": 30}[t])).dt.to_period("M").astype(str).to_numpy()  # 정답이 있는 달
             ap = {c: np.abs(np.expm1(h[c] - h.y)).to_numpy() * 100 for c in ("p", "garak_only", "six_markets")}
             r = {"key": key, "target": t, "n": len(h), "c10": ap["p"].mean(), "garak_only": ap["garak_only"].mean(), "six_markets": ap["six_markets"].mean()}
             for c in ("garak_only", "six_markets"):

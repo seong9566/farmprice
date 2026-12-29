@@ -9,7 +9,6 @@ import argparse
 from pathlib import Path
 
 import pandas as pd
-
 from score10 import NAME
 
 HERE = Path(__file__).parent

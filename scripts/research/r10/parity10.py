@@ -9,10 +9,9 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
+import engine10 as E
 import numpy as np
 import pandas as pd
-
-import engine10 as E
 import score10 as C
 
 if __name__ == "__main__":

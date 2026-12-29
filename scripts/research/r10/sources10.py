@@ -15,7 +15,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-
 import parts10
 
 KAMIS_URL = "https://apis.data.go.kr/B552845/perRegion/price"
@@ -44,7 +43,7 @@ def call(session, url: str, params: dict, xml: bool, tries: int, wait: float) ->
             return xml_to_dict(r.text) if xml else r.json()
         except PermissionError:
             raise
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             err = type(e).__name__ if "serviceKey" in str(e) else f"{type(e).__name__}: {str(e)[:120]}"
             if i < tries - 1:
                 time.sleep(wait * 2**i)
@@ -145,11 +144,11 @@ def parts(inbox: Path, known: pd.DataFrame | None = None, now: pd.Timestamp | No
     같은 기간이 여러 화면에 있으면 나중에 저장한 화면의 값. 아는 값에서 2배 넘게 벗어난 값은 받지 않고 알린다."""
     now = now or pd.Timestamp.now(tz="Asia/Seoul").tz_localize(None).normalize()
     got, bad = [], []
-    files = sorted((p for p in inbox.iterdir() if re.search(r"\.html?$", p.name, re.I)) if inbox.exists() else [], key=lambda p: (p.stat().st_mtime, p.name))
+    files = sorted((p for p in inbox.iterdir() if re.search(r"\.html?$", p.name, re.IGNORECASE)) if inbox.exists() else [], key=lambda p: (p.stat().st_mtime, p.name))
     for p in files:
         try:
             d, b = parts10.read([p])
-        except Exception as e:  # 파일 하나가 이상해도 나머지는 읽는다
+        except Exception as e:  # 파일 하나가 이상해도 나머지는 읽는다  # noqa: BLE001
             d, b = pd.DataFrame(), [{"file": p.name, "why": f"{type(e).__name__}: {str(e)[:100]}"}]
         bad += b
         if d.empty:

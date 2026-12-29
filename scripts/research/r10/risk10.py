@@ -26,7 +26,6 @@ HERE = Path(__file__).parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "r9"), str(HERE.parent / "r8"), str(HERE.parent / "r7")]
 import model10 as M
 from score9 import MON, NAME, PERIOD, SPAN
-from score7 import block_ci
 
 warnings.filterwarnings("ignore")
 CITY = ["c_move1", "c_move3", "c_lead", "c_lead7", "still", "range90", "volr"]

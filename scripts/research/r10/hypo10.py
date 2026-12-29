@@ -9,6 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 HERE = Path(__file__).parent
@@ -33,12 +34,17 @@ def main(w: Path) -> dict[str, pd.DataFrame]:
     pick = lambda t: t[((t["view"] == "all") & t.target.isin(MAIN)) | ((t["view"] == "d23") & (t.target == "NM"))]
     for name, f, idc in (("H1 기존 품목", "head10_old", "item"), ("H2 신규·품종", "head10_pool", "key")):
         t = pd.read_csv(r / f"{f}.csv").rename(columns={idc: "series"})
+        if idc == "item":  # 통마늘(난지 대서)은 기존 표에 없어 신규 표의 줄을 쓴다
+            b = pd.read_csv(r / "head10_pool.csv").query("key == 'bulb_daeseo'").rename(columns={"key": "series"})
+            t = pd.concat([t, b], ignore_index=True)
         t = pick(t if idc == "item" else t[t.kind != "old"]).reset_index(drop=True)
         rows.append(t.assign(hypothesis=name, base=t.best9_mape, new=t.final_mape, holm_p=holm(t.p))[["hypothesis", "series", "target", "n", "blocks", "base", "new", "ci_low", "ci_high", "p", "holm_p", "decision"]])
     c = pd.read_csv(r / "cutcmp10.csv")
     c = c[c.part.str.startswith("5부위")].reset_index(drop=True)
     rows.append(pd.DataFrame({"hypothesis": "H3 돼지 다섯 부위 다음 달", "series": c.part, "target": c["view"], "n": c.n, "blocks": c.months, "base": c.avg9, "new": c.c10, "ci_low": c.c10_ci_low, "ci_high": c.c10_ci_high, "p": c.c10_p, "holm_p": holm(c.c10_p), "decision": ["CONFIRMED" if hi < 0 else "BETTER" for hi in c.c10_ci_high]}))
     s = pd.read_csv(r / "head10_stale.csv")
+    s = s[(s.horizon == "D30") & s.gap_days.between(1, 6)].groupby("key").agg(n=("n", "sum"), base=("cap9", "mean"), new=("interp10", "mean")).reset_index()
+    rows.append(s.rename(columns={"key": "series"}).assign(hypothesis="H4 묵은 자료(30일 뒤, 1~6일 묵음)", target="D30", ci_low=np.nan, ci_high=np.nan, p=np.nan, holm_p=np.nan, decision=["BETTER" if n < 0.99 * b else "WORSE" if n > 1.01 * b else "TIE" for n, b in zip(s.new, s.base)]))  # 묵은 날수마다의 구간은 head10_stale.csv
     h6 = pd.read_csv(r / "demand_value.csv")
     h6 = h6.assign(series=lambda d: d.key + " + " + d.source, base=lambda d: d.without, new=lambda d: d["with"])
     m = pd.read_csv(r / "market_value.csv")
@@ -65,7 +71,6 @@ def main(w: Path) -> dict[str, pd.DataFrame]:
     ok = lambda c: v[c].between(75, 85).mean() * 100
     extra = pd.DataFrame([{"hypothesis": "H5 80% 범위", "칸": len(v), "75~85% 칸(10차,%)": ok("cover10"), "75~85% 칸(9차,%)": ok("cover9"), "구간 점수 비(평균)": v.ratio.mean()}])
     out["hypo10_sum"] = pd.concat([h.groupby("hypothesis").verdict.value_counts().unstack(fill_value=0).assign(칸=lambda d: d.sum(axis=1)).reset_index(), extra], ignore_index=True)
-    out["stale"] = s
     return out
 
 
