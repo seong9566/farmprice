@@ -84,6 +84,8 @@ export function monthLabels(rows: ChartRow[], dense: boolean) {
     text: (dense ? (i - last) % 2 === 0 : [1, 7].includes(monthOf(row.month)))
       ? row.month.slice(2).replace("-", ".")
       : "",
+    /** 휴대폰처럼 좁은 화면에서는 겹치지 않게 숨기는 달 */
+    minor: dense ? (i - last) % 4 !== 0 : monthOf(row.month) !== 1,
     now: i === last,
     feast: FEASTS.find((f) => f.month === row.month)?.name,
   }));

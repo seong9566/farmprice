@@ -44,7 +44,7 @@ export function AccountPanel() {
 
   return (
     <div className="flex flex-col gap-6">
-      <Card className="flex items-center justify-between gap-6">
+      <Card className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div>
           <CardTitle>{account.name}</CardTitle>
           <CardDescription>카카오로 로그인했어요. 저장한 농장·가게 정보는 {stored.size}개예요.</CardDescription>

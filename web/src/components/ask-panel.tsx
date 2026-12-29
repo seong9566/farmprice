@@ -82,7 +82,7 @@ export function AskPanel({ item, role, markets, ai }: Props) {
           placeholder={`예: ${startersFor(item, role, markets[item])[0]}`}
           className="h-12 min-w-0 flex-1 rounded bg-muted px-3.5 text-base outline-none placeholder:text-[#757575] focus:bg-background focus:ring-2 focus:ring-ring"
         />
-        <Button type="submit" size="lg" className="w-24" disabled={waiting || !text.trim()}>
+        <Button type="submit" size="lg" className="w-24 px-2" disabled={waiting || !text.trim()}>
           {waiting ? "읽는 중" : "물어보기"}
         </Button>
       </form>
@@ -153,7 +153,7 @@ function AnswerBody({ answer }: { answer: Answer }) {
         <dl className="text-base leading-6 tabular-nums">
           {answer.rows.map((row) => (
             <div key={`${row.name}${row.value}`} className="flex gap-4 border-t py-2">
-              <dt className="w-[172px] flex-none text-[#555555]">{row.name}</dt>
+              <dt className="w-28 flex-none sm:w-[172px] text-[#555555]">{row.name}</dt>
               <dd className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
                 <span className="font-bold">{row.value}</span>
                 {row.note && <span className="text-[15px] text-muted-foreground">{row.note}</span>}
@@ -172,7 +172,14 @@ function Questions({ list, disabled, onPick }: { list: string[]; disabled: boole
   return (
     <div role="group" aria-label="이렇게 물어보세요" className="mt-3 flex flex-wrap gap-2">
       {list.map((text) => (
-        <Button key={text} variant="choice" size="sm" disabled={disabled} onClick={() => onPick(text)}>
+        <Button
+          key={text}
+          variant="choice"
+          size="sm"
+          className="h-auto min-h-11 shrink py-2 text-left whitespace-normal"
+          disabled={disabled}
+          onClick={() => onPick(text)}
+        >
           {text}
         </Button>
       ))}

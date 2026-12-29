@@ -65,11 +65,11 @@ export function Kpis({ market }: { market: Market }) {
 
 export function KpiList({ items }: { items: Kpi[] }) {
   return (
-    <dl className="flex flex-wrap gap-x-9 gap-y-4">
+    <dl className="flex flex-wrap gap-x-7 gap-y-4 sm:gap-x-9">
       {items.map((k) => (
-        <div key={k.label} className="flex flex-col items-end gap-[3px]">
+        <div key={k.label} className="flex flex-col gap-[3px] sm:items-end">
           <dt className="text-[15px] font-medium text-muted-foreground">{k.label}</dt>
-          <dd className="flex flex-col items-end gap-[3px]">
+          <dd className="flex flex-col gap-[3px] sm:items-end">
             <span className="flex items-baseline gap-1.5">
               <strong className={cn("text-[26px] leading-8 tracking-[-0.6px]", k.next && "text-primary")}>
                 {k.value}
@@ -189,18 +189,18 @@ export function Months({ title, note, rows, onPick }: MonthsProps) {
             type="button"
             aria-pressed={m.on}
             onClick={() => onPick(m.key)}
-            className="group flex h-12 w-full items-center gap-3.5 rounded border border-transparent px-3 text-left text-base tabular-nums hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
+            className="group flex min-h-12 w-full flex-wrap items-center gap-x-3.5 rounded border border-transparent px-2 py-1.5 text-left sm:h-12 sm:flex-nowrap sm:px-3 sm:py-0 text-base tabular-nums hover:bg-muted aria-pressed:border-primary aria-pressed:bg-muted"
           >
             <span className="w-12 flex-none font-bold">{m.name}</span>
-            <span aria-hidden className="h-4 min-w-0 flex-1">
+            <span aria-hidden className="hidden h-4 min-w-0 flex-1 sm:block">
               <span
                 className="block h-4 rounded-r bg-[#c9dfc0] group-aria-pressed:bg-brand"
                 style={{ width: `${m.width.toFixed(2)}%` }}
               />
             </span>
-            <span className="w-[104px] flex-none text-right font-bold">{m.value}</span>
+            <span className="flex-1 text-right font-bold sm:w-[104px] sm:flex-none">{m.value}</span>
             <span className={cn("w-[104px] flex-none text-right font-semibold", TONE[m.tone])}>{m.diff}</span>
-            <span className="w-[124px] flex-none text-right text-[15px] text-[#555555]">{m.spread}</span>
+            <span className="w-full text-right text-[15px] text-[#555555] sm:w-[124px] sm:flex-none">{m.spread}</span>
           </button>
         ))}
       </div>
@@ -217,10 +217,10 @@ export function FarmOverview({ choices, onPick }: { choices: Overview[]; onPick:
       type="button"
       aria-pressed={c.on}
       onClick={() => onPick(c.id)}
-      className="flex min-h-[64px] w-full items-center gap-4 rounded-lg border px-4 py-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent/60"
+      className="flex min-h-[64px] w-full flex-col items-start justify-center gap-x-4 gap-y-0.5 rounded-lg border px-4 py-2 text-left hover:bg-muted aria-pressed:border-primary aria-pressed:bg-accent/60 sm:flex-row sm:items-center sm:justify-start"
     >
-      <span className="w-[210px] flex-none text-base font-semibold text-[#444444]">{c.t}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex-none text-base sm:w-[210px] font-semibold text-[#444444]">{c.t}</span>
+      <span className="flex min-w-0 flex-col sm:flex-1">
         <strong className={cn("text-base leading-6", !c.ready && "font-medium text-[#555555]")}>{c.head}</strong>
         {c.ready && <span className="text-[15px] leading-[22px] text-muted-foreground">{c.label}</span>}
       </span>
