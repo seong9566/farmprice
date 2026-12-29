@@ -31,5 +31,6 @@
 | scenario11, econ11 | 시나리오, 경제적 가치 |
 | parity11, live11 | 시험·실전 일치, 실전 채점과 기록 |
 | viz11, viz/ | 연구용 화면 |
+| write11, reports/, bundle11 | 보고서 틀에 표를 채움, 묶음 ZIP |
 
 화면: `python scripts/research/r11/viz11.py --out 화면.html`. 시험: `pytest tests/test_research_r11.py`.
