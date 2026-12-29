@@ -1,0 +1,15 @@
+2025-06-28 rows 151834 cols 169 changed: 13 sec 229
+             col    n       max                                                             keys        from          to
+0          U_m12  644  0.011226  [aehobak, apple, apple_rep, baechu, baechu_spring, bulb_daeseo]  2025-06-02  2025-06-27
+1          N_m12  644  0.011226  [aehobak, apple, apple_rep, baechu, baechu_spring, bulb_daeseo]  2025-06-02  2025-06-27
+2          L_m12  644  0.056128  [aehobak, apple, apple_rep, baechu, baechu_spring, bulb_daeseo]  2025-06-02  2025-06-27
+3        kr_imp0    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+4    kr_imp_t_d7    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+5   kr_imp_t_d14    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+6   kr_imp_t_d30    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+7    kr_imp_t_a7    1  0.037400                                                         [potato]  2025-06-27  2025-06-27
+8   kr_imp_t_a30    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+9    kr_imp_t_m1    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+10   kr_imp_t_m3    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+11   kr_imp_t_m6    2  0.037400                                                         [potato]  2025-06-26  2025-06-27
+12   kr_imp_t_m2    2  0.037400                                                         [potato]  2025-06-26  2025-06-27

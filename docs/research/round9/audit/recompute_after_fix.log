@@ -1,0 +1,45 @@
+['exmn_ymd', 'sgg_cd', 'item_cd', 'item_nm', 'vrty_cd', 'vrty_nm', 'grd_cd', 'grd_nm', 'unit', 'unit_sz', 'exmn_dd_avg_prc', 'exmn_dd_min_prc', 'exmn_dd_max_prc', 'exmn_dd_cnvs_avg_prc']
+                key    t view     n     mine    n_st   stored  max_y_diff
+0             onion   d7  all  1192   4.1243  1192.0   4.1243         0.0
+1             onion   m1  d23    59   7.6691    59.0   7.6691         0.0
+2             clove  d30  all  1182   2.4892  1182.0   2.4892         0.0
+3              pear  d30  all  1025   8.7926  1021.0   8.7157         0.0
+4              pear   m1  d23    53   6.1486    52.0   6.0441         0.0
+5              pork   m2  all  1220   4.8928  1220.0   4.8928         0.0
+6              pork   m1  d23    59   3.9837    59.0   3.9837         0.0
+7              beef   d7  all   936   2.7694   936.0   2.7694         0.0
+8             apple   m3  all   882  15.8761   863.0  16.1726         0.0
+9            baechu   m1  d23    59  15.1742    59.0  15.1742         0.0
+10           radish  d30  all  1182  17.7155  1182.0  17.7155         0.0
+11           potato   m3  all  1107  10.3477  1107.0  10.3477         0.0
+12           potato   m1  d23    54   5.8951    54.0   5.8951         0.0
+13             rice  d30  all  1160   1.3905  1160.0   1.3905         0.0
+14           cherry   d7  all  1192   6.3761  1192.0   6.3761         0.0
+15           jjokpa   d7  all  1192   9.1256  1192.0   9.1256         0.0
+16           tomato   m6  all  1201  20.5406  1201.0  20.5406         0.0
+17       strawberry   m1  d23    21   7.6771    20.0   8.0003         0.0
+18      grape_shine   d7  all   697   3.9424   624.0   3.9060         0.0
+19  baechu_highland   m3  all    75  33.5554     NaN      NaN         0.0
+20      citrus_noji  d30  all   347  16.1014   343.0  16.0607         0.0
+21     apple_hongro   d7  all   183   6.2104   183.0   6.2104         0.0
+onion 1217 exact 1.0 median 2.220446049250313e-16 mean 2.348162748878515e-16
+carrot 1217 exact 1.0 median 2.220446049250313e-16 mean 2.927449207906432e-16
+rice 1202 exact 0.974 median 3.3306690738754696e-16 mean 0.0002440324553548068
+tomato 1217 exact 1.0 median 4.440892098500626e-16 mean 3.964691261315473e-16
+potato 1152 exact 0.988 median 2.220446049250313e-16 mean 0.00027326779222889663
+            e_flat   e_sflat    e_ecm8    e_ecm9   e_avg9
+base_day                                                 
+23        5.899891  4.175965  3.306068  3.179134  2.99340
+31        3.561625  3.001131  2.581545  2.297573  2.19734
+              min      max  nunique
+base_day                           
+23        2022-01  2026-11       59
+31        2022-01  2026-11       59
+AUC onion d30 up 1182 0.7046 0.7046
+AUC onion d30 dn 1182 0.8318 0.8318
+AUC baechu d7 up 1192 0.836 0.836
+AUC baechu d7 dn 1192 nan nan
+AUC pork m1 up 1218 0.8984 0.8984
+AUC pork m1 dn 1218 0.8896 0.8896
+AUC tomato d30 up 1182 0.8622 0.8622
+AUC tomato d30 dn 1182 0.8827 0.8827
