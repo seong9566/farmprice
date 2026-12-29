@@ -65,9 +65,9 @@ def pork_base() -> pd.DataFrame:
 
 
 def known_month(o: pd.Timestamp, name: str) -> pd.Period:
-    """22일에 아는 마지막 달. 도축·수입은 지난달, 재고는 두 달 전, 가축동향은 조사 뒤 55일."""
+    """22일에 아는 마지막 달. 도축·수입은 지난달, 재고와 재고로 셈하는 소비는 두 달 전, 가축동향은 조사 뒤 55일."""
     m = o.to_period("M")
-    return m - {"stock_dom": 2, "stock_imp": 2, "belly_dom": 2, "belly_imp": 2}.get(name, 1)
+    return m - {"stock_dom": 2, "stock_imp": 2, "belly_dom": 2, "belly_imp": 2, "use": 2}.get(name, 1)
 
 
 def norm(s: pd.Series, g: pd.Period, last: pd.Period, years: int = 5) -> float:
@@ -101,7 +101,7 @@ def rows(name: str, d: pd.DataFrame, origins, per_day: bool = False) -> pd.DataF
             g = m + h
             n, l1 = norm(y, g, L), y.get(g - 12, np.nan)
             f = np.log(d.wd.get(g, np.nan)) if per_day else 0.0
-            out.append({"target": name, "origin": o, "h": h, "goal": str(g), "actual": y.get(g, np.nan) + f, "add": f, "n": n, "ly": l1 + f, "f_yoy": l1 + 0.7 * yoy + f, "norm": n + 0.7 * rec + f, "known": g.end_time.normalize() + pd.Timedelta(days=60 if "stock" in name or "belly" in name else 20), "ly_n": l1 - n, **base, **beh})
+            out.append({"target": name, "origin": o, "h": h, "goal": str(g), "actual": y.get(g, np.nan) + f, "add": f, "n": n, "ly": l1 + f, "f_yoy": l1 + 0.7 * yoy + f, "norm": n + 0.7 * rec + f, "known": g.end_time.normalize() + pd.Timedelta(days=60 if "stock" in name or "belly" in name or name == "use" else 20), "ly_n": l1 - n, **base, **beh})
     return pd.DataFrame(out)
 
 

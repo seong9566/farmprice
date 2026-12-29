@@ -32,7 +32,7 @@ export function onion(s, p, H, paths, firms, z, k = {}) {
   for (let i = 0; i < N; i++) mem[i] = s.last_margin + 0.5 * p.spread * z();
   const qNew = fill(paths, 0), qOld = fill(paths, s.q_old), u = fill(paths, 0), lp = fill(paths, s.price), last = fill(paths, s.price), intake = fill(paths, s.intake), arr = fill(paths, s.imp_dev);
   for (let i = 0; i < paths; i++) qNew[i] = s.q_new + (k.q_new ?? 0) + s.q_unc * z();
-  const l0 = lead(s.month), q0 = s.month === 4 || s.month === 5 ? s.q_new : 0;
+  const l0 = lead(s.month), q0 = s.month >= 4 && s.month <= 6 ? s.q_new : 0;
   u.fill(s.price - (s.normal[s.month - 1] + p.beta * ((1 - l0) * s.q_old + l0 * (s.month <= 6 ? q0 : s.q_old))));
   let m = s.month, book = 0;
   for (let t = 0; t < H; t++) {
@@ -43,7 +43,7 @@ export function onion(s, p, H, paths, firms, z, k = {}) {
       for (let i = 0; i < N; i++) { const a = (i / firms) | 0; hold[i] = intake[a] / firms; cost[i] = last[a] - 0.45 + p.spread * z(); share[i] = 0; }
       for (let a = 0; a < paths; a++) qNew[a] = p.area_e * (last[a] - s.normal[5]) + p.sig_yield * Math.SQRT2 * z();
     }
-    const base = s.normal[m - 1] + (k.demand ?? 0) + (k.demand_m?.[m] ?? 0), ld = lead(m), nImp = s.imports[m - 1], gov = k.gov?.[m] ?? 0, [f0, f1] = planned(s.cal, m), nFresh = s.fresh * (FRESH[m] ?? 0), normC = f1 * s.norm_intake + nFresh + nImp;
+    const base = s.normal[m - 1] + (k.demand ?? 0) + (t < 12 ? k.demand_m?.[m] ?? 0 : 0), ld = lead(m), nImp = s.imports[m - 1], gov = t < 12 ? k.gov?.[m] ?? 0 : 0, push = t < ((18 - s.month) % 12) + (s.month >= 3 && s.month <= 6 ? 12 : 0) ? k.release ?? 0 : 0, [f0, f1] = planned(s.cal, m), nFresh = s.fresh * (FRESH[m] ?? 0), normC = f1 * s.norm_intake + nFresh + nImp;
     const keep = m !== 6 ? p.rho : p.rho * p.kappa;
     for (let a = 0; a < paths; a++) u[a] = keep * u[a] + p.sig_u * z();
     for (let a = 0; a < paths; a++) {
@@ -57,7 +57,7 @@ export function onion(s, p, H, paths, firms, z, k = {}) {
         rel = 0;
         for (let i = lo; i < hi; i++) {
           if (f0 > 0) {
-            const x = p.g_margin * clip(guess - cost[i], -1, 1) - p.g_loss * clip(mem[i], -1, 1) - thin - p.g_exp * clip(base - guess, -0.5, 0.5) + p.g_herd * (avg - share[i]) + (k.release ?? 0);
+            const x = p.g_margin * clip(guess - cost[i], -1, 1) - p.g_loss * clip(mem[i], -1, 1) - thin - p.g_exp * clip(base - guess, -0.5, 0.5) + p.g_herd * (avg - share[i]) + push;
             sell[i] = clip((sigm(logit(f0) + x) - share[i]) / Math.max(1 - share[i], 1e-6), 0, 1) * hold[i];
           } else sell[i] = m === 4 || m === 5 ? hold[i] : 0;
           rel += sell[i];
@@ -77,7 +77,7 @@ export function onion(s, p, H, paths, firms, z, k = {}) {
   return out;
 }
 
-const KG = 0.0565;
+const KG = 0.0565, FX_FADE = 6;
 export function pork(s, p, H, paths, farms, z, k = {}) {
   const N = paths * farms, out = {};
   for (const n of ["price", "kill", "imports", "stock", "use"]) out[n] = Array.from({ length: H }, () => fill(paths, 0));
@@ -91,8 +91,8 @@ export function pork(s, p, H, paths, farms, z, k = {}) {
   for (let t = 1; t <= H; t++) {
     for (let a = 0; a < paths; a++) ek[a] = z();
     for (let a = 0; a < paths; a++) u[a] = p.rho * u[a] + p.sig * z();
-    const o = order.shift(), next = fill(paths, 0), cut = k.standstill?.[t] ?? 0, normUse = s.kill[t] * KG + s.imports[t];
-    const base = s.normal[t] + (k.demand ?? 0) + (k.demand_t?.[t] ?? 0);
+    const o = order.shift(), next = fill(paths, 0), cal = ((+s.month.slice(5) + t - 1) % 12) + 1, cut = (k.standstill?.[t] ?? 0) + (t <= 12 ? k.standstill_m?.[cal] ?? 0 : 0), normUse = s.kill[t] * KG + s.imports[t];
+    const base = s.normal[t] + (k.demand ?? 0) + (t <= 12 ? k.demand_m?.[cal] ?? 0 : 0);
     for (let a = 0; a < paths; a++) {
       const can = Math.exp(s.coh[t] + (k.herd ?? 0) + (t >= 10 ? k.herd_path ?? 0 : 0) + p.sig_kill * ek[a]);
       const look = 0.6 * (s.normal[Math.min(t + 1, H)] - s.normal[t]) - (1 - p.rho) * (lp[a] - s.normal[t - 1]);
@@ -100,7 +100,7 @@ export function pork(s, p, H, paths, farms, z, k = {}) {
       for (let i = a * farms; i < (a + 1) * farms; i++) {
         const ready = can + late[i], want = -p.g_exp * trait[i] * look - p.g_mem * Math.min(s.margin, 0) + (k.ship ?? 0) + p.g_herd * press[a];
         const sell = ready * Math.exp(want > 0 ? clip(want, 0, 0.2) : clip(want, -0.29, 0)) * (1 - cut);
-        late[i] = clip(ready - sell, -0.2, 0.25 + cut); sum += sell; rsum += ready;
+        late[i] = ready - sell; sum += sell; rsum += ready;
       }
       const kill = (sum / farms) * s.kill[t]; press[a] = 0.5 * press[a] + (sum - rsum) / farms;
       const arr = Math.exp(clip(o[a] + (t >= (k.imports_from ?? 1) ? k.imports ?? 0 : 0), -3, 2)) * s.imports[t], plan = kill * KG + arr;
@@ -112,7 +112,7 @@ export function pork(s, p, H, paths, farms, z, k = {}) {
       }
       const before = stock[a]; stock[a] -= move; book = Math.max(book, Math.abs(plan + before - stock[a] - use));
       prev[a] = lp[a]; lp[a] = guess; rel[a] = 0.7 * rel[a] + (lp[a] - prev[a]) - (t === 1 ? k.cost_fx ?? 0 : 0);
-      next[a] = p.imp_e * rel[a] - 0.6 * (k.cost_fx ?? 0);
+      next[a] = p.imp_e * rel[a] - 0.6 * (k.cost_fx ?? 0) * Math.max(0, 1 - (t - 1) / FX_FADE);
       out.price[t - 1][a] = guess; out.kill[t - 1][a] = kill; out.imports[t - 1][a] = arr; out.stock[t - 1][a] = stock[a]; out.use[t - 1][a] = use;
     }
     order.push(next); out.firms.push(Array.from(late.slice(0, farms)));

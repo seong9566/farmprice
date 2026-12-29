@@ -1,7 +1,8 @@
 """실전 기록: (1) 2~10차 기록 가운데 정답이 공개된 것만 채점, (2) 11차 예측을 같은 시점의 10차 값과 나란히 기록.
 
     python scripts/research/r11/live11.py score --ledger <10차 home/ledger> --docs docs/research --today 2026-12-29
-    python scripts/research/r11/live11.py record --ledger <10차 home/ledger> --today 2026-12-29 --out docs/research/round11/live
+    python scripts/research/r11/live11.py record --ledger <10차 home/ledger> --today 2026-12-29 --out <11차 live 폴더>       # 협회·다봄 값이 들어 있어 저장소에 넣지 않는다
+    python scripts/research/r11/live11.py score11 --ledger <11차 live 폴더> --today <날짜> --series <새 가격 파일>
 
 규칙은 10차(live10)와 같다: 목표일부터 사흘 안의 첫 조사일 값, 그 뒤 하루까지 기다린 것만. 옛 기록 파일은 읽기만 한다. 예약 실행은 등록하지 않는다.
 기록은 한 줄에 하나, 앞 줄의 해시를 담아 이어 붙인다. 같은 forecast_id는 두 번 쓰지 않는다.
@@ -67,6 +68,33 @@ def score(a) -> None:
         print(z.groupby(["round", "status", "target", "model"]).ape.agg(["size", "mean"]).round(2).to_string())
 
 
+def score_own(a) -> None:
+    """11차 기록 채점(가격, 부위, 행동). 정답이 아직 없으면 기다림으로 센다. 같은 목표를 두 번 적은 날은 model_version으로 나눠 본다."""
+    import behav11 as H
+    import live10 as L
+
+    s = pd.read_parquet(a.series)
+    x = {k: g.set_index("date").x.sort_index() for k, g in s.groupby("key")}
+    p = pd.read_csv(a.parts, dtype={"grade": str})
+    p = p[(p.species == "pork") & (p.freq == "M")].drop_duplicates(["part", "start"], keep="last").set_index(["part", "start"]).won
+    b = H.pork_base()
+    b["use"] = b.kill * 0.0565 + b.imports - b.stock_dom.diff() - b.stock_imp.diff()
+    rows, wait = [], 0
+    for r in ledger(a.ledger):
+        kind, _, name = r["series"].partition(":")
+        act, lag = np.nan, {"pork_cut": 9, "pork_behavior": 60}.get(kind, 3)
+        if str(a.today) >= str((pd.Timestamp(r["target_end"]) + pd.Timedelta(days=lag)).date()):
+            m = pd.Period(r["target_start"][:7], "M")
+            act = p.get((name, r["target_start"]), np.nan) if kind == "pork_cut" else b[name].get(m, np.nan) if kind == "pork_behavior" else L.actual(x[kind], pd.Timestamp(r["target_start"]), pd.Timestamp(r["target_end"]))[0]
+        if not np.isfinite(act):
+            wait += 1
+            continue
+        rows += [{"forecast_id": r["forecast_id"], "series": r["series"], "target": r["target_name"], "version": r.get("model_version", ""), "status": r["future_status"], "model": k, "predicted": v, "actual": act, "ape": abs(v / act - 1) * 100} for k, v in {**r["prices"], "지금 값 유지": r["current_value"]}.items()]
+    print("채점", len({r["forecast_id"] for r in rows}), "건, 기다림", wait, "건")
+    if rows:
+        pd.DataFrame(rows).to_csv(D.W / "r11/live11_scored.csv", index=False)
+
+
 def final(k: int, r10: float, sim: float, o: pd.Timestamp) -> float:
     """resid11의 모델 F를 오늘 한 줄에. 배우는 줄은 올해 1월 1일까지 정답이 나온 것."""
     import resid11 as R
@@ -92,7 +120,7 @@ def record(a) -> None:
     rows = []
 
     def put(series, t, goal, cur, prices, unit, note):
-        rows.append({"research_round": "R11", "series": series, "target_name": t, "target_start": str(goal.start_time.date()), "target_end": str(goal.end_time.date()), "issued_at": now.isoformat(timespec="seconds"), "observed_at": str(o.date()), "future_status": "순수 미래" if goal.start_time > pd.Timestamp(a.today) else "일부 관측", "unit": unit, "current_value": cur, "prices": {k: round(float(v), 4) for k, v in prices.items() if v is not None and np.isfinite(v)}, "note": note, "forecast_id": f"r11:{a.today}:{series}:{t}"})
+        rows.append({"research_round": "R11", "series": series, "target_name": t, "target_start": str(goal.start_time.date()), "target_end": str(goal.end_time.date()), "issued_at": now.isoformat(timespec="seconds"), "observed_at": str(o.date()), "future_status": "순수 미래" if goal.start_time > pd.Timestamp(a.today) else "일부 관측", "unit": unit, "current_value": cur, "prices": {k: round(float(v), 4) for k, v in prices.items() if v is not None and np.isfinite(v)}, "note": note, "forecast_id": f"r11:{a.today}:{series}:{t}" + a.version, "model_version": "감사 뒤 고친 식" if a.version else ""})
 
     f = F.run([o], 7, paths=300, firms=20, rho=0.8, kappa=0.3).set_index("k")
     p = P.run([o] * 4, 7, 400).drop_duplicates("k").set_index("k")
@@ -131,10 +159,13 @@ def record(a) -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("score", "record"))
+    ap.add_argument("cmd", choices=("score", "score11", "record"))
     ap.add_argument("--ledger", type=Path, required=True)
     ap.add_argument("--docs", type=Path, default=Path("docs/research"))
     ap.add_argument("--today", required=True)
+    ap.add_argument("--series", type=Path, default=D.W / "r10start/baseline/series8.parquet", help="정답 가격(일별 로그). 채점할 때는 새로 받은 파일")
+    ap.add_argument("--parts", type=Path, default="/mnt/project-files/data/processed/research-r10/results/parts.csv")
+    ap.add_argument("--version", default="", help="같은 날 모델을 고쳐 다시 적을 때 붙이는 꼬리표. 앞 기록은 지우지 않는다")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
-    {"score": score, "record": record}[a.cmd](a)
+    {"score": score, "score11": score_own, "record": record}[a.cmd](a)

@@ -74,7 +74,7 @@ def substitutes() -> pd.DataFrame:
         rows.append({"item": a, "other": b, "weeks": int(r[0].nobs), **{f"after_{h}w": r[h].params.x for h in r}, "p_4w": r[4].pvalues.x, "null_share_4w": float(np.mean(np.array(null[4]) >= r[4].params.x)), "up_4w": s[4].params.up, "down_4w": s[4].params.dn, "p_asym_4w": float(s[4].t_test("up = dn").pvalue)})
     t = pd.DataFrame(rows)
     t["null_median_4w"], t["null_p95_4w"] = np.median(null[4]), np.quantile(null[4], 0.95)
-    t["verdict"] = np.where((t.p_4w < 0.05) & (t.null_share_4w < 0.05), "대체 신호 있음", np.where(t.null_share_4w < 0.05, "약함", "무관한 짝과 구별 안 됨"))
+    t["verdict"] = np.where((t.p_4w < 0.05) & (t.null_share_4w < 0.05), "함께 움직임(무관한 짝보다 큼)", np.where(t.null_share_4w < 0.05, "약함", "무관한 짝과 구별 안 됨"))
     return t
 
 

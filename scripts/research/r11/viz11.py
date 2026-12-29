@@ -60,7 +60,7 @@ def parity(path: Path) -> None:
         for item in ("onion", "pork"):
             js, jp, _, _ = state(item, o)
             paths, firms = 5, 4
-            s = O.State(**(js | {"normal": np.array(js["normal"]), "imports": np.array(js["imports"]), "cal": {int(k): v for k, v in js["cal"].items()}})) if item == "onion" else P.State(**(js | {n: np.array(js[n]) for n in ("normal", "kill", "coh", "imports", "pipe")}))
+            s = O.State(**(js | {"normal": np.array(js["normal"]), "imports": np.array(js["imports"]), "cal": {int(k): v for k, v in js["cal"].items()}})) if item == "onion" else P.State(**(js | {"month": pd.Period(js["month"], "M")} | {n: np.array(js[n]) for n in ("normal", "kill", "coh", "imports", "pipe")}))
             if item == "onion":
                 go = lambda k: O.simulate(s, O.Params(**jp), H, paths=paths, firms=firms, seed=11, shock=k)
             else:
@@ -78,7 +78,8 @@ def clean2(k):
 
 def page(out: Path) -> None:
     data = {"horizon": H, "items": {}}
-    dates = [pd.Timestamp(f"{y}-{d}") for y in range(2018, 2027) for d in ("06-30", "12-28")]
+    dates = [pd.Timestamp(f"{y}-{d}") for y in range(2018, 2027) for d in ("06-30", "12-31")]
+    dates[-1] = pd.Timestamp("2026-12-28")
     price = {"onion": F.month_price(), "pork": np.log(np.exp(P._daily()).groupby(P._daily().index.to_period("M")).mean())}
     src = {"onion": "head_onion", "pork": "head_pork"}
     for item in ("onion", "pork"):

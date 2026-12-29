@@ -2,7 +2,7 @@
 
     python scripts/research/r11/econ11.py      # econ11.csv(한 달 앞 매입), econ11_farm.csv(양파 저장 판매), econ11_when.csv(정육점 1주/2주/한 달)
 
-1. 한 달 앞 매입(정육점 부위별, 음식점·소매점의 돼지와 양파): 말일에 다음 달 치의 0·50·100%를 미리 살지 정한다.
+1. 한 달 앞 매입(정육점 부위별, 음식점·소매점의 돼지와 양파): 말일(부위는 말일이 든 주의 평균값)에 다음 달 치의 0·50·100%를 미리 살지 정한다.
    비용 = 금융 + 보관 + 감모(품질 하락). 재고 한도는 한 달 치. 최소 주문량은 한 달 치의 절반.
 2. 양파 농가의 저장 판매: 7월 말부터 다음 해 3월 말까지 달마다 팔지 더 둘지 정한다. 저장비, 감모, 금융, 입출고비를 뺀다.
 비교: 그때그때(현재 가격 유지), 늘 절반 미리(정기 구매), 계절, R10(A), R11(D), 가상시장(sim), 정답을 아는 경우.
@@ -58,9 +58,9 @@ def buy_ahead() -> pd.DataFrame:
     mon = c.date - pd.to_timedelta(c.date.dt.day_of_week, unit="D")
     c["pay"] = [wk[p].get(d, np.nan) for p, d in zip(c.part, mon)]
     c = c.dropna(subset=["pay"]).assign(ref=lambda x: x["last"])
-    c["season_p"] = c.season
+    c["season_p"], c["cut11"] = c.season, (c.ecm + c.st_stock) / 2
     five = c[c.part.isin(["삼겹살", "목심", "앞다리", "뒷다리", "등심"])]
-    cols = {"계절": "season_p", "R10": "c10", "R11 부위 식": "on"}
+    cols = {"계절": "season_p", "R10": "c10", "R11 후보(cut11)": "cut11"}
     for p, g in five.groupby("part"):
         rows += table("정육점", p, "부위", g.sort_values("goal"), cols)
     rows += table("정육점", "다섯 부위 평균", "부위", five.sort_values("goal"), cols)
@@ -83,7 +83,8 @@ def farm() -> tuple[pd.DataFrame, pd.DataFrame]:
     for lv, (won, shrink) in {"낮음": (1.2, 0.010), "보통": (10.0, 0.020), "높음": (13.0, 0.035)}.items():
         for y in range(2013, 2026):
             ms = [pd.Period(f"{y if m >= 7 else y + 1}-{m:02d}", "M") for m in months]
-            if not all(m in price.index for m in ms):
+            ok = h[h.m.isin(ms[:-1])].groupby("m")[["base", "A", "D", "sim"]].apply(lambda q: bool(q.notna().all().all() and len(q) == 3))
+            if not all(m in price.index for m in ms) or not ok.reindex(ms[:-1], fill_value=False).all():  # 예측이 없는 연산은 모든 방법에서 뺀다
                 continue
             keep = ((1 - shrink) * (1 - 0.004)) ** np.arange(9)
             net = np.exp(price[ms].to_numpy()) * keep - won * np.arange(9) - np.where(np.arange(9) > 0, 11.0, 0)
@@ -104,11 +105,15 @@ def farm() -> tuple[pd.DataFrame, pd.DataFrame]:
                         sold = i
                         break
                 r[n] = net[sold]
-            rows += [{"cost_level": lv, "crop": y, "policy": k, "won_per_kg": v, "period": "개발 2013~2020" if y < 2021 else "대표 2021~2025"} for k, v in r.items()]
+            rows += [{"cost_level": lv, "crop": y, "policy": k, "won_per_kg": v, "period": "개발 ~2020" if y < 2021 else "대표 2021~2025"} for k, v in r.items()]
     t = pd.DataFrame(rows)
     base = t[t.policy == "평년 달력대로"].set_index(["cost_level", "crop"]).won_per_kg
     t["vs_calendar_pct"] = (t.won_per_kg / base.loc[list(zip(t.cost_level, t.crop))].to_numpy() - 1) * 100
     s = t.groupby(["cost_level", "period", "policy"]).agg(crops=("crop", "nunique"), won_per_kg=("won_per_kg", "mean"), vs_calendar_pct=("vs_calendar_pct", "mean"), worst_crop_pct=("vs_calendar_pct", "min"), crops_won=("vs_calendar_pct", lambda x: int((x > 0).sum()))).reset_index()
+    fixed = t[t.policy.isin(["일찍 판매(7월 모두)", "평년 달력대로", "늦게 판매(3월 모두)", "고르게", "계절"])].groupby(["cost_level", "period", "policy"]).won_per_kg.mean()
+    best = fixed.groupby(["cost_level", "period"]).agg(["idxmax", "max"])  # 예측을 쓰지 않는 방법 가운데 가장 나은 것(정답을 본 뒤 고름)
+    s["best_plain"] = [best["idxmax"][(r.cost_level, r.period)][2] for r in s.itertuples()]
+    s["vs_best_plain_pct"] = [(r.won_per_kg / best["max"][(r.cost_level, r.period)] - 1) * 100 for r in s.itertuples()]
     return t, s
 
 

@@ -94,7 +94,7 @@ def structure(r: pd.DataFrame, month: pd.DataFrame, car: pd.Series, own: float =
 
     def feats(p, k, pk, ak, a1, a2, nxt, lev, top, sea):
         d0 = ak - a1
-        return {"up": max(nxt - ak, 0), "dn": min(nxt - ak, 0), "dn_all": nxt - ak, "u0": max(d0, 0), "l0": min(d0, 0), "d0": d0, "d1": a1 - a2, "gap": pk - np.polyval(lev, ak), "sea": sea, "stk": np.nan_to_num(st[p].get(k - 1, np.nan)) if p in st else 0.0}
+        return {"up": max(nxt - ak, 0), "dn": min(nxt - ak, 0), "dn_all": nxt - ak, "u0": max(d0, 0), "l0": min(d0, 0), "d0": d0, "d1": a1 - a2, "gap": pk - np.polyval(lev, ak), "sea": sea, "stk": np.nan_to_num(st[p].get(k - 2, np.nan)) if p in st else 0.0}
 
     for d in q.index.get_level_values(0).unique():
         c = d.to_period("M")

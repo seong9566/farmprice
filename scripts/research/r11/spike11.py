@@ -85,9 +85,10 @@ if __name__ == "__main__":
     ap.add_argument("--lo", default="2018-01")
     ap.add_argument("--hi", default="2021-12")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--fresh", action="store_true")
     a = ap.parse_args()
     keep = D.W / "r11/spike_rows.parquet"
-    if not keep.exists():
+    if a.fresh or not keep.exists():  # 특징 식을 고치면 --fresh
         pd.concat([table(i, t).assign(target=t) for i in ("onion", "pork") for t in ("d30", "m1")]).to_parquet(keep)
     r = pd.read_parquet(keep)
     q = pd.concat([walk(g[(g.goal <= a.hi)], i) for (i, _), g in r.groupby(["key", "target"], sort=False)])

@@ -73,7 +73,7 @@ def lead(m: int) -> float:
 def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 40, seed: int = 11, shock: dict | None = None, noise: bool = True) -> dict:
     """반환: price(경로 × 달, 로그)와 달별 출고·수입·재고·직접 출하·소비(천 톤). shock: 시나리오(아래 이름만).
 
-    shock 예: {"q_new": -0.1, "stock": -0.3, "imports": 0.5, "demand": -0.05, "release": 1.0(출고 앞당김 로짓), "gov": {달: 천 톤}, "cost_fx": 0.1}
+    shock 예: {"q_new": -0.1, "stock": -0.3, "imports": 0.5, "demand": -0.05, "release": 1.0(출고 앞당김 로짓), "gov": {달: 천 톤}(달마다 첫 열두 달 안에서 한 번), "cost_fx": 0.1}
     """
     k = shock or {}
     r = np.random.default_rng(seed)
@@ -85,7 +85,7 @@ def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 4
     margin_mem = s.last_margin + 0.5 * p.spread * r.standard_normal((paths, firms))
     q_new = s.q_new + k.get("q_new", 0.0) + s.q_unc * z(paths)
     u0 = s.price - fair(s, p, s.month, s.q_old, q_new=0.0 * q_new)[0]
-    if s.month in (4, 5):  # 새 연산이 섞이는 달은 새 연산 몫까지 뺀 것이 충격
+    if s.month in (4, 5, 6):  # 새 연산이 가격에 들어가는 달은 새 연산 몫까지 뺀 것이 충격
         u0 = s.price - fair(s, p, s.month, s.q_old, q_new=np.full(paths, s.q_new))[0]
     u = np.full(paths, u0)
     u_new = np.zeros(paths)
@@ -96,6 +96,7 @@ def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 4
     book = 0.0
     for t in range(horizon):
         m = m % 12 + 1
+        push = k.get("release", 0.0) if t < ((6 - s.month) % 12 + (12 if s.month in (3, 4, 5, 6) else 0)) else 0.0  # 출고 충격은 처음 만나는 저장 철에만
         if m == 7:  # 새 연산이 주인이 된다. 저장업체 지난 손익은 기억으로 넘어간다
             margin_mem = 0.5 * margin_mem + 0.5 * (last[:, None] - cost)
             q_old = q_new.copy()
@@ -107,13 +108,13 @@ def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 4
             share = np.zeros((paths, firms))
             q_new = p.area_e * (last - s.normal[5]) + p.sig_yield * np.sqrt(2) * z(paths)
         u = (p.rho if m != 6 else p.rho * p.kappa) * u + p.sig_u * z(paths)
-        base = s.normal[m - 1] + k.get("demand", 0.0) + k.get("demand_m", {}).get(m, 0.0)
+        base = s.normal[m - 1] + k.get("demand", 0.0) + (k.get("demand_m", {}).get(m, 0.0) if t < 12 else 0.0)
         ld = lead(m)
         struct = p.beta * ((1 - ld) * q_old + ld * (q_new if m <= 6 else q_old))
         fresh = s.fresh * FRESH.get(m, 0.0) * np.exp(q_new if m <= 6 else q_old)
         n_imp = s.imports[m - 1]
         imp = n_imp * np.exp(np.clip(0.6 * imp_arr + k.get("imports", 0.0) - 1.0 * k.get("cost_fx", 0.0), -3, 2)) if n_imp > 0 else np.zeros(paths)
-        gov = float(k.get("gov", {}).get(m, 0.0))
+        gov = float(k.get("gov", {}).get(m, 0.0) if t < 12 else 0.0)
         n_rel = planned(s.cal, m)[1] * s.norm_intake
         norm_c = n_rel + s.fresh * FRESH.get(m, 0.0) + n_imp
         guess, eased = lp.copy(), 0.0
@@ -121,7 +122,7 @@ def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 4
             f0, _ = planned(s.cal, m)
             if f0 > 0:
                 x = p.g_margin * np.clip(guess[:, None] - cost, -1, 1) - p.g_loss * np.clip(margin_mem, -1, 1) - p.g_stock * np.log(np.maximum(intake_now, 1) / s.norm_intake)[:, None] \
-                    - p.g_exp * np.clip(base - guess, -0.5, 0.5)[:, None] + p.g_herd * (share.mean(axis=1, keepdims=True) - share) + k.get("release", 0.0)
+                    - p.g_exp * np.clip(base - guess, -0.5, 0.5)[:, None] + p.g_herd * (share.mean(axis=1, keepdims=True) - share) + push
                 want = sigm(logit(f0) + x)
                 sell = np.clip((want - share) / np.maximum(1 - share, 1e-6), 0, 1) * hold
             else:
@@ -141,12 +142,12 @@ def simulate(s: State, p: Params, horizon: int, paths: int = 300, firms: int = 4
         last, lp = lp, guess
         imp_arr = 0.5 * imp_arr + p.imp_e * (lp - s.normal[m - 1])
         for n, v in (("price", lp), ("release", rel), ("imports", imp), ("stock", hold.sum(axis=1)), ("fresh", fresh), ("gov", gov), ("loss", rot.sum(axis=1))):
-            out[n][:, t] = v if n != "loss" else out[n][:, t] + v
+            out[n][:, t] = v if n != "loss" else out[n][:, t] + v + 0.07 * rel  # 고르고 포장할 때 버리는 7%도 손실로 적는다
     out["ledger_gap"], out["last_fix"] = book, float(np.max(eased))
     return out
 
 
-LOSS = {9: 0.02, 10: 0.02, 11: 0.025, 12: 0.03, 1: 0.03, 2: 0.04, 3: 0.05, 4: 0.06, 5: 0.06}  # 남은 재고의 한 달 감모(월보 감모율 9월 9% → 3월 21%에서 어림)
+LOSS = {9: 0.02, 10: 0.02, 11: 0.025, 12: 0.03, 1: 0.03, 2: 0.04, 3: 0.05, 4: 0.06, 5: 0.06}  # 남은 재고의 한 달 감모(월보의 감모율에서 어림)
 
 
 def structure_share(m, ld, q_old, q_new):

@@ -98,7 +98,7 @@ details summary{cursor:pointer;padding:4px 0}
 
 <div class="stack" style="margin-top:16px">
 <section class="card"><h2>시나리오 비교</h2><p class="sub">충격이 없는 기준선과의 차이입니다. 일어날 확률은 매기지 않았습니다.</p><div class="scroll"><table id="cmp"></table></div></section>
-<section class="card"><h2>10차 모델과 11차 가상 시장의 정확도</h2><p class="sub">2022년 1월부터 2026년 11월까지의 평균 오차율(%). 낮을수록 정확합니다. 과거 시험이며 실전 성적이 아닙니다.</p><div class="scroll"><table id="score"></table></div></section>
+<section class="card"><h2>10차 모델과 11차 가상 시장의 정확도</h2><p class="sub">2022년 1월부터 2026년 11월까지의 평균 오차율(%). 낮을수록 정확합니다. 과거 시험이며 실전 성적이 아닙니다. 22일과 말일에 낸 예측 118건만 모은 값이라 10차 보고서의 숫자와 다릅니다.</p><div class="scroll"><table id="score"></table></div></section>
 <section class="card"><details><summary>달마다의 값 보기</summary><div class="scroll"><table id="tbl"></table></div></details>
 <details><summary>무엇이 관측이고 무엇이 가정인가</summary><div class="scroll"><table id="src"></table></div></details>
 <p style="margin-top:12px"><button id="csv">결과 내려받기(CSV)</button> <button id="json">설정과 결과(JSON)</button></p></section>
@@ -115,8 +115,8 @@ const SL = {
   pork: [["fx", "환율", -20, 20, "%"], ["q", "출하(생산량)", -30, 30, "%"], ["stock", "저장 재고", -50, 50, "%"], ["imp", "수입량", -50, 60, "%"], ["dem", "소비", -15, 15, "%"], ["rel", "첫 달 출하 막힘", 0, 40, "%"]],
 };
 const SRC = {
-  onion: [["현재 가격, 평년 가격", "관측", "aT 도매가"], ["생산량, 재배면적", "관측", "통계청. 다음 수확은 월보 전망이나 평년"], ["저장업체 입고, 출고, 재고", "관측", "농업관측 월보의 조사값(반올림)"], ["수입량", "관측", "관세청"], ["생산량이 값에 주는 크기", "추정", "1980년부터의 생산량과 값으로 회귀"], ["출고를 앞당기거나 늦추는 정도", "추정", "월보의 출고율로 회귀"], ["저장업체 20곳의 원가 차이", "가정", "업체별 자료가 없음"], ["농가 직접 출하의 달별 몫", "가정", "조생종과 중만생종 수확 시기"], ["수입업체의 반응 크기", "가정", "0.6"]],
-  pork: [["경락가, 도축", "관측", "축산물품질평가원"], ["수입량", "관측", "협회 통계(반올림)"], ["재고", "관측", "협회 통계(반올림, 두 달 늦음)"], ["새끼돼지 수", "관측", "가축동향조사"], ["물량이 값에 주는 크기", "추정", "2010년부터의 자료로 회귀"], ["사료값에 모돈이 반응하는 크기", "추정", "통계적으로 불확실함"], ["농가마다 다른 성향", "가정", "농가별 자료가 없음"], ["미룰 수 있는 한도", "가정", "한 달 치의 25%"], ["수입업체와 유통업체의 반응 크기", "가정", "0.35와 0.25"]],
+  onion: [["현재 가격, 평년 가격", "관측", "aT 도매가"], ["생산량, 재배면적", "관측", "통계청. 다음 수확은 월보 전망이나 평년"], ["저장업체 입고, 출고, 재고", "관측", "농업관측 월보의 조사값(반올림)"], ["수입량", "관측", "관세청"], ["생산량이 값에 주는 크기", "추정", "1980년부터의 생산량과 값으로 회귀"], ["출고를 앞당기거나 늦추는 정도", "추정(가격 영향은 작음)", "월보의 출고율로 회귀"], ["저장업체 20곳의 원가 차이", "가정", "업체별 자료가 없음. 결과를 거의 바꾸지 않음"], ["농가 직접 출하의 달별 몫", "가정", "조생종과 중만생종 수확 시기"], ["수입업체의 반응 크기", "가정", "0.6"]],
+  pork: [["경락가, 도축", "관측", "축산물품질평가원"], ["수입량", "관측", "협회 통계(반올림)"], ["재고", "관측", "협회 통계(반올림, 두 달 늦음)"], ["새끼돼지 수", "관측", "가축동향조사"], ["물량이 값에 주는 크기", "추정", "2010년부터의 자료로 회귀"], ["사료값에 모돈이 반응하는 크기", "추정", "통계적으로 불확실함"], ["농가마다 다른 성향", "가정", "농가별 자료가 없음"], ["미룰 수 있는 한도", "가정", "가진 물량의 25%"], ["환율 효과가 사라지는 기간", "추정", "여섯 달(달러 단가가 내려 상쇄)"], ["수입업체와 유통업체의 반응 크기", "가정", "0.35와 0.25"]],
 };
 let item = "onion", start, H = 12, shock = {}, name = "직접 조정", res, base, t = 0, timer = null, pins = [], v = {};
 
@@ -142,13 +142,14 @@ const label = (i) => { const [y, m] = start.date.split("-").map(Number), n = y *
 
 function metrics(r) {
   const d = r.price.map((p, i) => (p / base.price[i] - 1) * 100), i = d.reduce((b, x, j) => (Math.abs(x) > Math.abs(d[b]) ? j : b), 0), on = d.findIndex((x) => Math.abs(x) >= 1);
-  const after = d.findIndex((x, j) => j >= i && Math.abs(x) < Math.max(1, Math.abs(d[i]) / 4)), s = (a) => a.slice(0, 6).reduce((x, y) => x + y, 0);
+  const lim = Math.max(1, Math.abs(d[i]) / 4), after = d.findIndex((x, j) => j >= i && d.slice(j).every((w) => Math.abs(w) < lim)), s = (a) => a.slice(0, 6).reduce((x, y) => x + y, 0);
   const none = on < 0;
-  return { 최대변화: sg(d[i]) + "%", 금액: sg(r.price[i] - base.price[i], 0) + "원", 시기: none ? "-" : label(i), 시작: none ? "1% 미만" : `${on + 1}달 뒤`, 지속: d.filter((x) => Math.abs(x) >= 1).length + "달", 회복: none ? "-" : after < 0 ? "기간 안에 안 됨" : `${after - i}달`, 최고: won(Math.max(...r.price)), 최저: won(Math.min(...r.price)), 소비: sg((s(r.use) / s(base.use) - 1) * 100) + "%", 출하: sg((s(r.ship) / s(base.ship) - 1) * 100) + "%", 재고: sg((r.stock[2] / base.stock[2] - 1) * 100) + "%", 수입: sg((s(r.imports) / s(base.imports) - 1) * 100) + "%" };
+  return { 첫달: sg(d[0]) + "%", 최대변화: sg(d[i]) + "%", 금액: sg(r.price[i] - base.price[i], 0) + "원", 시기: none ? "-" : label(i) + (i === d.length - 1 ? "(끝 달)" : ""), 시작: none ? "1% 미만" : `${on + 1}달 뒤`, 지속: d.filter((x) => Math.abs(x) >= 1).length + "달", 회복: none ? "-" : after < 0 ? "기간 안에 안 됨" : `${after - i}달`, 최고: won(Math.max(...r.price)), 최저: won(Math.min(...r.price)), 소비: sg((s(r.use) / s(base.use) - 1) * 100) + "%", 출하: sg((s(r.ship) / s(base.ship) - 1) * 100) + "%", 재고: sg((r.stock[2] / base.stock[2] - 1) * 100) + "%", 수입: sg((s(r.imports) / s(base.imports) - 1) * 100) + "%" };
 }
 
 function chart(id, W, Ht, xs, series, o = {}) {
-  const el = $(id), L = 48, R = o.right ?? 10, T = 10, B = 24, all = series.flatMap((s) => (s.band ? [...s.lo, ...s.hi] : s.y)).filter((x) => x != null && isFinite(x));
+  const el = $(id); W = Math.max(280, Math.round(el.parentElement.clientWidth - 36)); el.setAttribute("viewBox", `0 0 ${W} ${Ht}`);
+  const L = 48, R = o.right ?? 10, T = 10, B = 24, all = series.flatMap((s) => (s.band ? [...s.lo, ...s.hi] : s.y)).filter((x) => x != null && isFinite(x));
   let lo = o.zero ? 0 : Math.min(...all), hi = Math.max(...all); if (!o.zero) { const g = (hi - lo) * 0.08; lo = Math.max(0, lo - g); hi += g; } hi = hi || 1;
   const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((x) => x * mag).find((x) => x >= raw), X = (i) => L + (i * (W - L - R)) / (xs.length - 1), Y = (x) => T + (1 - (x - lo) / (hi - lo)) * (Ht - T - B);
   let h = ""; const fmt = o.fmt ?? won;
@@ -175,7 +176,7 @@ function draw() {
   chart("price", 860, 300, xs, s, { split: P });
   $("pleg").innerHTML = leg([["var(--s1)", "가상 시장 가운데값과 80% 범위"], ...(moved ? [["var(--ink2)", "충격 없음", "dash"]] : []), ["var(--s2)", has ? "실제 가격" : "실제 가격(시작 전)"], ...(Object.keys(start.r10).length ? [["var(--s3)", "10차 모델 예측(1, 3, 6달 뒤)", "dot"]] : [])]);
   const i = Math.max(0, t - 1), u = item === "onion" ? "원/kg" : "원/kg(지육)"; $("ptitle").textContent = item === "onion" ? "양파 도매가" : "돼지 경락가"; $("when").textContent = t ? `${label(i)} · ${t}/${H}달째` : "실행을 누르면 한 달씩 움직입니다";
-  $("now").textContent = `${won(t ? res.price[i] : Math.exp(start.state.price))}${u}`; const act = start.actual[i]; $("versus").textContent = !t ? "시작 시점의 실제 값" : [moved ? `충격 없을 때보다 ${sg((res.price[i] / base.price[i] - 1) * 100)}%` : "", act ? `실제 ${won(act)}원, 차이 ${sg((res.price[i] / act - 1) * 100)}%` : ""].filter(Boolean).join(" · ");
+  $("now").textContent = `${won(t ? res.price[i] : Math.exp(start.state.price))}${u}`; const act = start.actual[i]; $("versus").textContent = !t ? "시작 시점의 실제 값" : [moved ? `이달은 충격 없을 때보다 ${sg((res.price[i] / base.price[i] - 1) * 100)}%, 가장 큰 차이 ${metrics(res).최대변화}(${metrics(res).시기})` : "", act ? `실제 ${won(act)}원, 차이 ${sg((res.price[i] / act - 1) * 100)}%` : ""].filter(Boolean).join(" · ");
   const x2 = Array.from({ length: H }, (_, j) => label(j)), cut = (a, m = 1) => a.map((x, j) => (j < t ? x * m : null)), on = item === "onion", ns = on ? start.state.norm_intake : start.state.norm_stock;
   $("vtitle").textContent = on ? "공급 물량(천 톤)" : "공급 물량(천 톤, 정육)";
   const vol = on ? [["저장업체 출고", res.ship, "--s1", 1], ["농가 직접 출하", res.fresh, "--s2", 1], ["수입", res.imports, "--s3", 1]] : [["국내 출하", res.ship, "--s1", KG / 1000], ["소비", res.use, "--s2", 1 / 1000], ["수입", res.imports, "--s3", 1 / 1000]];
@@ -196,7 +197,7 @@ function actors(i, on, ns) {
     ["유통업체", "가정", `재고를 평년의 ${((res.stock[i] / ns) * 100).toFixed(0)}%로 ${i && res.stock[i] > res.stock[i - 1] ? "늘렸습니다" : "줄였습니다"}.`],
     ["소비자", "추정", `${(res.use[i] / 1000).toFixed(0)}천 톤을 사고, 값은 지난달보다 ${sg(dir)}% 움직였습니다.`],
     ["정부", "가정", "개입하지 않았습니다."]];
-  $("act").innerHTML = rows.map(([a, b, c]) => `<div><strong>${a}</strong>${b ? `<span class="tag">반응 크기 ${b}</span>` : ""}<p>${c}</p></div>`).join("");
+  $("act").innerHTML = rows.map(([a, b, c]) => `<div><strong>${a}</strong>${b ? `<span class="tag">${b}한 반응</span>` : ""}<p>${c}</p></div>`).join("");
   const f = res.firms[i], top = Math.max(...res.firms.slice(0, H).flat().map(Math.abs), 1e-9); $("ftitle").textContent = on ? "저장업체 20곳의 남은 재고(한 번의 가상 실행, 업체별 차이는 가정)" : "농가 20집이 미뤄 둔 돼지(한 번의 가상 실행, 집마다의 차이는 가정)";
   $("firms").innerHTML = f.map((x) => `<i style="height:${t ? Math.max(0, x / top) * 100 : 0}%"></i>`).join("");
 }
@@ -205,7 +206,7 @@ function table() {
   $("tbl").innerHTML = `<tr><th>달</th><th>가상 가격</th><th>80% 범위</th><th>충격 없음</th><th>실제</th><th>출하</th><th>수입</th><th>재고(평년=100)</th></tr>` + res.price.slice(0, n).map((p, i) => `<tr><td>${label(i)}</td><td>${won(p)}</td><td>${won(res.lo[i])}~${won(res.hi[i])}</td><td>${won(base.price[i])}</td><td>${start.actual[i] ? won(start.actual[i]) : "-"}</td><td>${on ? res.ship[i].toFixed(1) + "천 톤" : won(res.ship[i] / 1000) + "천 마리"}</td><td>${(on ? res.imports[i] : res.imports[i] / 1000).toFixed(1)}천 톤</td><td>${((res.stock[i] / ns) * 100).toFixed(0)}</td></tr>`).join("");
 }
 function compare() {
-  const rows = [[name, metrics(res)], ...pins], k = Object.keys(rows[0][1]), h = { 최대변화: "가장 큰 변화", 시기: "그 시기", 시작: "영향 시작", 지속: "1% 넘는 기간", 회복: "회복까지", 최고: "최고가", 최저: "최저가", 소비: "소비(6달)", 출하: "출하(6달)", 재고: "재고(3달 뒤)", 수입: "수입(6달)" };
+  const rows = [[name, metrics(res)], ...pins], k = Object.keys(rows[0][1]), h = { 첫달: "첫 달", 최대변화: "가장 큰 변화", 시기: "그 시기", 시작: "영향 시작", 지속: "1% 넘는 기간", 회복: "회복까지", 최고: "최고가", 최저: "최저가", 소비: "소비(6달)", 출하: "출하(6달)", 재고: "재고(3달 뒤)", 수입: "수입(6달)" };
   $("cmp").innerHTML = `<tr><th>시나리오</th>${k.map((x) => `<th>${h[x] ?? x}</th>`).join("")}</tr>` + rows.map(([n, m], i) => `<tr><td>${i ? n : `지금: ${n}`}</td>${k.map((x) => `<td>${m[x]}</td>`).join("")}</tr>`).join("");
 }
 function sliders() {
@@ -220,7 +221,7 @@ function setup() {
   const d = DATA.items[item]; $("start").innerHTML = [...d.starts].reverse().map((s, i) => `<option value="${d.starts.length - 1 - i}">${s.date}${s.actual[0] == null ? " (앞으로)" : " (실제와 비교)"}</option>`).join("");
   $("scen").innerHTML = `<option value="">충격 없음 또는 직접 조정</option>` + d.scenarios.map((s, i) => `<option value="${i}">${s.name}</option>`).join("");
   start = d.starts.at(-1); pins = []; shock = {}; name = "충격 없음"; $("basis").textContent = ""; sliders(); $("src").innerHTML = "<tr><th>항목</th><th>구분</th><th>근거</th></tr>" + SRC[item].map((r) => `<tr>${r.map((c) => `<td style="text-align:left">${c}</td>`).join("")}</tr>`).join("");
-  const T = { NM: "다음 달", M3: "3개월", M6: "6개월" }, sc = DATA.scores.filter((r) => r.item === item && r.view === "전체"); $("score").innerHTML = "<tr><th>기간</th><th>계절 평균</th><th>10차 모델</th><th>가상 시장만</th><th>10차에 가상 시장을 더함</th></tr>" + sc.map((r) => `<tr><td>${T[r.target]}</td><td>${r.base.toFixed(2)}</td><td>${r.A.toFixed(2)}</td><td>${r.sim.toFixed(2)}</td><td>${r.F.toFixed(2)}</td></tr>`).join("");
+  const T = { NM: "다음 달", M3: "3개월", M6: "6개월" }, sc = DATA.scores.filter((r) => r.item === item && r.view === "전체"); $("score").innerHTML = "<tr><th>기간</th><th>계절 평균</th><th>10차 모델</th><th>가상 시장만</th><th>10차와 11차 후보의 평균</th></tr>" + sc.map((r) => `<tr><td>${T[r.target]}</td><td>${r.base.toFixed(2)}</td><td>${r.A.toFixed(2)}</td><td>${r.sim.toFixed(2)}</td><td>${r.F.toFixed(2)}</td></tr>`).join("");
   compute(); t = H; draw();
 }
 const halt = () => { clearInterval(timer); timer = null; };
@@ -237,6 +238,7 @@ $("pin").onclick = () => { pins = [[name, metrics(res)], ...pins.filter((p) => p
 const save = (n, s, ty) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([s], { type: ty })); a.download = n; a.click(); };
 $("csv").onclick = () => save(`virtual_market_${item}_${start.date}.csv`, "\ufeffmonth,scenario,price,low80,high80,price_no_shock,actual,shipment,imports,stock,use\n" + res.price.map((p, i) => [label(i), JSON.stringify(name), p, res.lo[i], res.hi[i], base.price[i], start.actual[i] ?? "", res.ship[i], res.imports[i], res.stock[i], res.use[i]].join(",")).join("\n"), "text/csv");
 $("json").onclick = () => save(`virtual_market_${item}_${start.date}.json`, JSON.stringify({ item, start: start.date, horizon: H, paths: PATHS, firms: FIRMS, seed: 11, scenario: name, shock, params: start.params, state: start.state, result: { ...res, firms: undefined }, comparisons: pins }, null, 1), "application/json");
+let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(draw, 120); });
 setup();
 </script>
 </body>

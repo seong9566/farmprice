@@ -106,3 +106,20 @@ def test_page_engine_matches_python(tmp_path, pk):
 def test_choice_file_covers_every_cell():
     c = pd.read_csv(R11 / "choice11.csv")
     assert not c.duplicated(["item", "target"]).any() and set(c.final) <= {"A", "F", "cut11"}
+
+
+@pytest.mark.parametrize("month", range(1, 13))
+def test_release_shock_stays_in_one_season(month):
+    """출고 충격이 다음 연산의 출고로 번지지 않는다: 충격이 끝난 뒤 새 연산의 누적 출고율은 기준선과 같다."""
+    s, p = onion_state(month, stock=250.0 if month not in (4, 5, 6) else 0.0), O.Params(g_margin=0.0, sig_u=0.0, sig_yield=0.0)
+    a, b = (O.simulate(s, p, 30, paths=2, firms=3, shock=k)["release"][0] for k in ({}, {"release": 1.0}))
+    cal = [(month + t) % 12 + 1 for t in range(30)]
+    changed = [t for t in range(30) if abs(a[t] - b[t]) > 0.5]
+    assert changed and max(changed) - min(changed) <= 10      # 한 저장 철(7월~이듬해 5월) 안
+    assert not any(cal[t] == 7 for t in changed if t > min(changed))
+
+
+def test_pigs_are_conserved(pk):
+    P, s, p = pk
+    r = P.simulate(s, P.Params(sig_kill=0.0, g_exp=0.0, g_herd=0.0, g_mem=0.0), 18, paths=2, farms=3, shock={"standstill": {1: 0.5, 2: 0.5}}, noise=False)
+    assert abs((r["kill"][0] / s.kill[1:19]).sum() / (18 * np.exp(-0.02)) - 1) < 1e-6

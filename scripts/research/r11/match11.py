@@ -41,7 +41,7 @@ def match() -> None:
         z = pd.DataFrame({"s": np.asarray(sim, float), "a": np.asarray(act, float), "n": np.asarray(naive, float)})
         z["lo"], z["hi"], z["now"] = (np.asarray(v, float) if v is not None else np.nan for v in (lo, hi, now))
         z = z.dropna(subset=["s", "a", "n"])
-        r = {"item": item, "what": what, "k": k, "n": len(z), "mape_sim": (np.abs(np.expm1(z.s - z.a)) * 100).mean(), "mape_season": (np.abs(np.expm1(z.n - z.a)) * 100).mean(), "bias_pct": np.expm1((z.s - z.a).mean()) * 100, "corr_level": z.s.corr(z.a), "corr_anomaly": (z.s - z.n).corr(z.a - z.n)}
+        r = {"item": item, "what": what, "k": k, "n": len(z), "mape_sim": (np.abs(np.expm1(z.s - z.a)) * 100).mean(), "mape_keep": (np.abs(np.expm1(z.now - z.a)) * 100).mean() if now is not None else np.nan, "mape_season": (np.abs(np.expm1(z.n - z.a)) * 100).mean(), "bias_pct": np.expm1((z.s - z.a).mean()) * 100, "corr_level": z.s.corr(z.a), "corr_anomaly": (z.s - z.n).corr(z.a - z.n)}
         if lo is not None:
             r |= {"in80_pct": ((z.a >= z.lo) & (z.a <= z.hi)).mean() * 100, "corr_change": (z.s - z.now).corr(z.a - z.now), "same_direction_pct": (np.sign(z.s - z.now) == np.sign(z.a - z.now)).mean() * 100, "sd_ratio": (z.s - z.now).std() / (z.a - z.now).std()}
         rows.append(r)
@@ -57,7 +57,7 @@ def match() -> None:
                 for n, w in (("kill", "도축"), ("imports", "수입량"), ("use", "겉보기 소비")):
                     y = np.log(d[n])
                     add(item, w, k, np.log(g[n]), y.reindex(goal), [H.norm(y, x, o.to_period("M") - 1) for x, o in zip(goal, g.origin)])
-                y = np.log(d.stock_dom + d.stock_imp)
+                y = np.log((d.stock_dom + d.stock_imp)["2018-04":])  # 가상 시장이 수입산까지 셈하는 때부터
                 add(item, "재고", k, np.log(g.stock), y.reindex(goal), [H.norm(y, x, o.to_period("M") - 2) for x, o in zip(goal, g.origin)])
             else:
                 act = {(r.crop_year, r.m): r.stock_kt for r in rel.itertuples()}

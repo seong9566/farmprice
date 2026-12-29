@@ -3,7 +3,7 @@
     python scripts/research/r11/pork11.py --first 2012-08 --last 2021-11 --out pork_sim.parquet
 
 달마다 하는 일
-  1 농가      새끼돼지 수(가축동향)에서 이번 달 출하할 수 있는 마릿수가 나온다. 오를 것 같으면 조금 미루고, 내릴 것 같으면(군집 포함) 앞당긴다. 미룬 돼지는 다음 달에 반드시 남고, 한 달 치의 25%를 넘게 미루지 못한다.
+  1 농가      새끼돼지 수(가축동향)에서 이번 달 출하할 수 있는 마릿수가 나온다. 오를 것 같으면 조금 미루고, 내릴 것 같으면(군집 포함) 앞당긴다. 미룬 돼지는 다음 달에 반드시 남고, 가진 물량의 25%를 넘게 미루지 못한다.
   2 수입업체  국내 경락가 ÷ 원화 수입 단가가 평소보다 높으면 더 주문한다. 석 달 뒤 도착한다.
   3 유통업체  값이 평소보다 쌀 때 재고를 쌓고 비쌀 때 푼다. 재고는 0 이상, 창고 한도 안.
   4 소비자    역수요: 로그 가격 = 계절 평년 + 수급으로 설명 안 되는 몫(u) - f × 로그(소비 물량 ÷ 평년).
@@ -28,6 +28,7 @@ import behav11 as H
 import data11 as D
 
 KG = 0.0565  # 마리당 정육(톤). 가정
+FX_FADE = 6  # 환율이 오르면 달러 단가가 내려 여섯 달쯤 뒤에는 원화 수입 단가 상승이 사라진다(fx11.csv의 회귀)
 LAG = 3      # 수입 주문에서 도착까지(달)
 
 
@@ -83,15 +84,15 @@ def simulate(s: State, p: Params, horizon: int, paths=300, farms=30, seed=11, sh
         sell = ready * np.exp(np.clip(want, -0.29, 0.0))
         if (want > 0).any():                                             # 앞당김: 다음 달 몫을 끌어 쓴다(음수 이월)
             sell = np.where(want > 0, ready * np.exp(np.clip(want, 0, 0.2)), sell)
-        cut = k.get("standstill", {}).get(t, 0.0)
+        cut = k.get("standstill", {}).get(t, 0.0) + (k.get("standstill_m", {}).get((s.month + t).month, 0.0) if t <= 12 else 0.0)
         sell = sell * (1 - cut)
-        late = np.clip(ready - sell, -0.2, 0.25 + cut)
+        late = ready - sell                                              # 못 낸 돼지는 모두 다음 달로 넘어간다
         kill = sell.mean(axis=1) * s.kill[t]
         pressure = 0.5 * pressure + (sell.mean(axis=1) - ready.mean(axis=1))
         arr = np.exp(np.clip(order.pop(0) + (k.get("imports", 0.0) if t >= k.get("imports_from", 1) else 0), -3, 2)) * s.imports[t]
         dom = kill * KG
         plan = (dom + arr)
-        base = s.normal[t] + k.get("demand", 0.0) + k.get("demand_t", {}).get(t, 0.0)
+        base = s.normal[t] + k.get("demand", 0.0) + (k.get("demand_m", {}).get((s.month + t).month, 0.0) if t <= 12 else 0.0)
         normal_use = s.kill[t] * KG + s.imports[t]
         u = p.rho * u + p.sig * z(paths)
         guess = base + u
@@ -107,7 +108,7 @@ def simulate(s: State, p: Params, horizon: int, paths=300, farms=30, seed=11, sh
         book = max(book, float(np.abs(dom + arr + before - stock - use).max()))
         prev, lp = lp, guess
         rel = 0.7 * rel + (lp - prev) - k.get("cost_fx", 0.0) * (t == 1)
-        order.append(p.imp_e * rel - 0.6 * k.get("cost_fx", 0.0))
+        order.append(p.imp_e * rel - 0.6 * k.get("cost_fx", 0.0) * max(0.0, 1 - (t - 1) / FX_FADE))
         for n, v in (("price", lp), ("kill", kill), ("imports", arr), ("stock", stock), ("use", use)):
             out[n][:, t - 1] = v
     return out | {"ledger_gap": book, "last_fix": fix}
@@ -139,7 +140,7 @@ def state_at(o: pd.Timestamp, horizon=13) -> State:
     s = _daily()
     x = s[:o]
     now = float(np.log(np.exp(x[x.index > x.index[-1] - pd.Timedelta(days=7)]).mean()))
-    L = m - 1
+    L = m - 1 if o.day >= 21 else m - 2              # 도축·수입·사료값은 다음 달 15~20일에야 나온다
     fut = [m + t for t in range(horizon + 1)]
     trend = np.nanmean([d.price.get(L - j, np.nan) - H.norm(d.price, L - j, L - j - 1) for j in range(24)])
     normal = np.array([H.norm(d.price, g, L) for g in fut]) + 0.5 * trend
@@ -157,7 +158,11 @@ def state_at(o: pd.Timestamp, horizon=13) -> State:
     li = np.log(d.imports)
     imp = np.array([np.exp(H.norm(li, g, L)) for g in fut])
     ir = np.nanmean([li.get(L - j, np.nan) - H.norm(li, L - j, L - j - 1) for j in range(3)])
-    st, L2 = d.stock_dom.fillna(0) + d.stock_imp.ffill().fillna(d.stock_imp.median()), m - 2
+    L2, dom = L - 1, d.stock_dom.ffill(limit=1)        # 수입산 재고 조사는 2016년부터. 그 전에는 국내산만으로 평년과 견준다
+    both = dom + d.stock_imp
+    st = both if both.loc[L2 - 59:L2].notna().sum() >= 24 and np.isfinite(both.get(L2, np.nan)) else dom
+    if not np.isfinite(st.get(L2, np.nan)) or st.loc[L2 - 59:L2].notna().sum() < 12:  # 재고 조사가 아직 없던 때는 평년과 같다고 둔다
+        st = pd.Series(25e4, d.index)
     rel = (d.price - d.imp_price).loc[:L]
     mg = (d.price - d.feed).loc[:L].dropna()
     return State(m, now, normal, kill, np.array(coh), imp, np.array([ir, 0.9 * ir, 0.8 * ir]), float(st[L2]), float(st.loc[L2 - 59:L2].mean()), float(rel.iloc[-3:].mean() - rel.iloc[-36:].mean()), float(mg.iloc[-6:].mean() - mg.iloc[-36:].mean()))

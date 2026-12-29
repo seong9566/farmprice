@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import data11 as D
 import onion11 as O
 
-STORE = 0.30  # 입고가에서 출고 손익분기까지 더해지는 로그 비용. 월보의 '출고원가 ÷ 입고가'(450/360, 850/600)에서
+STORE = 0.30  # 입고가에서 출고 손익분기까지 더해지는 로그 비용. 월보의 출고원가와 입고가의 비에서
 
 
 @lru_cache

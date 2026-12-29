@@ -1,7 +1,7 @@
 """행동 모델 방식 비교(지시문 9절): 규칙, 통계, 머신러닝, 신경망, 강화학습, 역강화학습, 로컬 언어 모델, 섞은 것.
 
     python scripts/research/r11/agents11.py --part tabular   # agents_tab.csv: 돼지 도축·수입·재고를 규칙/릿지/LightGBM/CatBoost/신경망/섞은 것으로
-    python scripts/research/r11/agents11.py --part storage   # agents_storage.csv: 양파 저장업체 출고를 평년 달력/행동식/강화학습/역강화학습으로
+    python scripts/research/r11/agents11.py --part storage   # agents_storage.csv: 양파 저장업체 출고를 평년 달력/행동식/최적 계획(강화학습이 도달할 답을 뒤에서부터 푼 것)/역강화학습으로
     python scripts/research/r11/agents11.py --part llm --model qwen.gguf   # agents_llm.csv: 이름과 연도를 지운 상황을 로컬 언어 모델에 물음
 
 언어 모델에는 품목·연도·실제 값 이름을 주지 않는다(이미 아는 결과를 말하는 것을 막으려고). 언어 모델의 답은 행동 자료가 아니라 채점 대상이다.
@@ -80,7 +80,7 @@ def seasons() -> pd.DataFrame:
             continue
         s = F.state_at(pd.Timestamp(c, 8, 31))
         f = {m: float(np.interp(O.MONTH_END[m], [0, 30, *g.sd, 305], [0, 0.01, *g.frac, 1.0])) for m in [8, *MONTHS]}
-        seen = {m for m in g.m}
+        seen = {m: (float(x), float(y)) for m, x, y in zip(g.m, g.sd, g.frac)}  # 조사한 날과 그날 누적 출고율
         px = {m: mp.get(pd.Period(f"{c if m >= 7 else c + 1}-{m:02d}", "M"), np.nan) for m in [8, *MONTHS]}
         rows.append({"crop": c, "cost": s.cost, "last_margin": s.last_margin, "intake": np.log(s.intake / s.norm_intake), "normal": s.normal, "f": f, "p": px, "seen": seen})
     return pd.DataFrame(rows)
@@ -151,8 +151,11 @@ def storage() -> None:
             if m in te.seen:
                 was = [k for k in [8, *MONTHS[:j]] if k in te.seen]
                 c8 = {8: tr.f.iloc[-6:].map(lambda f: f[8]).mean(), **cal}
-                gap = O.logit(te.f[was[-1]]) - O.logit(c8[was[-1]]) if was else 0.0
-                rows.append({"crop": c, "m": m, "actual": te.f[m], "규칙(평년 달력)": cal[m], "규칙(달력+직전 조사의 벌어짐)": float(O.sigm(O.logit(cal[m]) + 0.7 * gap)), "통계(행동식)": beh[m], "강화학습(이익 최대)": rl[m], "역강화학습(행동에서 되짚은 선호)": irl[m], "하이브리드(달력+역강화학습)": (cal[m] + irl[m]) / 2})
+                gap = 0.0
+                if was:  # 조사한 날 그대로 견준다(월말로 맞춘 값에는 다음 조사가 섞인다)
+                    sd, fr = te.seen[was[-1]]
+                    gap = O.logit(fr) - O.logit(float(np.interp(sd, [0, 30, *[O.MONTH_END[k] for k in c8]], [0, 0.01, *c8.values()])))
+                rows.append({"crop": c, "m": m, "actual": te.f[m], "규칙(평년 달력)": cal[m], "규칙(달력+직전 조사의 벌어짐)": float(O.sigm(O.logit(cal[m]) + 0.7 * gap)), "통계(행동식)": beh[m], "최적 계획(이익 최대, 자료로 배우지 않음)": rl[m], "역강화학습(행동에서 되짚은 선호)": irl[m], "하이브리드(달력+역강화학습)": (cal[m] + irl[m]) / 2, "하이브리드(직전 조사 규칙+역강화학습)": (float(O.sigm(O.logit(cal[m]) + 0.7 * gap)) + irl[m]) / 2})
     t = pd.DataFrame(rows)
     t.to_csv(D.W / "r11/agents_storage_pred.csv", index=False)
     pd.DataFrame(par).to_csv(D.W / "r11/agents_storage_irl.csv", index=False)

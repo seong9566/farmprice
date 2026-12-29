@@ -72,7 +72,7 @@ def main() -> None:
     h = h[(h.cand == "cut11") & (h.against == "c10") & h.target.str.contains("2024-01~")]
     for (p, w), g in CUT.items():
         r = h[(h["item"] == p) & h.target.str.contains(w)].iloc[0]
-        add("돼지 부위", p, "다음 달 " + w, r.mape_ref, r.mape_ref, r.mape_cand, g, n=int(r.n), note="2024-01~2026-11")
+        add("돼지 부위", p, "다음 달 " + w, r.mape_ref, r.mape_ref, r.mape_ref, g, n=int(r.n), note=f"2024-01~2026-11, 35개월. 채택하지 않은 11차 후보 cut11은 {r.mape_cand:.2f}")
     s = pd.read_csv(R10 / "head10_spike.csv")
     for k, ko in KO.items():
         x = s[(s.key == k) & (s.target == "D30") & (s.side == "up")]
