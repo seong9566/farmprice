@@ -136,9 +136,9 @@ def tables(w: Path, home: Path) -> dict[str, str]:
     T["other_metrics"] = md(pd.DataFrame(rows), 1)
 
     live = pd.read_csv(home / "reports/live_summary.csv")
-    T["live"] = md(pd.DataFrame({"차수": live["round"], "상태": live.future_status, "기간": live.target_name, "모델": live.model, "채점 수": live.scored, "MAPE": live.mape}))
+    T["live"] = md(pd.DataFrame({"차수": live["round"], "상태": live.future_status, "기간": live.target_name.replace({"d1": "1일 뒤", "d3": "3일 뒤"}), "모델": live.model.replace({"g8": "8차(g8)", "now_kept": "현재 가격 유지"}), "채점 수": live.scored, "MAPE": live.mape}))
     wt = pd.read_csv(home / "reports/live_waiting.csv")
-    T["waiting"] = md(wt.groupby(list(wt.columns[:-1])).sum(numeric_only=True).reset_index() if wt.shape[1] > 2 else wt)
+    T["waiting"] = md(wt.groupby(list(wt.columns[:-1])).sum(numeric_only=True).reset_index() .rename(columns={"round": "차수", "records": "기록", "scored": "채점"}) if wt.shape[1] > 2 else wt)
     s = pd.read_csv(home / "service/latest.csv")
     s = s[(s.kind == "price") & s.series.isin(ITEM32.values()) & s.target_name.isin(["d7", "d30", "m1"])]
     rows = []

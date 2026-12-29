@@ -112,13 +112,15 @@ for f in sorted(D.glob("pool_predictions_*.csv.gz")):
                 for col, m in (("final_mape", r["final"]), ("best9_mape", r.best9), ("now_mape", "now")):
                     add("head10_pool.csv", f"{key}|{target}|{view}|{col}", r[col], ape(q[m], q.actual).mean() if len(q) else None, 0.02)
         z = g.dropna(subset=["lo80", "hi80"])
-        if (key, target) in rg.index:
+        if key == "pork" and target in ("M6", "M12"):
+            out.append(("head10_range.csv", f"{key}|{target}|cov80", rg.loc[(key, target), "cov80"], None, "검증 불가", "2021-10까지 낸 예측은 재배포할 수 없어 빠져 있음"))
+        elif (key, target) in rg.index:
             add("head10_range.csv", f"{key}|{target}|cov80", rg.loc[(key, target), "cov80"], ((z.actual >= z.lo80) & (z.actual <= z.hi80)).mean() * 100 if len(z) else None, 0.6)
         for side, col in (("up", "p_up"), ("dn", "p_dn")):
             if (key, target, side) in sp.index:
-                a = g[(g.date >= "2022-01-01")].dropna(subset=[col])
-                y = (a.actual / a.now).map(math.log)
-                hit = y > cut[key] if side == "up" else y < -cut[key]
+                a = g.dropna(subset=[col])
+                y = a.actual / a.now - 1
+                hit = y > cut[key] if side == "up" else y < -min(cut[key], 0.9)
                 n1, n0 = int(hit.sum()), int((~hit).sum())
                 auc = (a[col].rank()[hit].sum() - n1 * (n1 + 1) / 2) / (n1 * n0) if n1 and n0 else None
                 add("head10_spike.csv", f"{key}|{target}|{side}|auc", sp.loc[(key, target, side), "auc"], auc, 0.003)
@@ -240,7 +242,7 @@ def pool(w: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     out = e[["key", "date", "block", "known"]].assign(target=e.name, now=sig(np.exp(e.now_level)), actual=sig(np.exp(e.now_level + e.y)))
     for c in [*[c for c in SIMPLE if c != "now"], "g8", "g8s", "lgbm", "ridge", "r9", "c10", "g10", "p10", "lo80", "hi80"]:
         out[c] = sig(np.exp(e.now_level + e[c]))
-    out["p_up"], out["p_dn"] = e.p_up.round(4), e.p_dn.round(4)
+    out["p_up"], out["p_dn"] = e.p_up.round(7), e.p_dn.round(7)
     out.loc[out.key.isin(["pork", "beef"]), OLD_AVG] = np.nan
     a, z = KMTA["pork"]
     return out[~((out.key == "pork") & (out.date >= a) & (out.date <= z))], pd.concat(hid)
@@ -250,6 +252,8 @@ def old(w: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     d, t = pd.read_parquet(w / "r10/old10_pred.parquet").query("period == 'head'"), pd.read_csv(w / "r10/head10_old.csv")
     from score10 import old_views
 
+    d["g8b"] = (d.g8 + d.prior) / 2  # 8차 평균. 저장본에는 빠져 있어 같은 식으로 되살린다(재계산에서 표와 맞는지 확인)
+    d["month"] = pd.to_datetime(d.date).dt.strftime("%Y-%m")
     hid = []
     for (item, name), g in d[d["item"] == "pork"].groupby(["item", "name"]):
         for view, q in old_views(g, name in ("NM", "M3", "M6"), name).items():
@@ -339,7 +343,7 @@ def main() -> None:
     pd.DataFrame(UNCHECKED, columns=["table", "why"]).to_csv(top / "data/not_recomputed.csv", index=False)
     for r in ("r7", "r8", "r9", "r10"):
         shutil.copytree(ROOT / f"scripts/research/{r}", top / f"reproduction/source/scripts/research/{r}", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(ROOT / "farmprice", top / "reproduction/source/farmprice", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "src", top / "reproduction/source/src", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(ROOT / "tests/test_research_r10.py", top / "reproduction/tests/")
     if (w / "r10/log/tests.txt").exists():
         shutil.copy(w / "r10/log/tests.txt", top / "reproduction/tests/test_result.txt")
