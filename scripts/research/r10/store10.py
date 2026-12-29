@@ -6,10 +6,12 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 import pandas as pd
@@ -19,8 +21,21 @@ create table if not exists obs(id integer primary key, source text not null, ser
 create index if not exists obs_key on obs(source, series, day, id);
 create trigger if not exists obs_no_update before update on obs begin select raise(abort, '관측값은 고칠 수 없다'); end;
 create trigger if not exists obs_no_delete before delete on obs begin select raise(abort, '관측값은 지울 수 없다'); end;
+create trigger if not exists obs_no_replace before insert on obs when exists(select 1 from obs where id=new.id) begin select raise(abort, '관측값은 덮어쓸 수 없다'); end;
 create table if not exists runs(id integer primary key, run_id text not null, step text not null, status text not null, detail text, at text not null);
 """
+
+
+@contextmanager
+def locked(path: Path, wait: bool = True):
+    """프로세스 사이 잠금(flock). 프로세스가 죽으면 운영체제가 푼다(맥·리눅스 같음)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as h:
+        try:
+            fcntl.flock(h, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        except BlockingIOError:
+            raise SystemExit("다른 실행이 돌고 있다") from None
+        yield
 
 
 class Store:
@@ -96,6 +111,10 @@ class Ledger:
         return out
 
     def append(self, new: list[dict]) -> int:
+        with locked(self.path.with_suffix(".lock")):
+            return self._append(new)
+
+    def _append(self, new: list[dict]) -> int:
         old = self.rows()
         seen, prev, n = {r[self.id_key] for r in old}, old[-1]["row_hash"] if old else "", 0
         self.path.parent.mkdir(parents=True, exist_ok=True)

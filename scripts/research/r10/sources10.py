@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -50,11 +51,18 @@ def call(session, url: str, params: dict, xml: bool, tries: int, wait: float) ->
     raise ConnectionError(f"{url.split('?')[0]} {tries}회 실패({err})")
 
 
-def items(payload: dict) -> tuple[list[dict], int]:
+def number(s: pd.Series) -> pd.Series:
+    return pd.to_numeric(s.astype(str).str.replace(",", "").str.strip(), errors="coerce")
+
+
+def items(payload: dict) -> tuple[list[dict], int | None]:
+    if isinstance(payload, dict) and "OpenAPI_ServiceResponse" in payload:  # 키 오류·한도 초과를 HTTP 200으로 알리는 공공데이터포털 형식
+        h = payload["OpenAPI_ServiceResponse"].get("cmmMsgHeader") or {}
+        raise PermissionError(f"포털 오류 {h.get('returnReasonCode')}: {h.get('returnAuthMsg') or h.get('errMsg')}")
     from farmprice.collectors.base import data_go_kr_items
 
     got, total = data_go_kr_items(payload)
-    return got, total or 0
+    return got, total
 
 
 def kamis(session, key: str, first: date, last: date, base: str = KAMIS_URL, tries: int = 5, wait: float = 1.0) -> pd.DataFrame:
@@ -68,10 +76,10 @@ def kamis(session, key: str, first: date, last: date, base: str = KAMIS_URL, tri
                 got, total = items(call(session, base, p, False, tries, wait))
                 rows += got
                 seen += len(got)
-                if seen >= total or not got:
+                if not got or (seen >= total if total is not None else len(got) < 1000):
                     break
                 page += 1
-            if seen < total:
+            if total is not None and seen < total:
                 raise ConnectionError(f"kamis {cat}/{city}: {total}건 가운데 {seen}건만 받음")
     return kamis_rows(pd.DataFrame(rows))
 
@@ -82,7 +90,9 @@ def kamis_rows(d: pd.DataFrame) -> pd.DataFrame:
     miss = [c for c in ["exmn_ymd", "exmn_dd_avg_prc", *FIELDS] if c not in d]
     if miss:
         raise SchemaChanged(f"kamis 응답에 {miss} 칸이 없다")
-    v = pd.to_numeric(d.exmn_dd_avg_prc, errors="coerce")
+    v = number(d.exmn_dd_avg_prc)
+    if v.notna().sum() < 0.5 * d.exmn_dd_avg_prc.notna().sum():
+        raise SchemaChanged("kamis 가격 칸을 숫자로 읽을 수 없다")
     size = pd.to_numeric(d.unit_sz, errors="coerce").map(lambda x: f"{x:g}")
     out = pd.DataFrame({"series": d.sgg_cd.astype(str) + "|" + d.item_nm + "|" + d.vrty_nm + "|" + d.grd_nm + "|" + d.unit.fillna("") + "|" + size, "day": pd.to_datetime(d.exmn_ymd.astype(str)).dt.strftime("%Y-%m-%d"), "value": v, "extra": np.nan})
     return out[out.value > 0].reset_index(drop=True)
@@ -111,28 +121,53 @@ def auction(session, key: str, first: date, last: date, base: str = EKAPE, tries
 
 def auction_rows(rows: list[dict]) -> pd.DataFrame:
     """등외를 뺀 전체 평균과 마릿수. 돼지는 제주를 뺀 칸."""
-    out = []
+    out, used = [], 0
     for r in rows:
         if "gradeNm" not in r:
             raise SchemaChanged("경락가 응답에 gradeNm 칸이 없다")
         if r["gradeNm"] != "등외제외":
             continue
         amt, cnt = ("c_1101eTotAmt", "c_1101eTotCnt") if r["_item"] == "pork" else ("CTotAmt", "CTotCnt")
-        v, n = pd.to_numeric(r.get(amt), errors="coerce"), pd.to_numeric(r.get(cnt), errors="coerce")
+        if amt not in r or cnt not in r:
+            raise SchemaChanged(f"경락가 응답에 {amt}/{cnt} 칸이 없다")
+        used += 1
+        v, n = number(pd.Series([r[amt], r[cnt]]))
         if v > 0 and n > 0:
             out.append({"series": r["_item"], "day": str(pd.Timestamp(r["auctYmd"]).date()), "value": float(v), "extra": float(n)})
+    if rows and not used:
+        raise SchemaChanged("경락가 응답에 '등외제외' 줄이 없다")
     return pd.DataFrame(out, columns=["series", "day", "value", "extra"])
 
 
-def parts(inbox: Path) -> tuple[pd.DataFrame, list[dict]]:
-    files = sorted(inbox.glob("*.html"))
-    d, bad = parts10.read(files)
+def parts(inbox: Path, known: pd.DataFrame | None = None, now: pd.Timestamp | None = None) -> tuple[pd.DataFrame, list[dict]]:
+    """사람이 저장한 화면들. 저장한 때(파일 시각)까지 공표된 값만 받는다: 주는 끝나고 9일, 월은 10일 뒤. 그 전의 값은 중간 평균이다.
+
+    같은 기간이 여러 화면에 있으면 나중에 저장한 화면의 값. 아는 값에서 2배 넘게 벗어난 값은 받지 않고 알린다."""
+    now = now or pd.Timestamp.now(tz="Asia/Seoul").tz_localize(None).normalize()
+    got, bad = [], []
+    files = sorted((p for p in inbox.iterdir() if re.search(r"\.html?$", p.name, re.I)) if inbox.exists() else [], key=lambda p: (p.stat().st_mtime, p.name))
+    for p in files:
+        try:
+            d, b = parts10.read([p])
+        except Exception as e:  # 파일 하나가 이상해도 나머지는 읽는다
+            d, b = pd.DataFrame(), [{"file": p.name, "why": f"{type(e).__name__}: {str(e)[:100]}"}]
+        bad += b
+        if d.empty:
+            bad += [] if b else [{"file": p.name, "why": "읽은 값이 없다(이름표나 숫자 모양 변경)"}]
+            continue
+        saved = min(now, pd.Timestamp(p.stat().st_mtime, unit="s", tz="UTC").tz_convert("Asia/Seoul").tz_localize(None).normalize())
+        lag = pd.to_timedelta(d.freq.map({"W": 9, "M": 10}), unit="D")
+        got.append(d[pd.to_datetime(d.end) + lag <= saved])
+    d = pd.concat(got, ignore_index=True) if got else pd.DataFrame()
     if d.empty:
         return pd.DataFrame(columns=["series", "day", "value", "extra"]), bad
-    now = pd.Timestamp.now(tz="Asia/Seoul").tz_localize(None).normalize()
-    end = pd.to_datetime(d.end)
-    d = d[end < now]  # 끝나지 않은 달·주의 중간 평균은 넣지 않는다
-    return pd.DataFrame({"series": d.species + "|" + d.grade + "|" + d.part + "|" + d.freq, "day": d.start.astype(str), "value": d.won.astype(float), "extra": np.nan}), bad
+    out = pd.DataFrame({"series": d.species + "|" + d.grade + "|" + d.part + "|" + d.freq, "day": d.start.astype(str), "value": d.won.astype(float), "extra": np.nan}).drop_duplicates(["series", "day"], keep="last")
+    if known is not None and len(known):
+        ref = out.series.map(known.groupby("series").value.apply(lambda s: s.tail(26).median()))
+        odd = (np.log(out.value / ref).abs() > np.log(2)).to_numpy()
+        bad += [{"file": "", "why": f"아는 값에서 2배 넘게 벗어남: {r.series} {r.day} {r.value:g}"} for r in out[odd].itertuples()]
+        out = out[~odd]
+    return out.reset_index(drop=True), bad
 
 
 def parts_frame(d: pd.DataFrame, species: str = "pork", grade: str = "all") -> tuple[pd.DataFrame, pd.DataFrame]:

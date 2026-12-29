@@ -121,7 +121,7 @@ def value(g: pd.DataFrame, w: Path) -> pd.DataFrame:
                 x.loc[i] = yy[VOL[key]].reindex(e.date[i] - pd.Timedelta(days=VLAG))[x.columns].to_numpy()
         ok = x.notna().all(axis=1)
         e, x = e[ok].reset_index(drop=True), x[ok].reset_index(drop=True)
-        s = e.assign(a=(e.y - e.p).abs()).groupby("key").a.mean()
+        s = e[e.known < "2022-01-01"].assign(a=lambda d: (d.y - d.p).abs()).groupby("key").a.mean()
         size = e.key.map(s).to_numpy()
         z = ((e.y - e.p) / size).clip(-4, 4)
         dum = pd.get_dummies(e.key).to_numpy(float)
@@ -147,7 +147,7 @@ def value(g: pd.DataFrame, w: Path) -> pd.DataFrame:
 
 
 def volume_fc(g: pd.DataFrame) -> pd.DataFrame:
-    """여섯 시장 물량 합의 예측: 앞으로 7일과 다음 28일(영업일 평균). 최근 7일, 작년 같은 때, 작년 × 최근 전년비, 셋의 평균."""
+    """여섯 시장 물량 합의 예측: 앞으로 7일과 다음 28일(영업일 평균). 최근 7일, 작년 같은 때, 작년 × 최근 전년비, 셋의 평균. 물량은 12일 늦게 공개되므로 최근 값은 그만큼 앞의 것만 쓴다."""
     rows = []
     cal = pd.date_range("2019-07-01", g.date.max())
     for key, q in g.groupby("key"):
@@ -156,7 +156,7 @@ def volume_fc(g: pd.DataFrame) -> pd.DataFrame:
             for n in (7, 28):
                 m = np.log(kg.rolling(n, min_periods=max(3, n // 3)).mean())
                 m28 = np.log(kg.rolling(28, min_periods=9).mean())
-                f = pd.DataFrame({"y": m.shift(-n), "recent": m, "last_year": m.shift(364 - n), "ly_x_recent": m.shift(364 - n) + m28 - m28.shift(364)})
+                f = pd.DataFrame({"y": m.shift(-n), "recent": m.shift(VLAG), "last_year": m.shift(364 - n), "ly_x_recent": m.shift(364 - n) + (m28 - m28.shift(364)).shift(VLAG)})
                 f["mean3"] = f[["recent", "last_year", "ly_x_recent"]].mean(axis=1)
                 f = f[(f.index >= "2022-01-01") & (f.index <= cal[-1] - pd.Timedelta(days=n + VLAG)) & (f.index.day_of_week < 5)].dropna()
                 if len(f) > 300:

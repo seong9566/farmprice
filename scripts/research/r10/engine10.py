@@ -43,11 +43,11 @@ import score10 as C
 import series8 as S
 import sources10 as X
 from stale10 import DAYS, path
-from store10 import Ledger, Store
+from store10 import Ledger, Store, locked
 
 warnings.filterwarnings("ignore")
 KST = timezone(timedelta(hours=9))
-CODE = ("frame10.py", "model10.py", "score10.py", "risk10.py", "cut10.py", "stale10.py", "engine10.py", "live10.py")
+CODE = ("frame10.py", "model10.py", "score10.py", "risk10.py", "cut10.py", "stale10.py", "engine10.py", "live10.py", "sources10.py", "store10.py", "parts10.py", "cutcmp10.py", "direction10.py")
 OLD_OPS = {"onion": ("crops", "onion"), "clove": ("crops", "garlic"), "apple": ("fruit", "apple"), "pear": ("fruit", "pear"), "beef": ("livestock", "beef"), "pork": ("livestock", "pork")}
 VARIETY_MONTHS = {"apple": (8, 9, 10), "pear": (8,)}  # 운영 값의 품종이 후지·신고가 아닌 달
 RISK_T = ("d7", "d30", "m1")
@@ -55,6 +55,8 @@ KEEP = {(r.key, r.target_name): r.serve for r in pd.read_csv(HERE / "keep10.csv"
 FLAT = np.log(1.03)  # 이보다 적게 움직이면 보합
 WHY = {"최근 움직임": ("chg", "vs_ma", "vol30", "nobs60", "gap"), "지난 해들의 같은 시기": ("U", "N_gap", "L_gap", "norm_dev", "yoy", "in_season", "sin", "cos"), "이번 달 평균과의 차이·요일": ("mtd_gap", "dom", "dow"),
        "다른 품목의 움직임": ("cat_", "all_"), "등급·지역 가격 차이": ("mid_", "spread", "seoul"), "명절까지 남은 날": ("to_fest", "from_fest"), "도축 마릿수": ("heads",)}
+ALL_YEAR = ("onion", "clove", "beef", "pork")  # 한 해 내내 조사하는 주요 품목. 끊기면 언제나 '중단'
+STAPLE = {"양파", "깐마늘(국산)", "사과", "배"}  # 원천이 살아 있으면 꼭 있어야 할 품목
 MAX_GAP = 15  # 45일 예측까지 있으므로 30일 뒤를 말할 수 있는 가장 묵은 자료
 
 
@@ -66,7 +68,7 @@ def code_version() -> str:
     h = hashlib.sha256()
     for n in (*CODE, "choice10.csv", "keep10.csv"):
         h.update((HERE / n).read_bytes())
-    for p in (HERE.parent / "r8/frame8.py", HERE.parent / "r8/series8.py", HERE.parent / "r8/model8.py", HERE.parent / "r9/frame9.py", HERE.parent / "r9/model9.py"):
+    for p in (HERE.parent / "r8/frame8.py", HERE.parent / "r8/series8.py", HERE.parent / "r8/model8.py", HERE.parent / "r9/frame9.py", HERE.parent / "r9/model9.py", HERE.parent / "r9/cuts9.py"):
         h.update(p.read_bytes())
     return h.hexdigest()[:12]
 
@@ -76,6 +78,10 @@ def write(p: Path, text: str) -> None:
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(text, encoding="utf8")
     tmp.replace(p)
+
+
+def short(o) -> str:
+    return hashlib.sha256(json.dumps(o, ensure_ascii=False, sort_keys=True, default=str).encode()).hexdigest()[:8]
 
 
 def dump(o) -> str:
@@ -91,7 +97,9 @@ def reasons(b: M.Bundle, q: pd.DataFrame) -> list[list[str]]:
 
 
 class Engine:
-    def __init__(self, home: Path, now: datetime | None = None):
+    def __init__(self, home: Path, now: datetime | None = None, replay: bool = False):
+        """replay: 지난(또는 앞선) 날짜로 돌리는 되짚기·시험. 기록에 replay 표시가 남고 실전 성적에 들어가지 않는다."""
+        self.replay = replay
         self.home, self.now = home, now or datetime.now(KST)
         self.today = pd.Timestamp(self.now.date())
         self.stamp = self.now.isoformat(timespec="seconds")
@@ -99,6 +107,7 @@ class Engine:
         self.forecasts, self.scores = Ledger(home / "ledger/forecasts.jsonl", "forecast_id"), Ledger(home / "ledger/scores.jsonl", "score_id")
         self.steps: list[dict] = []
         self.why: dict = {}
+        self.tail: list[pd.DataFrame] = []
 
     # ------------------------------------------------------------ 처음 설치
     def init(self, base: Path, history: Path | None) -> dict:
@@ -121,9 +130,10 @@ class Engine:
         if history:
             h = self.home / "history"
             h.mkdir(exist_ok=True)
-            for n in ("oos.parquet", "backtest_mape.csv", "old_band.csv", "tracks.csv"):
+            for n in ("oos.parquet", "backtest_mape.csv", "stale_ratio.csv", "old_band.csv", "tracks.csv"):
                 if (history / n).exists():
                     shutil.copy(history / n, h / n)
+            write(h / "SHA256.json", dump({f.name: sha(f) for f in sorted(h.iterdir()) if f.name in ("oos.parquet", "backtest_mape.csv", "stale_ratio.csv", "old_band.csv")}))
         (self.home / "inbox/parts").mkdir(parents=True, exist_ok=True)
         return {"kamis_files": len(list((b / "kamis").glob("*"))), "live_days": int((s.key == "pork").sum())}
 
@@ -132,6 +142,17 @@ class Engine:
         for n, h in json.loads((b / "SHA256.json").read_text()).items():
             if sha(b / n) != h:
                 raise RuntimeError(f"과거 원자료 {n}이 바뀌었다")
+        h = self.home / "history"
+        for n, v in (json.loads((h / "SHA256.json").read_text()) if (h / "SHA256.json").exists() else {}).items():
+            if not (h / n).exists() or sha(h / n) != v:
+                raise RuntimeError(f"과거 예측 파일 {n}이 바뀌었다")
+        cache, mark = self.home / "baseline_rows.parquet", self.home / "baseline_rows.sha256"
+        if cache.exists() and (not mark.exists() or mark.read_text() != sha(cache)):
+            cache.unlink()  # 원자료에서 다시 만든다
+        for led in (self.forecasts, self.scores):  # 기록 파일을 통째로 지우거나 짧게 바꿔 쓴 것
+            seen = self.store.db.execute("select max(cast(detail as integer)) from runs where step=?", (f"ledger:{led.path.name}",)).fetchone()[0] or 0
+            if len(led.rows()) < seen:
+                raise RuntimeError(f"{led.path.name}이 {seen}줄보다 짧아졌다")
 
     # ------------------------------------------------------------ 수집
     def collect(self, session=None, tries: int = 4, wait: float = 1.0) -> dict:
@@ -146,6 +167,12 @@ class Engine:
         for src, fallback in (("kamis", self.last_file_day()), ("auction", pd.read_parquet(self.home / "baseline/live.parquet", columns=["date"]).date.max().date())):
             seen = self.store.last_day(src)
             first[src] = (date.fromisoformat(seen) if seen else fallback) - timedelta(days=X.OVERLAP)
+        got = self.store.read("kamis")
+        if len(got):  # 원천 일부(부류 하나)만 비었던 구간을 메운다: 주요 품목 가운데 가장 뒤처진 날부터
+            name = got.series.str.split("|").str[1]
+            behind = got[name.isin(STAPLE)].groupby(name).day.max()
+            if len(behind):
+                first["kamis"] = max(min(first["kamis"], date.fromisoformat(behind.min()) - timedelta(days=3)), end - timedelta(days=90))
         jobs = {"kamis": lambda: X.kamis(session, key, first["kamis"], end, os.environ.get("FARMPRICE_KAMIS_URL", X.KAMIS_URL), tries, wait),
                 "auction": lambda: X.auction(session, key, first["auction"], end, os.environ.get("FARMPRICE_EKAPE_URL", X.EKAPE), tries, wait)}
         for src, fn in jobs.items():
@@ -155,12 +182,17 @@ class Engine:
                 d = fn()
                 bad = self.odd(src, d)
                 r = self.store.add(src, d[~bad], self.stamp)
-                out[src] = {"status": "ok" if len(d) else "empty", **r, "held_back": int(bad.sum()), "from": str(first[src]), "to": str(end)}
+                lack = [] if src == "auction" else sorted(STAPLE - set(d.series.str.split("|").str[1]))
+                if src == "auction":
+                    lack = sorted({"beef", "pork"} - set(d.series))
+                due = len(pd.bdate_range(first[src], end - timedelta(days=1))) >= 7  # 이만큼이면 연휴여도 조사일이 하루는 있다
+                out[src] = {"status": "ok" if not (due and lack) else "failed" if d.empty else "partial", **({"missing": lack, "error": "올 때가 된 자료가 없다"} if due and lack else {}), **r, "held_back": int(bad.sum()), "from": str(first[src]), "to": str(end)}
             except Exception as e:
-                out[src] = {"status": "schema_changed" if isinstance(e, X.SchemaChanged) else "failed", "error": f"{type(e).__name__}: {str(e)[:160]}"}
+                text = f"{type(e).__name__}: {str(e)[:160]}"
+                out[src] = {"status": "schema_changed" if isinstance(e, X.SchemaChanged) else "failed", "error": text.replace(key, "***") if key else text}
         try:
-            d, bad = X.parts(self.home / "inbox/parts")
-            out["parts"] = {"status": "ok" if len(d) else "empty", **self.store.add("parts", d, self.stamp), "unread": bad}
+            d, bad = X.parts(self.home / "inbox/parts", self.store.read("parts"), min(self.today, pd.Timestamp(datetime.now(KST).date())) if not self.replay else self.today)
+            out["parts"] = {"status": "failed" if bad else "ok" if len(d) else "empty", **self.store.add("parts", d, self.stamp), "unread": bad}
         except Exception as e:
             out["parts"] = {"status": "failed", "error": f"{type(e).__name__}: {str(e)[:160]}"}
         return out
@@ -179,7 +211,9 @@ class Engine:
         if len(old):
             m = old.groupby("series").value.apply(lambda s: s.tail(60).median())
             ref = d.series.map(m).fillna(ref)
-        bad = ((d.value / ref).pipe(np.log).abs() > np.log(5)) | (d.day > str(self.today.date()))
+        far = (d.value / ref).pipe(np.log)
+        keeps = (far.abs() > np.log(5)).groupby([d.series, np.sign(far)]).transform("sum") >= 2  # 이틀 넘게 이어지면 착오가 아니라 새 가격이다
+        bad = ((far.abs() > np.log(5)) & ~keeps) | (d.day > str(self.today.date()))
         if bad.any():
             write(self.home / f"reports/held_{src}_{self.today.date()}.csv", d[bad].to_csv(index=False))
         return bad
@@ -190,6 +224,7 @@ class Engine:
         cache = self.home / "baseline_rows.parquet"
         if not cache.exists():
             S.load(b / "kamis")[["sgg_cd", "item_nm", "vrty_nm", "grd_nm", "unit", "unit_sz", "date", "p"]].to_parquet(cache)
+            write(self.home / "baseline_rows.sha256", sha(cache))
         raw = pd.read_parquet(cache)
         new = self.store.read("kamis")
         if len(new):
@@ -231,7 +266,7 @@ class Engine:
             span = [d for d in pd.bdate_range(max(x.index[0], last - pd.Timedelta(days=28)), last) if d not in off]
             age = (self.today - last).days
             odd = recent > max(12 * usual, 0.35)
-            state = "비출하기" if age > 45 else "중단" if age > MAX_GAP else "이상값 확인" if odd else "묵음" if len(due) > 2 else "정상"
+            state = "비출하기" if age > 45 and key not in ALL_YEAR else "중단" if age > MAX_GAP else "급변 직후" if odd else "묵음" if len(due) > 2 else "정상"
             rows.append({"key": key, "observed_at": str(last.date()), "age_days": age, "missed_surveys": len(due), "missing_28d": len(span) - int(x.index.isin(span).sum()), "last_jump_pct": np.expm1(recent) * 100, "state": state})
         return pd.DataFrame(rows).set_index("key")
 
@@ -248,9 +283,12 @@ class Engine:
         """지금까지 공개된 정답으로 배운다. 검사를 지난 묶음만 ACTIVE가 된다."""
         s, m = self.series()
         f = self.frame(s, m)
-        ver = f"{self.today:%Y%m%d}-{code_version()[:6]}"
-        d = self.home / "models" / ver
-        d.mkdir(parents=True, exist_ok=True)
+        base = ver = f"{self.today:%Y%m%d}-{code_version()[:6]}"
+        while (self.home / "models" / ver).exists():  # 있는 묶음은 덮어쓰지 않는다
+            ver = f"{base}.{int(ver.split('.')[1]) + 1 if '.' in ver else 2}"
+        d = self.home / "models" / f"new-{ver}"
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
         info = {}
         old = self.history_oos()
         cut = pd.read_csv(self.home / "baseline/spike_cut.csv", index_col=0).cut.to_dict()
@@ -268,7 +306,9 @@ class Engine:
         problems = self.sane(d, f, targets)
         write(d / "manifest.json", dump({"version": ver, "made_at": self.stamp, "code": code_version(), "data_until": s.date.max().date(), "targets": info, "problems": problems, "files": {p.name: sha(p) for p in sorted(d.glob("*.joblib"))}}))
         if problems:
+            d.rename(self.home / "models" / f"rejected-{ver}")
             raise RuntimeError(f"새 묶음 {ver}이 검사에 걸려 쓰지 않는다: {problems}")
+        d.rename(self.home / "models" / ver)
         self.activate(ver, "train")
         return ver
 
@@ -318,12 +358,32 @@ class Engine:
         for n, h in man["files"].items():
             if sha(d / n) != h:
                 raise RuntimeError(f"모델 파일 {n}이 바뀌었다")
+        if pd.Timestamp(man["data_until"]) >= self.today:
+            raise RuntimeError(f"모델 {ver}은 발행일 뒤의 자료까지 배웠다. 이 날짜의 예측을 만들지 않는다")
         get = lambda p: joblib.load(p)
         return ver, {p.stem: get(p) for p in d.glob("[dam]*.joblib")}, {p.stem[5:]: get(p) for p in d.glob("risk_*.joblib")}
 
     def history_oos(self) -> pd.DataFrame | None:
-        p = self.home / "history/oos.parquet"
-        return pd.read_parquet(p) if p.exists() else None
+        """과거 표본 밖 예측 + 실전에서 날마다 쌓은 예측(범위와 무게를 앞으로도 새 정답으로 고친다)."""
+        p, q = self.home / "history/oos.parquet", self.home / "history/oos_live.csv"
+        if not p.exists():
+            return None
+        d = pd.read_parquet(p)
+        if q.exists():
+            n = pd.read_csv(q, parse_dates=["date"])
+            n = n[(n.date < self.today) & (n.date > d.date.max())].drop_duplicates(["key", "date", "target"], keep="first")
+            d = pd.concat([d, n[d.columns]], ignore_index=True)
+        return d
+
+    def keep_oos(self) -> int:
+        n = pd.concat(self.tail, ignore_index=True)
+        p = self.home / "history/oos_live.csv"
+        if p.exists():
+            old = pd.read_csv(p, usecols=["key", "date", "target"])
+            seen = set(zip(old.key, old.date, old.target))
+            n = n[[(k, d, t) not in seen for k, d, t in zip(n.key, n.date, n.target)]]
+        n.to_csv(p, mode="a", header=not p.exists(), index=False, float_format="%.6f")
+        return len(n)
 
     # ------------------------------------------------------------ 예측
     def predict(self, s: pd.DataFrame, meta: pd.DataFrame, st: pd.DataFrame) -> tuple[list[dict], dict]:
@@ -338,6 +398,7 @@ class Engine:
             tail = q[q.date == q.groupby("key").date.transform("max")].reset_index(drop=True)
             p = b.predict(tail)
             tail = tail.join(p)
+            self.tail.append(tail[["key", "cat", "date", "target", *M.EXPERTS, "grp"]].assign(date=tail.date.dt.strftime("%Y-%m-%d")))
             tail["c10"] = tail[list(M.EXPERTS)].mean(axis=1)
             tail["g10"] = np.where(tail.grp.notna(), (tail.c10 + tail.grp) / 2, tail.c10)
             tail["p10"] = tail.c10
@@ -392,6 +453,16 @@ class Engine:
             out.setdefault((r.series, r.target_name), {})[r.model] = (r.price, r.observed_at)
         return out
 
+    def past(self) -> dict:
+        p = self.home / "history/backtest_mape.csv"
+        return pd.read_csv(p).set_index(["series", "target_name"]).mape.to_dict() if p.exists() else {}
+
+    def stale(self):
+        """자료가 묵은 날수만큼 과거 오차가 커진 배율(setup10이 2022~2026년 과거 시험에서 구한 가운데 값)."""
+        p = self.home / "history/stale_ratio.csv"
+        d = pd.read_csv(p).set_index(["target_name", "gap_days"]).ratio.to_dict() if p.exists() else {}
+        return lambda t, gap: float(d.get((t, min(gap, 15)), 1.0))
+
     def old_band(self) -> dict:
         p = self.home / "history/old_band.csv"
         if not p.exists():
@@ -411,19 +482,30 @@ class Engine:
 
     def rows(self, val, now, band, prob, st, meta, old, ver, s) -> tuple[list[dict], dict]:
         ko, unit = meta.set_index("key").ko, meta.set_index("key").unit
-        ops, out, skip = self.ops(), [], {}
+        try:
+            ops = self.ops()
+        except Exception as e:
+            ops = {}
+            self.steps.append({"step": "운영 예측 읽기", "status": "failed", "error": f"{type(e).__name__}: {str(e)[:120]}"})
+        out, skip = [], {}
         data = hashlib.sha256(pd.util.hash_pandas_object(s[["key", "date", "x"]].sort_values(["key", "date"]), index=False).to_numpy().tobytes()).hexdigest()[:12]
         code = code_version()
-        side, oldband = self.tracks(), self.old_band()
+        try:
+            side = self.tracks()
+        except Exception as e:  # 견줄 값이 상해도 예측은 낸다
+            side = {}
+            self.steps.append({"step": "바깥 모델 값", "status": "failed", "error": f"{type(e).__name__}: {str(e)[:120]}"})
+        oldband, past, ratio = self.old_band(), self.past(), self.stale()
+        web = short({f: sha(p) for f in ("crops", "fruit", "livestock") if (p := ROOT / f"web/data/{f}/forecast.csv").exists()})
         month = self.today.to_period("M")
         for key, v in val.items():
             q = st.loc[key]
-            if q.state in ("중단", "비출하기", "이상값 확인"):
+            if q.state in ("중단", "비출하기"):
                 skip[key] = q.state
                 continue
             x0, obs = now[key]
             gap = (self.today - obs).days
-            goal = {}
+            goal, real = {}, {}  # real: 월 예측이 실제로 몇 달 앞을 보는 모델인가(새 달 첫 조사 전에는 한 달 더 멀다)
             tracks = ("c10", "g10", "final") if key in ("beef", "pork") else ("c10", "final")
             arr = {m: np.array([[v[t][m] for t in DAYS]], float) for m in tracks}
             for t in ("d1", "d3", "d7", "d14", "d30"):
@@ -447,6 +529,7 @@ class Engine:
                     got = {m: v[ks[a]][m] + (v[ks[b]][m] - v[ks[a]][m]) * (j - a) / (b - a) for m in tracks}
                 else:
                     continue
+                real[t] = (ks[j], True) if j in ks else (near[0][1] and ks[near[0][1]], False)
                 g = month + k
                 goal[t] = (got, g.start_time, g.end_time.normalize())
             for t, (got, a, b) in goal.items():
@@ -454,6 +537,7 @@ class Engine:
                     continue
                 price = {m: float(np.exp(x0 + y)) for m, y in got.items()}
                 price["now"] = float(np.exp(x0))
+                eff, checked = real.get(t, (t, True))
                 name, final, used = C.NAME[t], price["final"], pool_name(key, t)
                 if key in OLD_OPS and t in ("m1", "m3", "m6"):
                     g = b.to_period("M")
@@ -473,9 +557,10 @@ class Engine:
                         final = price.get(pick if same else "last", price.get("ops", final))
                         used = pick if same else "last"
                 elif key in OLD_OPS or key == "bulb_daeseo":
-                    used = "g10" if key in ("beef", "pork") else used
+                    used = "g10" if key in ("beef", "pork") and used == "c10" else used
                 price["final10"] = final
                 price.pop("final", None)
+                price.setdefault(used, final)  # p10·season_half처럼 이름이 따로 없는 값
                 kept = KEEP.get((key, t))
                 if kept in price:
                     used = kept
@@ -487,20 +572,24 @@ class Engine:
                      "prices": {m: round(p, 1) for m, p in price.items()}, "final_model": used, "model_version": ver, "algorithm_version": code, "data_version": data}
                 if extra:
                     r["observed_by_model"] = {m: o for m, (_, o) in extra.items()}
-                if (key, name) in oldband and used != "g10" and t in ("m1", "m3", "m6"):  # 운영 값이 섞인 월 예측은 그 예측의 과거 오차로 만든 폭
+                if (key, name) in oldband and eff == t and used not in ("g10", "c10", "now") and t in ("m1", "m3", "m6"):  # 운영 값이 섞인 월 예측은 그 예측의 과거 오차로 만든 폭
                     r["interval"] = {lv: [round(served * float(np.exp(v)), 1) for v in oldband[key, name][lv]] for lv in R.LEVELS}
-                elif t in band and key in band[t].index:
-                    w = band[t].loc[key]
-                    mult = float(np.sqrt(max(1.0, (DAYS[t] + gap) / DAYS[t]))) if t in DAYS else 1.0  # 묵은 만큼 넓힌다
+                elif eff in band and key in band[eff].index:
+                    w = band[eff].loc[key]
+                    mult = float(np.sqrt(max(1.0, (DAYS[t] + gap) / DAYS[t]))) if t in DAYS else ratio(t, gap) if t in ("a7", "a30") else 1.0  # 묵은 만큼 넓힌다
                     if np.isfinite(w.lo80):
                         r["interval"] = {lv: [round(served * float(np.exp(w[f"lo{lv}"] * mult)), 1), round(served * float(np.exp(w[f"hi{lv}"] * mult)), 1)] for lv in R.LEVELS}
                 if "interval" in r:
                     r |= direction(r["interval"]["80"], price["now"])
-                if t in prob and key in prob[t].index:
-                    pr = prob[t].loc[key]
+                p0 = past.get((key, eff))
+                r["past_mape"] = round(p0 * ratio(t, gap), 2) if p0 is not None and checked and gap <= 10 else None  # 그 거리를 시험한 적이 없으면 비운다
+                r["accuracy_note"] = "과거 시험(2022-01~2026-11)" + ("" if eff == t else f", 새 달 자료가 아직 없어 '{L.LABEL[eff]}'의 오차") + (f", 자료가 {gap}일 묵은 만큼 늘려 잡음" if t in ("d1", "d3", "d7", "d14", "d30", "a7", "a30") and gap else "") if r["past_mape"] is not None else "이 거리는 시험하지 않음"
+                if eff in prob and key in prob[eff].index:
+                    pr = prob[eff].loc[key]
                     r["p_spike_up"], r["p_spike_down"], r["error_size"] = (round(float(pr[c]), 3) for c in ("p_up", "p_dn", "size"))
                 r["main_reasons"] = self.why.get((key, t), [])
-                r["forecast_id"] = f"r10:{self.today.date()}:{obs.date()}:{key}:{t}:{ver}:{data[:6]}"
+                r["ops_version"], r["recorded_at"], r["replay"] = web, datetime.now(KST).isoformat(timespec="seconds"), self.replay
+                r["forecast_id"] = f"r10:{self.today.date()}:{obs.date()}:{key}:{t}:{ver}:{short([r['prices'], r.get('interval')])}"  # 값이 그대로면 같은 id, 바뀌었으면 새 줄
                 out.append(r)
         return out, skip
 
@@ -533,17 +622,23 @@ class Engine:
         days = car.index[(car.index < self.today)]
         views = {"발행일 기준": self.today}  # 목표 기간은 발행일에서 센다(자료는 전날까지)
         d23 = days[(days.to_period("M") == m) & (days.day <= 23)]
-        if self.today.day > 23 and len(d23):
+        full = len(d23) and (d23[-1] >= pd.bdate_range(end=pd.Timestamp(m.year, m.month, 23), periods=1)[0] or self.today.day >= 28)
+        if self.today.day > 23 and full:  # 23일까지의 자료가 갖춰진 뒤에 한 번. 늦어도 28일에는 있는 자료로
             views["23일 기준"] = d23[-1]
-        if self.today == m.end_time.normalize():
-            views["말일 기준"] = days[-1]
+        last = m if self.today == m.end_time.normalize() else m - 1 if self.today.day <= 5 else None
+        if last is not None:  # 말일에 못 돌렸으면 다음 달 5일까지. 발행일은 실제 날짜 그대로 남는다
+            own = days[days.to_period("M") == last]
+            if len(own):
+                views["말일 기준"] = own[-1]
+        seen_ids = {r["forecast_id"] for r in self.forecasts.rows()}
         out = []
         marks = K.marks(car)
         g = K.frame(week, month, car, fc, marks.union(pd.DatetimeIndex(sorted(set(views.values())))))
         r = K.ecm(K.walk(g, first=str(min(views.values()).to_period("M"))), month, car)
         import cutcmp10 as Q
 
-        a9 = {b: Q.avg9(month, car[:v], fc.loc[:v, ["m0", "m1"]], b, extra=1) for b, v in ((23, views.get("23일 기준", days[-1])), (30, days[-1]))}
+        a9 = {n: Q.avg9(month, car[: min(v, days[-1])], fc.loc[: min(v, days[-1]), ["m0", "m1"]], 23 if n == "23일 기준" else 30, extra=1) for n, v in views.items()}
+        past, data = self.past(), short([sorted(zip(d.series, d.day, d.value)), str(car.index[-1]), float(car.iloc[-1])])
         ver = self.active()
         for name, day in views.items():
             q, seen = r[r.date == day], min(day, days[-1])
@@ -556,7 +651,7 @@ class Engine:
                     a, b = pd.Period(w.goal, "M").start_time, pd.Period(w.goal, "M").end_time.normalize()
                 price = {"now": w.last, "season": w.season, "mix": w.mix, "ecm": w.ecm, "final10": w.c10}
                 if w.target == "m1":
-                    z = a9[23 if name == "23일 기준" else 30]
+                    z = a9[name]
                     z = z[(z.part == w.part) & (z.target == w.goal)]
                     price["avg9"] = z.avg9.iat[0] if len(z) else np.nan
                 price = {k: round(float(np.exp(v)), 1) for k, v in price.items() if v is not None and np.isfinite(v)}
@@ -564,8 +659,8 @@ class Engine:
                     continue
                 out.append({"kind": "cut", "research_round": "R10", "series": f"pork_cut:{w.part}", "name": f"돼지 {w.part}", "unit": "원/kg", "price_stage": "부분육 도매가(다봄)", "basis": name, "target_name": w.target, "target_label": L.CUT_LABEL[w.target], "target_start": str(a.date()), "target_end": str(b.date()),
                             "issued_at": self.stamp, "observed_at": str(seen.date()), "data_age_days": (self.today - seen).days, "future_status": "순수 미래" if a > self.today else "일부 경과" if b >= self.today else "발행 전에 지난 기간", "scoreable_from": L.scoreable("cut_week" if w.target in K.SPAN else "cut_month", b), "current_price": price["now"], "prices": price, "final_model": "c10",
-                            "model_version": ver, "algorithm_version": code_version(), "parts_known_until": str((K.day_series(week.dropna(how="all").iloc[:, 0]).index[-1]).date()), "forecast_id": f"r10cut:{m if fixed else self.today.date()}:{seen.date()}:{name[:2]}:{w.part}:{w.target}:{w.goal}" + ("" if fixed else f":{ver}")})
-        return out
+                            "model_version": ver, "algorithm_version": code_version(), "data_version": data, "recorded_at": datetime.now(KST).isoformat(timespec="seconds"), "replay": self.replay, "past_mape": past.get((f"pork_cut:{w.part}|{name}", w.target)), "parts_known_until": str((K.day_series(week.dropna(how="all").iloc[:, 0]).index[-1]).date()), "forecast_id": f"r10cut:{day.to_period('M')}:{name[:2]}:{w.part}:{w.target}" if fixed else f"r10cut:{self.today.date()}:발행:{w.part}:{w.target}:{w.goal}:{ver}:{short(price)}"})
+        return [r for r in out if r["basis"] == "발행일 기준" or r["forecast_id"] not in seen_ids]
 
     # ------------------------------------------------------------ 하루 실행
     def step(self, name: str, fn):
@@ -580,17 +675,10 @@ class Engine:
             return None
 
     def run(self, session=None, offline: bool = False, docs: Path | None = None, tries: int = 4, wait: float = 1.0) -> int:
-        lock = self.home / "run.lock"
-        if lock.exists():
-            old = json.loads(lock.read_text())
-            alive = Path(f"/proc/{old['pid']}").exists() and old["pid"] != os.getpid()
-            if alive:
-                raise SystemExit(f"다른 실행이 돌고 있다(pid {old['pid']})")
-        lock.write_text(json.dumps({"pid": os.getpid(), "at": self.stamp}))
-        try:
+        if not self.replay and self.today.date() != datetime.now(KST).date():
+            raise SystemExit("오늘이 아닌 날짜는 되짚기(--replay)로만 돌린다. 실전 기록에 섞이지 않게 따로 만든 폴더를 쓴다")
+        with locked(self.home / "run.lock", wait=False):
             return self._run(session, offline, docs, tries, wait)
-        finally:
-            lock.unlink(missing_ok=True)
 
     def _run(self, session, offline, docs, tries, wait) -> int:
         self.step("과거 원자료 확인", self.check_baseline)
@@ -601,21 +689,31 @@ class Engine:
             return 1
         s, meta = built
         st = self.quality(s)
-        cur = self.active()
-        if cur is None or cur[:4] != str(self.today.year):  # 해가 바뀌면 다시 배운다(과거 시험과 같은 주기). 실패하면 쓰던 묶음으로 계속한다
+        led = self.step("기록 확인", self.forecasts.rows)
+        if led and led[-1]["issued_at"][:10] > str(self.today.date()):
+            raise SystemExit(f"마지막 기록({led[-1]['issued_at'][:10]})보다 이른 날짜로는 기록하지 않는다(시계 확인)")
+        if not self.trained_this_year():  # 해마다 한 번 다시 배운다(과거 시험과 같은 주기). 실패하면 쓰던 묶음으로 계속한다
             self.step("모델 갱신", self.train)
         res = self.step("예측", lambda: self.predict(s, meta, st))
         rows, skip = res if res else ([], {})
         cut = self.step("부분육 예측", lambda: self.cuts(s)) or []
         added = self.step("기록", lambda: self.forecasts.append([*rows, *cut]))
+        if rows:
+            self.step("예측 쌓기", self.keep_oos)
         scored = self.step("채점", lambda: L.score_all(self, s, docs))
         watch = self.step("감시", lambda: L.watch(self.home, self.scores, self.today)) or {}
         failed = [x for x in self.steps if x["status"] != "ok"]
-        src_bad = [k for k, v in got.items() if isinstance(v, dict) and v.get("status") in ("failed", "schema_changed")]
-        main = [k for k in OLD_OPS if k in st.index and st.state[k] in ("중단", "이상값 확인")]
+        src_bad = [k for k, v in got.items() if isinstance(v, dict) and v.get("status") in ("failed", "schema_changed", "partial")]
+        main = [k for k in OLD_OPS if k in st.index and st.state[k] == "중단"]
         code = 1 if not rows else 3 if (watch.get("worse") or main) else 2 if (failed or src_bad) else 0
-        self.finish(got, st, skip, {"recorded": added, "scored": scored}, [*rows, *cut], watch, code)
+        for led in (self.forecasts, self.scores):
+            self.step("줄 수 남기기", lambda led=led: self.store.log(self.stamp, f"ledger:{led.path.name}", "ok", len(led.rows()), self.stamp))
+        self.finish(got, st, skip, {"recorded": added, "scored": scored}, [*rows, *cut] if added is not None else [], watch, code)  # 기록하지 못한 예측은 내보내지 않는다
         return code
+
+    def trained_this_year(self) -> bool:
+        p = self.home / "models/HISTORY.jsonl"
+        return self.active() is not None and any(json.loads(x)["why"] == "train" and json.loads(x)["at"][:4] == str(self.today.year) for x in p.open(encoding="utf8"))
 
     def finish(self, got, st, skip, counts, rows, watch, code) -> None:
         day = str(self.today.date())
@@ -624,17 +722,19 @@ class Engine:
         if st is not None:
             write(self.home / f"reports/quality_{day}.csv", st.reset_index().to_csv(index=False))
         write(self.home / "service/status.json", dump(status))
-        if rows:  # 예측이 없으면 이전 출력을 지우지 않는다
-            keep = ("series", "name", "unit", "price_stage", "basis", "target_name", "target_label", "target_start", "target_end", "observed_at", "data_age_days", "data_state", "current_price", "interval", "p_up", "p_flat", "p_down", "p_spike_up", "p_spike_down", "error_size", "main_reasons", "final_model", "model_version")
-            p = self.home / "history/backtest_mape.csv"
-            past = pd.read_csv(p).set_index(["series", "target_name"]).mape.to_dict() if p.exists() else {}
-            out = [{**{k: r[k] for k in keep if k in r}, "predicted_price": r["prices"].get("serve", r["prices"]["final10"]), "past_mape": past.get((r["series"] + ("|" + r["basis"] if "basis" in r else ""), r["target_name"])), "live_scored": watch.get("scored", 0)} for r in rows]
-            write(self.home / "service/latest.json", dump({"issued_at": self.stamp, "forecasts": out}))
+        if rows:  # 만들지 못한 종류(도매가 또는 부분육)는 이전 출력을 그대로 둔다
+            keep = ("kind", "series", "name", "unit", "price_stage", "basis", "target_name", "target_label", "target_start", "target_end", "issued_at", "observed_at", "data_age_days", "data_state", "current_price", "interval", "p_up", "p_flat", "p_down", "p_spike_up", "p_spike_down", "error_size", "main_reasons", "past_mape", "accuracy_note", "final_model", "model_version", "forecast_id")
+            out = [{**{k: r[k] for k in keep if k in r}, "predicted_price": r["prices"].get("serve", r["prices"]["final10"])} for r in rows]
+            p, made = self.home / "service/latest.json", {(r["kind"], r.get("basis")) for r in out}
+            if p.exists():
+                out += [r for r in json.loads(p.read_text())["forecasts"] if (r["kind"], r.get("basis")) not in made and r["target_end"] >= day]
+            write(p, dump({"issued_at": self.stamp, "live_scored": watch.get("scored", 0), "forecasts": out}))
             t = pd.DataFrame(out)
             if "interval" in t:
                 t["low80"], t["high80"] = t.interval.map(lambda v: v["80"][0] if isinstance(v, dict) else None), t.interval.map(lambda v: v["80"][1] if isinstance(v, dict) else None)
                 t = t.drop(columns="interval")
-            t["main_reasons"] = [" / ".join(v) if isinstance(v, list) else "" for v in t.get("main_reasons", [""] * len(t))]
+            if "main_reasons" in t:
+                t["main_reasons"] = [" / ".join(v) if isinstance(v, list) else "" for v in t.main_reasons]
             write(self.home / "service/latest.csv", t.to_csv(index=False))
 
 
@@ -666,10 +766,14 @@ if __name__ == "__main__":
     ap.add_argument("--history", type=Path)
     ap.add_argument("--today", help="이 날짜로 돌린다(되짚기·시험용). 기록에는 이 날짜가 발행일로 남는다")
     ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--replay", action="store_true", help="오늘이 아닌 날짜로 돌린다. 기록에 되짚기 표시가 남고 실전 성적에서 빠진다")
     ap.add_argument("--docs", type=Path, default=ROOT / "docs/research")
     a = ap.parse_args()
     now = datetime.fromisoformat(a.today).replace(hour=9, tzinfo=KST) if a.today else None
-    e = Engine(a.home, now)
+    e = Engine(a.home, now, a.replay)
+    if a.cmd in ("init", "train", "rollback"):
+        guard = locked(a.home / "run.lock", wait=False)
+        guard.__enter__()
     if a.cmd == "init":
         print(dump(e.init(a.baseline, a.history)))
     elif a.cmd == "train":

@@ -4,6 +4,7 @@
 
 사용자 여섯: 정육점, 음식점, 소매점(두 주 치를 미리 살지), 유통업체(30일 미리 사 둘지), 농산물 농가(30일 미뤄 팔지), 축산 농가(출하를 7일 미룰지).
 예측 규칙: 예상 변화가 비용보다 크면 행동. 신중한 규칙(sure): 50% 범위의 아래 끝까지 비용보다 클 때만 행동(과거 달의 분위수로 만든 범위).
+정육점의 돼지 부위는 두 가정(살 때 이번 주 값을 안다/모른다)을 나란히 싣는다.
 비교 상대: 예측을 쓰지 않는 규칙(그대로, 계절, 최근 평균보다 쌀 때, 늘 미리) 가운데 정답을 본 뒤 가장 나았던 것. 비용은 낮음(0.5배)·보통·높음(2배).
 유통업체와 농가의 30일 저장은 같은 식이라 한 번만 센다. 정육점은 돼지 다섯 부위의 주간 도매가로도 따로 센다(cut10의 월요일 예측).
 """
@@ -54,12 +55,16 @@ def cuts(w: Path, until: str) -> pd.DataFrame:
         for part, g in r.groupby("part"):
             g = g.sort_values("date")
             cur = now[part].reindex(g.date).to_numpy()  # 이번 주 실제 도매가(살 때 내는 값)
-            y, p = g.actual.to_numpy() - cur, g.c10.to_numpy() - g["last"].to_numpy()  # 예측은 아는 값에서 본 변화
-            ok = np.isfinite(y) & np.isfinite(p)
-            if ok.sum() < 80:
-                continue
-            q = pd.DataFrame({"date": g.date.to_numpy()[ok], "y": y[ok], "p": p[ok], "now": cur[ok], "season_full": (g.sea * 7 / 30.4).to_numpy()[ok], "ma30": (-g.mom).to_numpy()[ok], "lo50": p[ok] - 0.02})
-            rows.append({"user": "정육점(돼지 부위)", "decision": "한 주 치를 살지 두 주 치를 살지", "key": part, "ko": part, "cost_level": level, "cost_pct": cost * 100, **two(q, cost)})
+            y = g.actual.to_numpy() - cur
+            for user, base in (("정육점(돼지 부위)", cur), ("정육점(돼지 부위, 이번 주 값을 모를 때)", g["last"].to_numpy())):
+                p = g.c10.to_numpy() - base  # 앞: 살 때 이번 주 값을 안다. 뒤: 아는 것은 9일 지난 공표값뿐(이득은 이번 주 값에서 잰다)
+                ok = np.isfinite(y) & np.isfinite(p)
+                if ok.sum() < 80:
+                    continue
+                err = pd.Series((y - p)[ok]).shift(2).rolling(104, min_periods=26).quantile(0.25)  # 이미 결과가 나온 지난 주들의 25% 분위
+                lo = np.where(err.notna(), p[ok] + err.to_numpy(), -1.0)
+                q = pd.DataFrame({"date": g.date.to_numpy()[ok], "y": y[ok], "p": p[ok], "now": cur[ok], "season_full": g.sea.to_numpy()[ok], "ma30": (-g.mom).to_numpy()[ok], "lo50": lo})
+                rows.append({"user": user, "decision": "한 주 치를 살지 두 주 치를 살지", "key": part, "ko": part, "cost_level": level, "cost_pct": cost * 100, **two(q, cost)})
     return pd.DataFrame(rows)
 
 

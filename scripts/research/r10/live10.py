@@ -44,13 +44,19 @@ def actual(x: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> tuple[float, str]:
 
 def records(engine, docs: Path | None) -> pd.DataFrame:
     """10차 기록과 1~9차 기록을 한 모양으로. prices는 모델 이름 → 예측 가격."""
-    rows = [{**{k: r.get(k) for k in ("kind", "forecast_id", "series", "target_name", "target_start", "target_end", "issued_at", "scoreable_from", "future_status", "model_version", "basis", "observed_at")}, "round": "R10", "prices": r["prices"], "current": r["current_price"]} for r in engine.forecasts.rows()]
+    rows = [{**{k: r.get(k) for k in ("kind", "forecast_id", "series", "target_name", "target_start", "target_end", "issued_at", "scoreable_from", "future_status", "model_version", "algorithm_version", "basis", "observed_at", "interval", "past_mape")}, "round": "R10(되짚기)" if r.get("replay") else "R10", "prices": r["prices"], "current": r["current_price"]} for r in engine.forecasts.rows()]
     if docs is not None:
         import live9
 
+        ver = {}  # 2~9차 원본에 적힌 모델 버전
+        for p in docs.glob("round*/*/forecasts.jsonl"):
+            for line in p.open(encoding="utf8"):
+                q = json.loads(line)
+                ver[q["forecast_id"]] = str(q.get("model_version") or "")
+
         for r in live9.old_records(docs).to_dict("records"):
             b = pd.Timestamp(r["end"])
-            rows.append({"kind": "price", "forecast_id": r["forecast_id"], "series": r["key"], "target_name": r["target"], "target_start": r["start"], "target_end": r["end"], "issued_at": r["issued_at"], "scoreable_from": scoreable("price", b), "future_status": r["status"], "model_version": r["version"] or "", "basis": None,
+            rows.append({"kind": "price", "forecast_id": r["forecast_id"], "series": r["key"], "target_name": r["target"], "target_start": r["start"], "target_end": r["end"], "issued_at": r["issued_at"], "scoreable_from": scoreable("price", b), "future_status": r["status"], "model_version": r["version"] or ver.get(r["forecast_id"], ""), "algorithm_version": "", "interval": None, "past_mape": None, "basis": None,
                          "observed_at": None, "round": r["round"], "prices": {r["model"]: r["predicted"]}, "current": r["current"]})
     return pd.DataFrame(rows)
 
@@ -87,8 +93,10 @@ def score_all(engine, s: pd.DataFrame, docs: Path | None) -> dict:
             continue
         rev = old["revision"] + 1 if old else 0
         ape = {m: round(abs(p / act - 1) * 100, 4) for m, p in {**r.prices, "now_kept": r.current}.items() if p}
-        new.append({"score_id": f"{r.forecast_id}#{rev}", "forecast_id": r.forecast_id, "revision": rev, "supersedes": f"{r.forecast_id}#{rev - 1}" if rev else None, "round": r.round, "model_version": r.model_version, "kind": r.kind, "series": r.series, "basis": r.basis, "target_name": r.target_name, "target_start": r.target_start, "target_end": r.target_end,
-                    "issued_at": r.issued_at, "future_status": r.future_status, "scoreable_from": r.scoreable_from, "scored_at": engine.stamp, "actual": round(float(act), 4), "ape": ape})
+        band = r.interval if isinstance(r.interval, dict) else {}
+        inside = {f"in{lv}": bool(v[0] <= act <= v[1]) for lv, v in band.items()}
+        new.append({"score_id": f"{r.forecast_id}#{rev}", "forecast_id": r.forecast_id, "revision": rev, "supersedes": f"{r.forecast_id}#{rev - 1}" if rev else None, "round": r.round, "model_version": r.model_version, "algorithm_version": r.algorithm_version, "kind": r.kind, "series": r.series, "basis": r.basis, "target_name": r.target_name, "target_start": r.target_start, "target_end": r.target_end,
+                    "issued_at": r.issued_at, "future_status": r.future_status, "scoreable_from": r.scoreable_from, "scored_at": engine.stamp, "actual": round(float(act), 4), "ape": ape, "past_mape": r.past_mape, **inside})
     n = engine.scores.append(new)
     summary(engine, pd.DataFrame(wait, columns=["round", "why"]), d)
     return {"records": len(d), "new_scores": n, "revised": sum(r["revision"] > 0 for r in new), "waiting": len(wait)}
@@ -102,15 +110,21 @@ def latest(scores) -> pd.DataFrame:
 
 
 def summary(engine, wait: pd.DataFrame, d: pd.DataFrame) -> pd.DataFrame:
-    """회차 × 모델 버전 × (순수 미래 / 일부 경과 / 지난 날)로 따로. 같은 목표 기간을 여러 번 예측한 것은 '서로 다른 목표 기간 수'로 함께 보인다."""
+    """회차 × 모델 버전 × 코드 버전 × 상태 × 기준 × 대상으로 따로. 같은 날 값이 고쳐져 두 번 낸 예측은 마지막 것만 센다.
+
+    같은 목표 기간을 여러 날 예측한 것은 '서로 다른 목표 기간 수'(distinct_targets)로 함께 보인다. 모델끼리 견줄 때는 scored가 같은지 본다."""
     z = latest(engine.scores)
     rows = []
     if len(z):
-        for (rnd, ver, st, kind), g in z.groupby(["round", "model_version", "future_status", "kind"], dropna=False):
+        z = z.assign(day=z.issued_at.str[:10], basis=z.basis.fillna(""), algorithm_version=z.algorithm_version.fillna(""))
+        ten = z["round"].str.startswith("R10")
+        z = pd.concat([z[~ten], z[ten].drop_duplicates(["round", "day", "series", "basis", "target_name"], keep="last")])
+        for (rnd, ver, code, st, kind, basis, target), g in z.groupby(["round", "model_version", "algorithm_version", "future_status", "kind", "basis", "target_name"], dropna=False):
             models = pd.DataFrame(list(g.ape), index=g.index)
+            cover = g.in80.dropna().astype(float) if "in80" in g else pd.Series(dtype=float)
             for m in models:
                 e = models[m].dropna()
-                rows.append({"round": rnd, "model_version": ver, "future_status": st, "kind": kind, "model": m, "scored": len(e), "distinct_targets": g.loc[e.index, ["series", "target_start", "target_end"]].drop_duplicates().shape[0], "mape": e.mean(), "revised": int((g.revision > 0).sum())})
+                rows.append({"round": rnd, "model_version": ver, "algorithm_version": code, "future_status": st, "kind": kind, "basis": basis, "target_name": target, "model": m, "scored": len(e), "distinct_targets": g.loc[e.index, ["series", "target_start", "target_end"]].drop_duplicates().shape[0], "mape": e.mean(), "in80_pct": cover.mean() * 100 if len(cover) else np.nan, "revised": int((g.revision > 0).sum())})
     t = pd.DataFrame(rows)
     out = engine.home / "reports"
     out.mkdir(exist_ok=True)
@@ -130,8 +144,10 @@ def watch(home: Path, scores, today: pd.Timestamp) -> dict:
     z = z[(z["round"] == "R10") & (z.future_status == "순수 미래") & (z.kind == "price")]
     if z.empty:
         return {"scored": 0, "worse": []}
-    b = pd.read_csv(base).set_index(["series", "target_name"]).mape
-    z = z.assign(e=[a.get("serve") for a in z.ape], m=z.target_end.str[:7], b=[b.get((s, t), np.nan) for s, t in zip(z.series, z.target_name)])
+    z = z.assign(e=[a.get("serve") for a in z.ape], m=z.target_end.str[:7], b=pd.to_numeric(z.past_mape))
     g = z.dropna(subset=["e", "b"]).groupby(["series", "target_name"]).agg(live=("e", "mean"), base=("b", "first"), months=("m", "nunique"), n=("e", "size")).reset_index()
+    q = z.dropna(subset=["in80"]) if "in80" in z else z.iloc[:0]
+    cover = q.assign(v=q.in80.astype(float)).groupby("target_name").agg(in80_pct=("v", lambda v: v.mean() * 100), months=("m", "nunique"), n=("v", "size")) if len(q) else pd.DataFrame(columns=["in80_pct", "months"])
+    off = cover[(cover.months >= LEAST_MONTHS) & ~cover.in80_pct.between(60, 95)]
     bad = g[(g.months >= LEAST_MONTHS) & (g.live > WORSE * g.base)]
-    return {"scored": len(z), "worse": json.loads(bad.round(2).to_json(orient="records"))}
+    return {"scored": len(z), "worse": json.loads(bad.round(2).to_json(orient="records")), "range_off": json.loads(off.round(1).reset_index().to_json(orient="records"))}

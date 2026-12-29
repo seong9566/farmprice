@@ -92,6 +92,10 @@ class Fake:
             return 401, "Unauthorized"
         if self.mode == "garbage":
             return 200, "<html>점검 중입니다"
+        if self.mode == "portal_error":
+            return 200, "<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>SERVICE ERROR</errMsg><returnAuthMsg>SERVICE_KEY_IS_NOT_REGISTERED_ERROR</returnAuthMsg><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>"
+        if self.mode == "empty":
+            return 200, json.dumps({"response": {"header": {"resultCode": "0"}, "body": {"totalCount": 0, "items": ""}}}) if path.startswith("/kamis") else "<response><header><resultCode>00</resultCode></header><body><items/><totalCount>0</totalCount></body></response>"
         if self.mode == "flaky" and self.calls % 3:
             return 500, "error"
         if path.startswith("/kamis"):
@@ -186,7 +190,7 @@ def api(monkeypatch):
 
 
 def go(home, day, **k):
-    e = E.Engine(home, at(day))
+    e = E.Engine(home, at(day), replay=True)
     code = e.run(tries=3, wait=0.0, **k)
     return code, json.loads((home / "service/status.json").read_text()), e
 
@@ -262,19 +266,21 @@ def test_retry_duplicates_holiday_and_wrong_unit(home, api):
     api.factor[("토마토", "20260506")] = 10  # 단위 착오
     code, st, e = go(home, "2026-05-07")
     assert code == 0 and st["sources"]["kamis"]["held_back"] == 10  # 5개 도시 × 두 등급
+    code, st, e = go(home, "2026-05-08")
+    assert st["sources"]["kamis"]["held_back"] == 10  # 하루짜리 착오는 계속 막힌다
     q = pd.read_csv(home / "reports/quality_2026-05-07.csv").set_index("key")
     assert q.missed_surveys["onion"] == 0 and q.state["onion"] == "정상"  # 5월 5일 공휴일은 누락이 아니다
     assert q.observed_at["tomato"] == "2026-05-04"
 
 
 def test_first_day_of_month_and_basis_recorded_once(home, api):
-    """24일부터 말일까지 날마다 돌려도 23일 기준은 한 번만, 새 달 첫날에는 목표가 그 달에서 센 다음 달."""
-    go(home, "2026-04-24")
+    """날마다 돌려도 23일 기준과 말일 기준은 달마다 한 번만, 새 달 첫날에는 목표가 그 달에서 센 다음 달."""
     go(home, "2026-04-28")
+    go(home, "2026-04-30")
     code, st, e = go(home, "2026-05-01")
     assert code == 0, st["steps"]
     r = [x for x in e.forecasts.rows() if x["kind"] == "cut" and x["target_name"] == "m1" and x["series"].endswith("삼겹살")]
-    assert [(x["basis"], x["target_start"]) for x in r] == [("발행일 기준", "2026-05-01"), ("23일 기준", "2026-05-01"), ("발행일 기준", "2026-05-01"), ("발행일 기준", "2026-06-01")]
+    assert [(x["basis"], x["target_start"]) for x in r] == [("발행일 기준", "2026-05-01"), ("23일 기준", "2026-05-01"), ("발행일 기준", "2026-05-01"), ("말일 기준", "2026-05-01"), ("발행일 기준", "2026-06-01")]
 
 
 def test_one_source_down_keeps_the_other(home, api):
@@ -288,6 +294,73 @@ def test_no_key_and_stopped_series(home, api, monkeypatch):
     code, st, e = go(home, "2026-05-20")  # 26일 묵음 → 말하지 않는다
     assert code == 1 and "onion" in st["skipped"] or not [x for x in e.forecasts.rows() if x["kind"] == "price"]
     assert api.calls == 0
+
+
+def test_empty_or_http_200_error_is_not_normal(home, api):
+    """원천이 빈 목록이나 HTTP 200 오류 글을 주면 '정상'이 아니다."""
+    api.mode = "empty"
+    code, st, _ = go(home, "2026-04-30")
+    assert code == 2 and st["sources"]["kamis"]["status"] == st["sources"]["auction"]["status"] == "failed"
+    api.mode = "portal_error"
+    code, st, _ = go(home, "2026-05-01")
+    assert code == 2 and "SERVICE_KEY" in st["sources"]["auction"]["error"] and "secret-key-for-test" not in json.dumps(st)
+
+
+def test_comma_and_renamed_fields():
+    row = {"exmn_ymd": "20260504", "sgg_cd": "1101", "item_nm": "양파", "vrty_nm": "양파", "grd_nm": "상품", "unit": "kg", "unit_sz": "15", "exmn_dd_avg_prc": "22,300"}
+    assert X.kamis_rows(pd.DataFrame([row])).value.tolist() == [22300]
+    with pytest.raises(X.SchemaChanged):
+        X.kamis_rows(pd.DataFrame([{**row, "exmn_dd_avg_prc": "조사 없음"}]))
+    for bad in ({"gradeNm": "등외 제외", "CTotAmt": "1", "CTotCnt": "1"}, {"gradeNm": "등외제외", "avg": "1"}):
+        with pytest.raises(X.SchemaChanged):
+            X.auction_rows([{**bad, "auctYmd": "20260504", "_item": "beef"}])
+
+
+def test_two_runs_cannot_overlap(home):
+    with store10.locked(home / "run.lock", wait=False), pytest.raises(SystemExit, match="다른 실행"):
+        E.Engine(home, at("2026-04-30"), replay=True).run()
+    with pytest.raises(SystemExit, match="되짚기"):  # 지난 날짜의 예측이 실전 기록에 섞이지 않는다
+        E.Engine(home, at("2026-04-30")).run()
+
+
+def test_month_start_uses_the_range_of_the_real_distance(home, api):
+    """새 달 첫 조사값이 오기 전의 '이번 달 평균'은 한 달 앞 예측이다. 범위와 과거 오차도 그 거리의 것을 쓴다."""
+    _, _, e = go(home, "2026-04-30")
+    apr = {(x["series"], x["target_name"]): x for x in e.forecasts.rows()}
+    _, _, e = go(home, "2026-05-01")
+    may = {(x["series"], x["target_name"]): x for x in e.forecasts.rows() if x["issued_at"].startswith("2026-05-01")}
+    width = lambda r: np.log(r["interval"]["80"][1] / r["interval"]["80"][0])
+    a, b = apr["tomato", "m1"], may["tomato", "m0"]
+    assert a["target_start"] == b["target_start"] == "2026-05-01" and width(b) == pytest.approx(width(a), rel=0.15)
+    assert "다음 달" in b["accuracy_note"] or b["past_mape"] is None
+
+
+def test_changed_item_does_not_duplicate_others_and_service_matches_ledger(home, api):
+    _, _, e = go(home, "2026-04-30")
+    n = len(e.forecasts.rows())
+    api.factor[("토마토", "20260429")] = 1.02
+    _, st, e = go(home, "2026-04-30")
+    again = [x for x in e.forecasts.rows() if x["round"] == "R10"][n:] if "round" in e.forecasts.rows()[0] else e.forecasts.rows()[n:]
+    first = {(x["kind"], x["series"], x["target_name"], x.get("basis")): (x["prices"], x.get("interval")) for x in e.forecasts.rows()[:n]}
+    assert 0 < len(again) < n  # 값이 바뀐 줄만 새로 남는다(부류 평균을 쓰는 이웃 품목 포함)
+    assert all((x["prices"], x.get("interval")) != first[x["kind"], x["series"], x["target_name"], x.get("basis")] for x in again)
+    led = {x["forecast_id"]: x["prices"]["serve"] if "serve" in x["prices"] else x["prices"]["final10"] for x in e.forecasts.rows()}
+    out = json.loads((home / "service/latest.json").read_text())["forecasts"]
+    assert out and all(led[x["forecast_id"]] == x["predicted_price"] for x in out)
+
+
+def test_saved_screen_rejects_unfinished_month_and_wrong_values(tmp_path):
+    page = "<table><tr><th>구분</th><th>안심</th><th>삼겹살</th></tr><tr><td>{}</td><td>{}</td><td>20,000</td></tr></table>"
+    known = pd.DataFrame({"series": ["pork|all|안심|M"] * 3, "value": [10000.0] * 3})
+    (tmp_path / "a.html").write_text(page.format("26년 04월", "10,100"), encoding="utf8")
+    os.utime(tmp_path / "a.html", (datetime(2026, 5, 3).timestamp(),) * 2)
+    d, bad = X.parts(tmp_path, known, pd.Timestamp("2026-05-20"))
+    assert d.empty and not bad  # 5월 3일에 저장한 4월 값은 중간 평균이다
+    (tmp_path / "b.HTM").write_text(page.format("26년 04월", "101,000"), encoding="utf8")
+    os.utime(tmp_path / "b.HTM", (datetime(2026, 5, 15).timestamp(),) * 2)
+    (tmp_path / "c.html").write_text(page.format("26년 13월", "1"), encoding="utf8")
+    d, bad = X.parts(tmp_path, known, pd.Timestamp("2026-05-20"))
+    assert d.series.tolist() == ["pork|all|삼겹살|M"] and len(bad) == 2
 
 
 def test_failed_prediction_keeps_previous_service_output(home, api, monkeypatch):
@@ -327,7 +400,7 @@ def test_interrupted_append_and_stale_lock_recover(home, api):
     (home / "run.lock").write_text(json.dumps({"pid": 999999999, "at": "?"}))
     code, _, e = go(home, "2026-05-01")
     assert (home / "ledger/forecasts.partial").exists()
-    assert code == 0 and len(e.forecasts.rows()) > n and not (home / "run.lock").exists()
+    assert code == 0 and len(e.forecasts.rows()) > n  # 죽은 실행이 남긴 잠금 파일은 막지 않는다
 
 
 def test_observations_cannot_be_changed(home):
@@ -352,6 +425,7 @@ def test_retrain_rollback_and_bad_bundle(home, api, monkeypatch):
     new = e.train()
     assert e.active() == new != old
     assert e.rollback() == old == E.Engine(home).active()
+    assert E.Engine(home, at("2026-05-11")).trained_this_year()  # 되돌린 뒤 다음 실행이 다시 배워 버리지 않는다
     late = E.Engine(home, at("2026-05-12"))
     monkeypatch.setattr(E.Engine, "sane", lambda *a: ["d7: 빈 값 50%"])
     with pytest.raises(RuntimeError, match="검사에 걸려"):
@@ -362,6 +436,10 @@ def test_retrain_rollback_and_bad_bundle(home, api, monkeypatch):
 def test_no_future_value_enters_a_forecast(home, api):
     """발행일 뒤의 값을 아무리 바꿔도 그날 만든 예측은 같다."""
     e = E.Engine(home, at("2026-03-10"))
+    man = home / "models" / e.active() / "manifest.json"
+    with pytest.raises(RuntimeError, match="뒤의 자료까지"):  # 그날 뒤까지 배운 모델은 거절한다
+        e.predict(*(z := e.series()), e.quality(z[0]))
+    man.write_text(json.dumps({**json.loads(man.read_text()), "data_until": "2026-03-09"}))  # 여기서는 입력 자료만 본다
     s, m = e.series()
     a = {(r["series"], r["target_name"]): r["prices"] for r in e.predict(s, m, e.quality(s))[0]}
     f = home / "baseline/live.parquet"
