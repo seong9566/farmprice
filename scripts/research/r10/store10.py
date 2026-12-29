@@ -82,7 +82,8 @@ class Ledger:
             if self.head.exists():
                 raise RuntimeError(f"{self.path.name}이 없어졌다(끝 기록은 남아 있음)")
             return []
-        out = [json.loads(x) for x in self.path.open(encoding="utf8") if x.strip()]
+        lines = self.path.read_text(encoding="utf8").split("\n")
+        out = [json.loads(x) for x in lines[:-1] if x.strip()]  # 줄바꿈 없이 끝난 마지막 토막은 쓰다가 끊긴 줄이다(append가 따로 옮긴다)
         prev = ""
         for i, r in enumerate(out):
             if r["prev_hash"] != prev or r["row_hash"] != digest(r):
@@ -98,6 +99,14 @@ class Ledger:
         old = self.rows()
         seen, prev, n = {r[self.id_key] for r in old}, old[-1]["row_hash"] if old else "", 0
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        if self.path.exists():
+            raw = self.path.read_bytes()
+            if raw and not raw.endswith(b"\n"):  # 쓰다가 끊긴 토막은 옆 파일에 남기고 잘라 낸다. 끝난 줄은 건드리지 않는다
+                keep = raw.rfind(b"\n") + 1
+                with self.path.with_suffix(".partial").open("ab") as h:
+                    h.write(raw[keep:] + b"\n")
+                with self.path.open("r+b") as h:
+                    h.truncate(keep)
         with self.path.open("a", encoding="utf8") as h:
             for r in new:
                 if r[self.id_key] in seen:

@@ -4,6 +4,7 @@
 
 관측값: 판매량(대형마트·체인슈퍼·조합마트, 표본이라 전체 수요가 아님. 2023-01부터 조합마트가 더해져 끊김), 한 번에 사는 양(패널), 음식점·대형마트 불변지수(통계청, 한국은행 ECOS).
 공개 지연: 판매·패널 한 달 반(달이 끝나고 45일 뒤부터 안다고 봄), 지수 두 달, 심리지수는 그달 말.
+쇠고기 판매 화면은 저장했지만 숫자가 돼지고기와 모두 같았다(화면 주소만 다르고 돼지고기 값이 나옴). 그래서 쇠고기 판매량은 쓰지 않는다.
 판매량은 그때의 가격에 대한 반응이기도 하므로 '가격과 따로 움직이는 수요'라고 부르지 않는다. 시험은 '그날까지 공개된 값이 다음 달 가격 오차를 줄이나'만 본다.
 """
 
@@ -52,7 +53,7 @@ def panel(f: Path) -> pd.DataFrame:
 def monthly(ek: Path, ecos: Path) -> pd.DataFrame:
     out = []
     add = lambda sp, name, s: out.append(pd.DataFrame({"species": sp, "name": name, "month": s.index, "value": s.to_numpy(float)}))
-    for sp, kind, code in (("beef", "cow", "4304"), ("beef_import", "cow", "4402"), ("pork", "pig", "4304"), ("pork_import", "pig", "4402")):
+    for sp, kind, code in (("pork", "pig", "4304"), ("pork_import", "pig", "4402")):
         s = sales(ek / "s", kind, code)
         if len(s):
             s = s.set_index("month")
