@@ -67,19 +67,20 @@ def simulate(s: State, p: Params, horizon: int, paths=300, farms=30, seed=11, sh
     trait = 1 + 0.5 * r.standard_normal((paths, farms))                 # 가격 기대에 민감한 정도(집마다 다름, 가정)
     late = np.zeros((paths, farms))                                     # 미룬 돼지(평년 한 달 치 대비)
     lp = np.full(paths, s.price)
-    u = np.full(paths, s.price - s.normal[0])
+    # 지금 가격 가운데 이번 달 수급(출하 여력·수입·재고 방출)이 설명하는 몫을 뺀 나머지만 '설명 안 되는 몫'으로 둔다(두 번 세지 않게)
+    plan0, norm0 = np.exp(s.coh[0]) * s.kill[0] * KG + np.exp(s.pipe[0]) * s.imports[0], s.kill[0] * KG + s.imports[0]
+    move0 = np.clip(0.25 * (s.stock - s.norm_stock * np.exp(np.clip(-p.stk_e * (s.price - s.normal[0]) * 4, -1, 1))), -0.3 * plan0, s.stock)
+    u = np.full(paths, s.price - s.normal[0] + p.flex * np.log((plan0 + move0) / norm0))
     stock = np.full(paths, s.stock * np.exp(k.get("stock", 0.0)))
     order = [np.full(paths, v) for v in s.pipe]
     rel, prev = np.full(paths, s.rel), np.full(paths, s.price)
     out = {n: np.zeros((paths, horizon)) for n in ("price", "kill", "imports", "stock", "use")}
     book, fix, pressure = 0.0, 0.0, np.zeros(paths)
     for t in range(1, horizon + 1):
-        ready = np.exp(s.coh[t] + k.get("herd", 0.0) + p.sig_kill * z(paths))[:, None] * np.ones((1, farms)) + late
+        ready = np.exp(s.coh[t] + k.get("herd", 0.0) + (k.get("herd_path", 0.0) if t >= 10 else 0.0) + p.sig_kill * z(paths))[:, None] * np.ones((1, farms)) + late
         look = 0.6 * (s.normal[min(t + 1, horizon)] - s.normal[t]) - (1 - p.rho) * (lp - s.normal[t - 1])          # 다음 달 예상 변화(적응 + 계절)
-        if k.get("ban", {}).get(t):
-            ready = ready * 1.0
-        want = -p.g_exp * trait * look[:, None] * 10 / 10 - p.g_mem * min(s.margin, 0) + k.get("ship", 0.0) + p.g_herd * pressure[:, None]
-        sell = np.clip(ready * np.exp(np.clip(want, -0.29, 0.2)), 0, ready * 1.0 + 0.0)
+        want = -p.g_exp * trait * look[:, None] - p.g_mem * min(s.margin, 0) + k.get("ship", 0.0) + p.g_herd * pressure[:, None]
+        sell = ready * np.exp(np.clip(want, -0.29, 0.0))
         if (want > 0).any():                                             # 앞당김: 다음 달 몫을 끌어 쓴다(음수 이월)
             sell = np.where(want > 0, ready * np.exp(np.clip(want, 0, 0.2)), sell)
         cut = k.get("standstill", {}).get(t, 0.0)
@@ -113,8 +114,8 @@ def simulate(s: State, p: Params, horizon: int, paths=300, farms=30, seed=11, sh
 
 
 @lru_cache
-def flex_rho(year: int) -> tuple[float, float]:
-    """그해 1월 1일까지: 로그 가격의 전년 대비 변화를 도축·수입의 전년 대비 변화로 설명한 계수와, 평년 차이의 지속성."""
+def flex_rho(year: int) -> tuple[float, float, float]:
+    """그해 1월 1일까지: 로그 가격의 전년 대비 변화를 도축·수입의 전년 대비 변화로 설명한 계수와, 평년 차이의 지속성, 한 달 충격의 크기."""
     d = H.pork_base()
     d = d[(d.index >= "2010-10") & (d.index < pd.Period(f"{year}-01", "M") - 1)]
     x = np.column_stack([np.log(d.kill / d.wd).diff(12), np.log(d.imports).diff(12), np.ones(len(d))])
@@ -126,13 +127,16 @@ def flex_rho(year: int) -> tuple[float, float]:
         n = ok.sum()
         f = (n * np.clip(-w[0], 0.2, 2.5) * 0.75 + 36 * 0.9) / (n + 36)
     dev = pd.Series([d.price.get(m) - H.norm(d.price, m, m - 1) for m in d.index], d.index).dropna()
-    r = np.polyfit(dev.iloc[:-1], dev.iloc[1:], 1)[0] if len(dev) > 24 else 0.85
-    return float(f), float(np.clip(r, 0.6, 0.97))
+    r, sig = 0.85, 0.075
+    if len(dev) > 24:
+        c = np.polyfit(dev.iloc[:-1], dev.iloc[1:], 1)
+        r, sig = c[0], float(np.std(dev.iloc[1:].to_numpy() - np.polyval(c, dev.iloc[:-1])))
+    return float(f), float(np.clip(r, 0.6, 0.97)), float(np.clip(sig, 0.04, 0.12))
 
 
 def state_at(o: pd.Timestamp, horizon=13) -> State:
     d, m = H.pork_base(), o.to_period("M")
-    s = pd.read_parquet(D.W / "r10start/baseline/series8.parquet") if False else _daily()
+    s = _daily()
     x = s[:o]
     now = float(np.log(np.exp(x[x.index > x.index[-1] - pd.Timedelta(days=7)]).mean()))
     L = m - 1
@@ -167,8 +171,8 @@ def _daily() -> pd.Series:
 
 
 def params_at(o) -> Params:
-    f, r = flex_rho(o.year)
-    return Params(flex=f, rho=r)
+    f, r, sig = flex_rho(o.year)
+    return Params(flex=f, rho=r, sig=sig)
 
 
 def features(o) -> dict:

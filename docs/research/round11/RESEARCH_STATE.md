@@ -1,11 +1,35 @@
 # 11차 연구 상태
 
-갱신: 2026-12-29. 계획: [RESEARCH_PLAN_R11.md](RESEARCH_PLAN_R11.md). 코드: `scripts/research/r11/`. 작업 폴더: `FARMPRICE_W`(기본 /home/user/w). 원자료와 중간 결과는 프로젝트 파일 `data/raw/{krei_behavior,r11_newdata}`, `data/processed/research-r11/`.
+행동과 가상 시장으로 농축산물 가격을 예측할 수 있는지 본 연구입니다. 기준과 가설은 [RESEARCH_PLAN_R11.md](RESEARCH_PLAN_R11.md), 결과는 [종합 보고서](FARMPRICE_R11_COMPREHENSIVE_REPORT.md)에 있습니다.
 
-## 한 일
-- 문헌 87편, 월보에서 행동 기록 추출(양파 167호, 돼지 137호), 새 자료 찾기.
-- 가상 시장: onion11·onionfc11(양파), pork11(돼지). 행동 예측 behav11, 면적 area11, 부위 cut11, 다른 품목 others11, 연간 ann11, 급등락 spike11, 가설 hypo11, 요소 빼기 ablate11.
-- 개발 기간 시험과 계획 고정.
+## 지금 상태
 
-## 다음
-- 대표 기간 채점 → 감사 → 보고서.
+- 가설 H1~H4는 탈락했고, H5(면적)는 마늘만 14.7% 나아져 목표에 조금 못 미쳤습니다. **공식 가격 예측은 10차 그대로**입니다. 가상 시장은 조건을 바꿔 보는 도구로만 남깁니다.
+- 서비스 배포, 예약 등록, 운영 코드 변경은 하지 않았습니다.
+- 결과 파일은 프로젝트 파일 `data/processed/research-r11/`에 있습니다. 협회와 다봄 원값이 든 것은 저장소에 넣지 않습니다.
+
+## 이어서 할 때
+
+1. 2027-01-03 뒤 `live11.py score`로 10차 기록을, 2027-02-05 뒤 11차 기록(다음 달)을 채점합니다.
+2. 10차 엔진의 학습 규칙을 `parity11.ready`로 바꾸는 일은 운영 변경이라 현성의 승인이 필요합니다.
+3. 새 자료가 없으면 같은 가격 자료로 모델이나 에이전트 수만 바꾸는 시험은 되풀이하지 않습니다.
+
+## 코드(scripts/research/r11)
+
+| 파일 | 하는 일 |
+|---|---|
+| data11 | 자료 읽기(알려진 날 기준) |
+| onion11, onionfc11 | 양파 가상 시장, 그날 상태 만들기 |
+| pork11 | 돼지 가상 시장 |
+| resid11, others11, choice11.csv | 모델 A~F, 다른 품목, 개발 기간에 고른 것 |
+| cut11 | 돼지 부위별 |
+| behav11, area11, hypo11 | 행동 예측, 면적 결정, 행동경제 가설 |
+| head11, targets11 | 대표 기간 채점, 목표표 |
+| ann11, spike11, ablate11 | 연간, 급등락, 하나씩 빼 보기 |
+| agents11 | 에이전트 방식 비교와 로컬 LLM |
+| match11, link11 | 가상-실제 일치도, 대체와 환율 |
+| scenario11, econ11 | 시나리오, 경제적 가치 |
+| parity11, live11 | 시험·실전 일치, 실전 채점과 기록 |
+| viz11, viz/ | 연구용 화면 |
+
+화면: `python scripts/research/r11/viz11.py --out 화면.html`. 시험: `pytest tests/test_research_r11.py`.

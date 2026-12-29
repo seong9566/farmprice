@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>양파·돼지 가상 시장 실험</title>
+<style>
+:root{color-scheme:light;--bg:#f6f6f5;--card:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e2;--grid:#eeeeec;--s1:#257de0;--s2:#f47230;--s3:#00b894;--band:#257de022;--soft:#eef4fc}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--grid:#262626;--s1:#338ced;--s2:#e76624;--s3:#00a888;--band:#338ced33;--soft:#17263a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#333;--grid:#262626;--s1:#338ced;--s2:#e76624;--s3:#00a888;--band:#338ced33;--soft:#17263a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+h1{font-size:24px;margin:0 0 4px;letter-spacing:-.02em}
+h2{font-size:16px;margin:0 0 10px}
+p{margin:0}
+.lead{color:var(--ink2);max-width:760px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:20px 0 14px}
+.bar label,.sl{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink2)}
+select,button,input{font:inherit;color:inherit}
+select,button{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 12px;color:var(--ink)}
+button{cursor:pointer}
+button.main{background:var(--s1);border-color:var(--s1);color:#fff;font-weight:600;min-width:84px}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.cols{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px;align-items:start}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;min-width:0}
+.sl{margin-top:12px}
+.sl span{display:flex;justify-content:space-between}
+.sl b{color:var(--ink);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--s1);height:24px;margin:0}
+.basis{font-size:13px;color:var(--ink2);margin-top:10px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px;align-items:baseline}
+.big{font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.sub{font-size:13px;color:var(--ink2)}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--ink2);margin:8px 0 2px}
+.leg i{display:inline-block;width:16px;height:0;border-top:2px solid;vertical-align:middle;margin-right:6px}
+.leg i.dot{width:9px;height:9px;border:0;border-radius:50%}
+.leg i.dash{border-top-style:dashed}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--ink2);font-size:12px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.act{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:0 18px}
+.act div{padding:10px 0;border-top:1px solid var(--line)}
+.act strong{font-weight:600}
+.act p{font-size:14px}
+.tag{white-space:nowrap;font-size:12px;color:var(--ink2);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:6px;font-weight:400}
+.firms{display:flex;gap:3px;align-items:end;height:64px;margin-top:10px}
+.firms i{flex:1;background:var(--s1);border-radius:3px 3px 0 0;min-height:1px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--ink2);font-weight:500}
+.tip{position:fixed;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;display:none;z-index:9;box-shadow:0 4px 14px #0002}
+.tip b{display:block}
+details summary{cursor:pointer;padding:4px 0}
+@media (max-width:900px){.cols,.two{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<main>
+<h1>양파·돼지 가상 시장 실험</h1>
+<p class="lead">농가, 저장업체, 수입업체, 소비자가 달마다 움직이는 계산을 이 화면에서 직접 돌립니다. 정해 둔 조건에서 무슨 일이 생기는지 보는 실험이며, 가격 예측이 아닙니다. 2022~2026년 시험에서 이 계산은 다음 달 가격을 기존 10차 모델보다 덜 정확하게 맞혔습니다.</p>
+
+<div class="bar">
+<label>품목<select id="item"><option value="onion">양파</option><option value="pork">돼지</option><option disabled>배추, 한우, 마늘, 사과, 배는 가상 시장이 없음</option></select></label>
+<label>시작 시점<select id="start"></select></label>
+<label>기간<select id="len"><option value="6">6개월</option><option value="12" selected>12개월</option><option value="18">18개월</option></select></label>
+<label>속도<select id="speed"><option value="900">느리게</option><option value="450" selected>보통</option><option value="150">빠르게</option></select></label>
+<button class="main" id="run">실행</button><button id="stop">멈춤</button><button id="reset">초기화</button>
+</div>
+
+<div class="cols">
+<section class="card" aria-label="조건">
+<h2>조건 바꾸기</h2>
+<label class="sl">준비된 시나리오<select id="scen"></select></label>
+<div id="sliders"></div>
+<p class="basis" id="basis"></p>
+<p style="margin-top:14px"><button id="pin" style="width:100%">비교표에 담기</button></p>
+</section>
+
+<div class="stack">
+<section class="card">
+<div class="head"><h2 id="ptitle">가격</h2><span class="sub" id="when"></span></div>
+<div class="head"><span class="big" id="now"></span><span class="sub" id="versus"></span></div>
+<div class="leg" id="pleg"></div>
+<svg id="price" viewBox="0 0 860 300" role="img" aria-label="가상 시장 가격 그래프"></svg>
+</section>
+<section class="card"><h2>이달 참여자들이 한 일</h2><div class="act" id="act"></div>
+<p class="sub" id="ftitle" style="margin-top:12px"></p><div class="firms" id="firms" aria-hidden="true"></div></section>
+<div class="two">
+<section class="card"><h2 id="vtitle"></h2><div class="leg" id="vleg"></div><svg id="vol" viewBox="0 0 420 220" role="img" aria-label="물량 그래프"></svg></section>
+<section class="card"><h2>재고</h2><div class="leg" id="sleg"></div><svg id="stk" viewBox="0 0 420 220" role="img" aria-label="재고 그래프"></svg></section>
+</div>
+</div>
+</div>
+
+<div class="stack" style="margin-top:16px">
+<section class="card"><h2>시나리오 비교</h2><p class="sub">충격이 없는 기준선과의 차이입니다. 일어날 확률은 매기지 않았습니다.</p><div class="scroll"><table id="cmp"></table></div></section>
+<section class="card"><h2>10차 모델과 11차 가상 시장의 정확도</h2><p class="sub">2022년 1월부터 2026년 11월까지의 평균 오차율(%). 낮을수록 정확합니다. 과거 시험이며 실전 성적이 아닙니다.</p><div class="scroll"><table id="score"></table></div></section>
+<section class="card"><details><summary>달마다의 값 보기</summary><div class="scroll"><table id="tbl"></table></div></details>
+<details><summary>무엇이 관측이고 무엇이 가정인가</summary><div class="scroll"><table id="src"></table></div></details>
+<p style="margin-top:12px"><button id="csv">결과 내려받기(CSV)</button> <button id="json">설정과 결과(JSON)</button></p></section>
+</div>
+</main>
+<div class="tip" id="tip"></div>
+<script type="module">
+/*ENGINE*/
+const DATA = /*DATA*/null;
+const $ = (i) => document.getElementById(i), won = (v) => Math.round(v).toLocaleString("ko-KR"), sg = (v, d = 1) => (Math.abs(v) < 0.5 * 10 ** -d ? "0" : (v > 0 ? "+" : "−") + Math.abs(v).toFixed(d));
+const PATHS = 400, FIRMS = 20;
+const SL = {
+  onion: [["fx", "환율", -20, 20, "%"], ["q", "생산량(다음 수확)", -30, 30, "%"], ["stock", "저장 재고", -50, 50, "%"], ["imp", "수입량", -70, 150, "%"], ["dem", "소비", -15, 15, "%"], ["rel", "저장업체 출고 시기", -10, 10, "단계"]],
+  pork: [["fx", "환율", -20, 20, "%"], ["q", "출하(생산량)", -30, 30, "%"], ["stock", "저장 재고", -50, 50, "%"], ["imp", "수입량", -50, 60, "%"], ["dem", "소비", -15, 15, "%"], ["rel", "첫 달 출하 막힘", 0, 40, "%"]],
+};
+const SRC = {
+  onion: [["현재 가격, 평년 가격", "관측", "aT 도매가"], ["생산량, 재배면적", "관측", "통계청. 다음 수확은 월보 전망이나 평년"], ["저장업체 입고, 출고, 재고", "관측", "농업관측 월보의 조사값(반올림)"], ["수입량", "관측", "관세청"], ["생산량이 값에 주는 크기", "추정", "1980년부터의 생산량과 값으로 회귀"], ["출고를 앞당기거나 늦추는 정도", "추정", "월보의 출고율로 회귀"], ["저장업체 20곳의 원가 차이", "가정", "업체별 자료가 없음"], ["농가 직접 출하의 달별 몫", "가정", "조생종과 중만생종 수확 시기"], ["수입업체의 반응 크기", "가정", "0.6"]],
+  pork: [["경락가, 도축", "관측", "축산물품질평가원"], ["수입량", "관측", "협회 통계(반올림)"], ["재고", "관측", "협회 통계(반올림, 두 달 늦음)"], ["새끼돼지 수", "관측", "가축동향조사"], ["물량이 값에 주는 크기", "추정", "2010년부터의 자료로 회귀"], ["사료값에 모돈이 반응하는 크기", "추정", "통계적으로 불확실함"], ["농가마다 다른 성향", "가정", "농가별 자료가 없음"], ["미룰 수 있는 한도", "가정", "한 달 치의 25%"], ["수입업체와 유통업체의 반응 크기", "가정", "0.35와 0.25"]],
+};
+let item = "onion", start, H = 12, shock = {}, name = "직접 조정", res, base, t = 0, timer = null, pins = [], v = {};
+
+const med = (r, n) => r[n].slice(0, H).map((x) => quantile(x, 0.5));
+function sim(k) { const f = item === "onion" ? onion : pork; return f(start.state, start.params, DATA.horizon, PATHS, FIRMS, rng(11), k); }
+function fromSliders() {
+  const L = (x) => Math.log(1 + x / 100), k = {};
+  if (v.fx) k.cost_fx = L(v.fx) * 1.1;
+  if (v.q) k[item === "onion" ? "q_new" : "herd"] = L(v.q);
+  if (v.stock) k.stock = L(v.stock);
+  if (v.imp) k.imports = L(v.imp);
+  if (v.dem) k.demand = L(v.dem);
+  if (v.rel) { if (item === "onion") k.release = v.rel / 10; else k.standstill = { 1: v.rel / 100 }; }
+  return k;
+}
+function pack(r) {
+  const o = { price: med(r, "price").map(Math.exp), lo: r.price.slice(0, H).map((x) => Math.exp(quantile(x, 0.1))), hi: r.price.slice(0, H).map((x) => Math.exp(quantile(x, 0.9))), imports: med(r, "imports"), stock: med(r, "stock"), firms: r.firms, gap: r.ledger_gap };
+  if (item === "onion") { o.ship = med(r, "release"); o.fresh = med(r, "fresh"); o.gov = med(r, "gov"); o.use = o.ship.map((x, i) => x * 0.93 + o.fresh[i] + o.imports[i] + o.gov[i]); } else { o.ship = med(r, "kill"); o.use = med(r, "use"); }
+  return o;
+}
+function compute() { base = pack(sim({})); res = pack(sim(shock)); }
+const label = (i) => { const [y, m] = start.date.split("-").map(Number), n = y * 12 + m - 1 + i + 1; return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`; };
+
+function metrics(r) {
+  const d = r.price.map((p, i) => (p / base.price[i] - 1) * 100), i = d.reduce((b, x, j) => (Math.abs(x) > Math.abs(d[b]) ? j : b), 0), on = d.findIndex((x) => Math.abs(x) >= 1);
+  const after = d.findIndex((x, j) => j >= i && Math.abs(x) < Math.max(1, Math.abs(d[i]) / 4)), s = (a) => a.slice(0, 6).reduce((x, y) => x + y, 0);
+  const none = on < 0;
+  return { 최대변화: sg(d[i]) + "%", 금액: sg(r.price[i] - base.price[i], 0) + "원", 시기: none ? "-" : label(i), 시작: none ? "1% 미만" : `${on + 1}달 뒤`, 지속: d.filter((x) => Math.abs(x) >= 1).length + "달", 회복: none ? "-" : after < 0 ? "기간 안에 안 됨" : `${after - i}달`, 최고: won(Math.max(...r.price)), 최저: won(Math.min(...r.price)), 소비: sg((s(r.use) / s(base.use) - 1) * 100) + "%", 출하: sg((s(r.ship) / s(base.ship) - 1) * 100) + "%", 재고: sg((r.stock[2] / base.stock[2] - 1) * 100) + "%", 수입: sg((s(r.imports) / s(base.imports) - 1) * 100) + "%" };
+}
+
+function chart(id, W, Ht, xs, series, o = {}) {
+  const el = $(id), L = 48, R = o.right ?? 10, T = 10, B = 24, all = series.flatMap((s) => (s.band ? [...s.lo, ...s.hi] : s.y)).filter((x) => x != null && isFinite(x));
+  let lo = o.zero ? 0 : Math.min(...all), hi = Math.max(...all); if (!o.zero) { const g = (hi - lo) * 0.08; lo = Math.max(0, lo - g); hi += g; } hi = hi || 1;
+  const raw = (hi - lo) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((x) => x * mag).find((x) => x >= raw), X = (i) => L + (i * (W - L - R)) / (xs.length - 1), Y = (x) => T + (1 - (x - lo) / (hi - lo)) * (Ht - T - B);
+  let h = ""; const fmt = o.fmt ?? won;
+  for (let g = Math.ceil(lo / step) * step; g <= hi; g += step) h += `<line x1="${L}" x2="${W - R}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/><text x="${L - 6}" y="${Y(g) + 4}" text-anchor="end">${fmt(g)}</text>`;
+  const every = Math.ceil(xs.length / (W / 75)); xs.forEach((x, i) => { if (i % every === 0) h += `<text x="${X(i)}" y="${Ht - 5}" text-anchor="middle">${x.slice(2).replace("-", ".")}</text>`; });
+  if (o.split != null) h += `<line x1="${X(o.split)}" x2="${X(o.split)}" y1="${T}" y2="${Ht - B}" stroke="var(--line)"/><text x="${X(o.split) + 5}" y="${T + 10}">시작</text>`;
+  for (const s of series) {
+    if (s.band) { const p = xs.map((_, i) => i).filter((i) => s.lo[i] != null); if (p.length > 1) h += `<path fill="var(--band)" d="M${p.map((i) => `${X(i)},${Y(s.hi[i])}`).join("L")}L${p.reverse().map((i) => `${X(i)},${Y(s.lo[i])}`).join("L")}Z"/>`; continue; }
+    if (s.dots) { s.y.forEach((y, i) => { if (y != null) h += `<circle cx="${X(i)}" cy="${Y(y)}" r="5" fill="${s.c}" stroke="var(--card)" stroke-width="2"/>`; }); continue; }
+    let d = "", pen = false; s.y.forEach((y, i) => { if (y == null) { pen = false; return; } d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(y).toFixed(1)}`; pen = true; }); h += `<path d="${d}" fill="none" stroke="${s.c}" stroke-width="2" stroke-linejoin="round" ${s.dash ? 'stroke-dasharray="5 4"' : ""}/>`;
+  }
+  h += `<line class="x" y1="${T}" y2="${Ht - B}" stroke="var(--ink2)" visibility="hidden"/><rect x="${L}" y="0" width="${W - L - R}" height="${Ht}" fill="transparent"/>`;
+  el.innerHTML = h; const line = el.querySelector(".x"), rect = el.querySelector("rect");
+  rect.onpointermove = (e) => { const b = el.getBoundingClientRect(), i = Math.max(0, Math.min(xs.length - 1, Math.round((((e.clientX - b.left) / b.width) * W - L) / ((W - L - R) / (xs.length - 1))))); line.setAttribute("x1", X(i)); line.setAttribute("x2", X(i)); line.setAttribute("visibility", "visible"); const tip = $("tip"); tip.innerHTML = `<b>${xs[i]}</b>` + series.map((s) => (s.band ? (s.lo[i] == null ? "" : `${s.n} ${fmt(s.lo[i])}~${fmt(s.hi[i])}<br>`) : s.y[i] == null ? "" : `${s.n} ${fmt(s.y[i])}<br>`)).join(""); tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = e.clientY + 14 + "px"; };
+  rect.onpointerleave = () => { $("tip").style.display = "none"; line.setAttribute("visibility", "hidden"); };
+}
+const leg = (a) => a.map(([c, n, k]) => `<span><i class="${k ?? ""}" style="${k === "dot" ? "background" : "border-color"}:${c}"></i>${n}</span>`).join("");
+
+function draw() {
+  const P = start.past.length, xs = [...start.past.map((x) => x[0]), start.date.slice(0, 7), ...Array.from({ length: H }, (_, i) => label(i))], pad = (a) => [...Array(P).fill(null), Math.exp(start.state.price), ...a.map((x, i) => (i < t ? x : null))], has = start.actual.some((x) => x != null);
+  const real = [...start.past.map((x) => x[1]), Math.exp(start.state.price), ...start.actual.slice(0, H).map((x, i) => (i < t ? x : null))], r10 = [...Array(P + 1).fill(null), ...Array.from({ length: H }, (_, i) => (i < t ? start.r10[i + 1] ?? null : null))], moved = Object.keys(shock).length > 0;
+  const s = [{ n: "가상 80% 범위", band: 1, lo: pad(res.lo), hi: pad(res.hi) }]; if (moved) s.push({ n: "충격 없음", y: pad(base.price), c: "var(--ink2)", dash: 1 });
+  s.push({ n: "실제", y: real, c: "var(--s2)" }, { n: "가상", y: pad(res.price), c: "var(--s1)" }); if (r10.some((x) => x != null)) s.push({ n: "10차 예측", y: r10, c: "var(--s3)", dots: 1 });
+  chart("price", 860, 300, xs, s, { split: P });
+  $("pleg").innerHTML = leg([["var(--s1)", "가상 시장 가운데값과 80% 범위"], ...(moved ? [["var(--ink2)", "충격 없음", "dash"]] : []), ["var(--s2)", has ? "실제 가격" : "실제 가격(시작 전)"], ...(Object.keys(start.r10).length ? [["var(--s3)", "10차 모델 예측(1, 3, 6달 뒤)", "dot"]] : [])]);
+  const i = Math.max(0, t - 1), u = item === "onion" ? "원/kg" : "원/kg(지육)"; $("ptitle").textContent = item === "onion" ? "양파 도매가" : "돼지 경락가"; $("when").textContent = t ? `${label(i)} · ${t}/${H}달째` : "실행을 누르면 한 달씩 움직입니다";
+  $("now").textContent = `${won(t ? res.price[i] : Math.exp(start.state.price))}${u}`; const act = start.actual[i]; $("versus").textContent = !t ? "시작 시점의 실제 값" : [moved ? `충격 없을 때보다 ${sg((res.price[i] / base.price[i] - 1) * 100)}%` : "", act ? `실제 ${won(act)}원, 차이 ${sg((res.price[i] / act - 1) * 100)}%` : ""].filter(Boolean).join(" · ");
+  const x2 = Array.from({ length: H }, (_, j) => label(j)), cut = (a, m = 1) => a.map((x, j) => (j < t ? x * m : null)), on = item === "onion", ns = on ? start.state.norm_intake : start.state.norm_stock;
+  $("vtitle").textContent = on ? "공급 물량(천 톤)" : "공급 물량(천 톤, 정육)";
+  const vol = on ? [["저장업체 출고", res.ship, "--s1", 1], ["농가 직접 출하", res.fresh, "--s2", 1], ["수입", res.imports, "--s3", 1]] : [["국내 출하", res.ship, "--s1", KG / 1000], ["소비", res.use, "--s2", 1 / 1000], ["수입", res.imports, "--s3", 1 / 1000]];
+  $("vleg").innerHTML = leg(vol.map(([n, , c]) => [`var(${c})`, n])); chart("vol", 420, 220, x2, vol.map(([n, y, c, m]) => ({ n, y: cut(y, m), c: `var(${c})` })).concat({ n: "", y: vol[0][1].map((x) => x * vol[0][3]), c: "transparent" }).filter((q) => q.n || !t), { zero: 1 });
+  $("sleg").innerHTML = leg([["var(--s1)", on ? "평년 입고량 = 100" : "평년 재고 = 100"], ...(moved ? [["var(--ink2)", "충격 없음", "dash"]] : [])]); chart("stk", 420, 220, x2, [...(moved ? [{ n: "충격 없음", y: cut(base.stock, 100 / ns), c: "var(--ink2)", dash: 1 }] : []), { n: "재고", y: t ? cut(res.stock, 100 / ns) : res.stock.map((x) => (x * 100) / ns), c: t ? "var(--s1)" : "transparent" }], { zero: 1 });
+  actors(i, on, ns); table(); compare();
+}
+function actors(i, on, ns) {
+  const pc = (a, b) => (b > 1e-9 ? sg((a / b - 1) * 100) + "%" : "0%"), prev = i ? res.price[i - 1] : Math.exp(start.state.price), dir = (res.price[i] / prev - 1) * 100, moved = Object.keys(shock).length > 0, vs = (a) => (moved ? `, 충격 없을 때보다 ${pc(res[a][i], base[a][i])}` : "");
+  const rows = !t ? [["대기", "", "실행을 누르세요."]] : on ? [
+    ["농가", "가정", res.fresh[i] > 0.5 ? `밭에서 바로 ${res.fresh[i].toFixed(0)}천 톤을 냈습니다${vs("fresh")}.` : "수확철이 아니라 직접 내는 물량이 없습니다."],
+    ["저장업체", "추정", res.ship[i] > 0.5 ? `창고에서 ${res.ship[i].toFixed(0)}천 톤을 냈습니다${vs("ship")}.` : "창고를 비우고 새 수확을 기다립니다."],
+    ["수입업체", "가정", `${res.imports[i].toFixed(1)}천 톤을 들여왔습니다${vs("imports")}.`],
+    ["소비자", "추정", `${res.use[i].toFixed(0)}천 톤을 사고, 값은 지난달보다 ${sg(dir)}% 움직였습니다.`],
+    ["정부", "가정", res.gov[i] > 0 ? `비축 물량 ${res.gov[i].toFixed(0)}천 톤을 풀었습니다.` : "개입하지 않았습니다."]] : [
+    ["농가", "추정", `${won(res.ship[i] / 1000)}천 마리를 냈습니다${vs("ship")}.`],
+    ["수입업체", "가정", `${(res.imports[i] / 1000).toFixed(0)}천 톤이 도착했습니다${vs("imports")}. 주문은 석 달 전에 했습니다.`],
+    ["유통업체", "가정", `재고를 평년의 ${((res.stock[i] / ns) * 100).toFixed(0)}%로 ${i && res.stock[i] > res.stock[i - 1] ? "늘렸습니다" : "줄였습니다"}.`],
+    ["소비자", "추정", `${(res.use[i] / 1000).toFixed(0)}천 톤을 사고, 값은 지난달보다 ${sg(dir)}% 움직였습니다.`],
+    ["정부", "가정", "개입하지 않았습니다."]];
+  $("act").innerHTML = rows.map(([a, b, c]) => `<div><strong>${a}</strong>${b ? `<span class="tag">반응 크기 ${b}</span>` : ""}<p>${c}</p></div>`).join("");
+  const f = res.firms[i], top = Math.max(...res.firms.slice(0, H).flat().map(Math.abs), 1e-9); $("ftitle").textContent = on ? "저장업체 20곳의 남은 재고(한 번의 가상 실행, 업체별 차이는 가정)" : "농가 20집이 미뤄 둔 돼지(한 번의 가상 실행, 집마다의 차이는 가정)";
+  $("firms").innerHTML = f.map((x) => `<i style="height:${t ? Math.max(0, x / top) * 100 : 0}%"></i>`).join("");
+}
+function table() {
+  const on = item === "onion", ns = on ? start.state.norm_intake : start.state.norm_stock, n = Math.max(t, 0);
+  $("tbl").innerHTML = `<tr><th>달</th><th>가상 가격</th><th>80% 범위</th><th>충격 없음</th><th>실제</th><th>출하</th><th>수입</th><th>재고(평년=100)</th></tr>` + res.price.slice(0, n).map((p, i) => `<tr><td>${label(i)}</td><td>${won(p)}</td><td>${won(res.lo[i])}~${won(res.hi[i])}</td><td>${won(base.price[i])}</td><td>${start.actual[i] ? won(start.actual[i]) : "-"}</td><td>${on ? res.ship[i].toFixed(1) + "천 톤" : won(res.ship[i] / 1000) + "천 마리"}</td><td>${(on ? res.imports[i] : res.imports[i] / 1000).toFixed(1)}천 톤</td><td>${((res.stock[i] / ns) * 100).toFixed(0)}</td></tr>`).join("");
+}
+function compare() {
+  const rows = [[name, metrics(res)], ...pins], k = Object.keys(rows[0][1]), h = { 최대변화: "가장 큰 변화", 시기: "그 시기", 시작: "영향 시작", 지속: "1% 넘는 기간", 회복: "회복까지", 최고: "최고가", 최저: "최저가", 소비: "소비(6달)", 출하: "출하(6달)", 재고: "재고(3달 뒤)", 수입: "수입(6달)" };
+  $("cmp").innerHTML = `<tr><th>시나리오</th>${k.map((x) => `<th>${h[x] ?? x}</th>`).join("")}</tr>` + rows.map(([n, m], i) => `<tr><td>${i ? n : `지금: ${n}`}</td>${k.map((x) => `<td>${m[x]}</td>`).join("")}</tr>`).join("");
+}
+function sliders() {
+  $("sliders").innerHTML = SL[item].map(([k, n, a, b, u]) => `<label class="sl"><span>${n}<b id="o_${k}"></b></span><input type="range" id="v_${k}" min="${a}" max="${b}" value="0"></label>`).join("");
+  SL[item].forEach(([k, , , , u]) => { v[k] = 0; const e = $("v_" + k), show = () => ($("o_" + k).textContent = k === "rel" && item === "onion" ? (v.rel ? (v.rel > 0 ? `${v.rel}단계 앞당김` : `${-v.rel}단계 늦춤`) : "평소대로") : sg(v[k], 0) + u); show(); e.oninput = () => { v[k] = +e.value; show(); shock = fromSliders(); name = Object.keys(shock).length ? "직접 조정" : "충격 없음"; $("scen").value = ""; $("basis").textContent = "직접 정한 가정입니다."; compute(); if (t === 0) t = H; draw(); }; });
+}
+function showShock() { // 준비된 시나리오의 크기를 막대에도 보여 준다(막대에 없는 충격은 그대로 둔다)
+  const E = (x) => Math.round(Math.expm1(x) * 100), on = item === "onion", m = { fx: shock.cost_fx != null ? E(shock.cost_fx / 1.1) : 0, q: E(shock[on ? "q_new" : "herd"] ?? 0), stock: E(shock.stock ?? 0), imp: E(shock.imports ?? 0), dem: E(shock.demand ?? 0), rel: on ? (shock.release ?? 0) * 10 : (shock.standstill?.[1] ?? 0) * 100 };
+  SL[item].forEach(([k, , , , u]) => { v[k] = m[k]; $("v_" + k).value = m[k]; $("o_" + k).textContent = k === "rel" && on ? (m[k] ? (m[k] > 0 ? `${m[k]}단계 앞당김` : `${-m[k]}단계 늦춤`) : "평소대로") : sg(m[k], 0) + u; });
+}
+function setup() {
+  const d = DATA.items[item]; $("start").innerHTML = [...d.starts].reverse().map((s, i) => `<option value="${d.starts.length - 1 - i}">${s.date}${s.actual[0] == null ? " (앞으로)" : " (실제와 비교)"}</option>`).join("");
+  $("scen").innerHTML = `<option value="">충격 없음 또는 직접 조정</option>` + d.scenarios.map((s, i) => `<option value="${i}">${s.name}</option>`).join("");
+  start = d.starts.at(-1); pins = []; shock = {}; name = "충격 없음"; $("basis").textContent = ""; sliders(); $("src").innerHTML = "<tr><th>항목</th><th>구분</th><th>근거</th></tr>" + SRC[item].map((r) => `<tr>${r.map((c) => `<td style="text-align:left">${c}</td>`).join("")}</tr>`).join("");
+  const T = { NM: "다음 달", M3: "3개월", M6: "6개월" }, sc = DATA.scores.filter((r) => r.item === item && r.view === "전체"); $("score").innerHTML = "<tr><th>기간</th><th>계절 평균</th><th>10차 모델</th><th>가상 시장만</th><th>10차에 가상 시장을 더함</th></tr>" + sc.map((r) => `<tr><td>${T[r.target]}</td><td>${r.base.toFixed(2)}</td><td>${r.A.toFixed(2)}</td><td>${r.sim.toFixed(2)}</td><td>${r.F.toFixed(2)}</td></tr>`).join("");
+  compute(); t = H; draw();
+}
+const halt = () => { clearInterval(timer); timer = null; };
+$("item").onchange = (e) => { halt(); item = e.target.value; setup(); };
+$("start").onchange = (e) => { halt(); start = DATA.items[item].starts[+e.target.value]; pins = []; compute(); t = H; draw(); };
+$("len").onchange = (e) => { halt(); H = +e.target.value; pins = []; compute(); t = H; draw(); };
+$("scen").onchange = (e) => { halt(); sliders(); const s = DATA.items[item].scenarios[e.target.value]; shock = s?.shock ?? {}; name = s?.name ?? "충격 없음"; showShock(); $("basis").textContent = s ? "충격 크기의 근거: " + s.basis : ""; compute(); t = H; draw(); };
+const go = () => { halt(); timer = setInterval(() => { t++; draw(); if (t >= H) halt(); }, +$("speed").value); };
+$("run").onclick = () => { if (t >= H) t = 0; draw(); go(); };
+$("speed").onchange = () => { if (timer) go(); };
+$("stop").onclick = halt;
+$("reset").onclick = () => { halt(); shock = {}; name = "충격 없음"; $("scen").value = ""; $("basis").textContent = ""; sliders(); compute(); t = 0; draw(); };
+$("pin").onclick = () => { pins = [[name, metrics(res)], ...pins.filter((p) => p[0] !== name || name === "직접 조정")].slice(0, 8); compare(); };
+const save = (n, s, ty) => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([s], { type: ty })); a.download = n; a.click(); };
+$("csv").onclick = () => save(`virtual_market_${item}_${start.date}.csv`, "\ufeffmonth,scenario,price,low80,high80,price_no_shock,actual,shipment,imports,stock,use\n" + res.price.map((p, i) => [label(i), JSON.stringify(name), p, res.lo[i], res.hi[i], base.price[i], start.actual[i] ?? "", res.ship[i], res.imports[i], res.stock[i], res.use[i]].join(",")).join("\n"), "text/csv");
+$("json").onclick = () => save(`virtual_market_${item}_${start.date}.json`, JSON.stringify({ item, start: start.date, horizon: H, paths: PATHS, firms: FIRMS, seed: 11, scenario: name, shock, params: start.params, state: start.state, result: { ...res, firms: undefined }, comparisons: pins }, null, 1), "application/json");
+setup();
+</script>
+</body>
+</html>
