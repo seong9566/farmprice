@@ -131,7 +131,7 @@ def watch(home: Path, scores, today: pd.Timestamp) -> dict:
     if z.empty:
         return {"scored": 0, "worse": []}
     b = pd.read_csv(base).set_index(["series", "target_name"]).mape
-    z = z.assign(e=[a.get("final10") for a in z.ape], m=z.target_end.str[:7], b=[b.get((s, t), np.nan) for s, t in zip(z.series, z.target_name)])
+    z = z.assign(e=[a.get("serve") for a in z.ape], m=z.target_end.str[:7], b=[b.get((s, t), np.nan) for s, t in zip(z.series, z.target_name)])
     g = z.dropna(subset=["e", "b"]).groupby(["series", "target_name"]).agg(live=("e", "mean"), base=("b", "first"), months=("m", "nunique"), n=("e", "size")).reset_index()
     bad = g[(g.months >= LEAST_MONTHS) & (g.live > WORSE * g.base)]
     return {"scored": len(z), "worse": json.loads(bad.round(2).to_json(orient="records"))}

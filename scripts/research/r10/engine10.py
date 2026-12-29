@@ -51,6 +51,10 @@ CODE = ("frame10.py", "model10.py", "score10.py", "risk10.py", "cut10.py", "stal
 OLD_OPS = {"onion": ("crops", "onion"), "clove": ("crops", "garlic"), "apple": ("fruit", "apple"), "pear": ("fruit", "pear"), "beef": ("livestock", "beef"), "pork": ("livestock", "pork")}
 VARIETY_MONTHS = {"apple": (8, 9, 10), "pear": (8,)}  # 운영 값의 품종이 후지·신고가 아닌 달
 RISK_T = ("d7", "d30", "m1")
+KEEP = {(r.key, r.target_name): r.serve for r in pd.read_csv(HERE / "keep10.csv").itertuples()}  # 10차 최종이 운영 방식보다 나빴던 칸
+FLAT = np.log(1.03)  # 이보다 적게 움직이면 보합
+WHY = {"최근 움직임": ("chg", "vs_ma", "vol30", "nobs60", "gap"), "지난 해들의 같은 시기": ("U", "N_gap", "L_gap", "norm_dev", "yoy", "in_season", "sin", "cos"), "이번 달 평균과의 차이·요일": ("mtd_gap", "dom", "dow"),
+       "다른 품목의 움직임": ("cat_", "all_"), "등급·지역 가격 차이": ("mid_", "spread", "seoul"), "명절까지 남은 날": ("to_fest", "from_fest"), "도축 마릿수": ("heads",)}
 MAX_GAP = 15  # 45일 예측까지 있으므로 30일 뒤를 말할 수 있는 가장 묵은 자료
 
 
@@ -60,7 +64,7 @@ def sha(p: Path) -> str:
 
 def code_version() -> str:
     h = hashlib.sha256()
-    for n in (*CODE, "choice10.csv"):
+    for n in (*CODE, "choice10.csv", "keep10.csv"):
         h.update((HERE / n).read_bytes())
     for p in (HERE.parent / "r8/frame8.py", HERE.parent / "r8/series8.py", HERE.parent / "r8/model8.py", HERE.parent / "r9/frame9.py", HERE.parent / "r9/model9.py"):
         h.update(p.read_bytes())
@@ -78,6 +82,14 @@ def dump(o) -> str:
     return json.dumps(o, ensure_ascii=False, indent=1, default=lambda v: None if v is pd.NaT else str(v))
 
 
+def reasons(b: M.Bundle, q: pd.DataFrame) -> list[list[str]]:
+    """나무 모델이 이 예측을 평소보다 올리거나 내린 까닭 셋(SHAP). 나머지 셋 모델의 몫은 담지 않는다."""
+    c = pd.DataFrame(b.m["lgb"].predict(b.x(q), pred_contrib=True)[:, : len(M.COLS)], columns=M.COLS)
+    group = lambda n: next((k for k, v in WHY.items() if n in v or any(len(x) > 2 and n.startswith(x) for x in v)), "그 밖")
+    g = c.T.groupby([group(n) for n in M.COLS]).sum().T
+    return [[f"{k} {'↑' if r[k] > 0 else '↓'}" for k in r.abs().sort_values(ascending=False).index[:3] if abs(r[k]) > 0.02] for _, r in g.iterrows()]
+
+
 class Engine:
     def __init__(self, home: Path, now: datetime | None = None):
         self.home, self.now = home, now or datetime.now(KST)
@@ -86,6 +98,7 @@ class Engine:
         self.store = Store(home / "store.sqlite")
         self.forecasts, self.scores = Ledger(home / "ledger/forecasts.jsonl", "forecast_id"), Ledger(home / "ledger/scores.jsonl", "score_id")
         self.steps: list[dict] = []
+        self.why: dict = {}
 
     # ------------------------------------------------------------ 처음 설치
     def init(self, base: Path, history: Path | None) -> dict:
@@ -342,8 +355,10 @@ class Engine:
                         tail["p10"] = C.apply_weights(z, w, tail.key, tail.c10)
             name = tail.key.map(lambda k, t=t: pool.get((k, C.NAME.get(t, t.upper())), "g10" if k in ("beef", "pork") else "c10"))
             tail["final"] = np.select([name == c for c in ("g10", "p10", "season_half")], [tail.g10, tail.p10, tail.season_half], tail.c10)
+            why = reasons(b, tail)
             for r in tail.itertuples():
                 now[r.key] = (r.now, r.date)
+                self.why[r.key, t] = why[r.Index]
                 val.setdefault(r.key, {})[t] = {"c10": r.c10, "g10": r.g10, "p10": r.p10, "final": r.final}
             if h is not None and t in C.NAME:
                 band[t] = self.bands(q, h, t)
@@ -461,6 +476,10 @@ class Engine:
                     used = "g10" if key in ("beef", "pork") else used
                 price["final10"] = final
                 price.pop("final", None)
+                kept = KEEP.get((key, t))
+                if kept in price:
+                    used = kept
+                price["serve"] = served = price[kept] if kept in price else final  # 이용자가 받는 값
                 extra = side.get((key, t), {})
                 price |= {m: p for m, (p, _) in extra.items()}
                 r = {"kind": "price", "research_round": "R10", "series": key, "name": ko[key], "unit": f"원/{unit[key]}", "price_stage": "경락가" if key in ("beef", "pork") else "도매가(중도매인 판매가격)", "target_name": t, "target_label": L.LABEL[t], "target_start": str(a.date()), "target_end": str(b.date()),
@@ -469,15 +488,18 @@ class Engine:
                 if extra:
                     r["observed_by_model"] = {m: o for m, (_, o) in extra.items()}
                 if (key, name) in oldband and used != "g10" and t in ("m1", "m3", "m6"):  # 운영 값이 섞인 월 예측은 그 예측의 과거 오차로 만든 폭
-                    r["interval"] = {lv: [round(final * float(np.exp(v)), 1) for v in oldband[key, name][lv]] for lv in R.LEVELS}
+                    r["interval"] = {lv: [round(served * float(np.exp(v)), 1) for v in oldband[key, name][lv]] for lv in R.LEVELS}
                 elif t in band and key in band[t].index:
                     w = band[t].loc[key]
                     mult = float(np.sqrt(max(1.0, (DAYS[t] + gap) / DAYS[t]))) if t in DAYS else 1.0  # 묵은 만큼 넓힌다
                     if np.isfinite(w.lo80):
-                        r["interval"] = {lv: [round(final * float(np.exp(w[f"lo{lv}"] * mult)), 1), round(final * float(np.exp(w[f"hi{lv}"] * mult)), 1)] for lv in R.LEVELS}
+                        r["interval"] = {lv: [round(served * float(np.exp(w[f"lo{lv}"] * mult)), 1), round(served * float(np.exp(w[f"hi{lv}"] * mult)), 1)] for lv in R.LEVELS}
+                if "interval" in r:
+                    r |= direction(r["interval"]["80"], price["now"])
                 if t in prob and key in prob[t].index:
                     pr = prob[t].loc[key]
                     r["p_spike_up"], r["p_spike_down"], r["error_size"] = (round(float(pr[c]), 3) for c in ("p_up", "p_dn", "size"))
+                r["main_reasons"] = self.why.get((key, t), [])
                 r["forecast_id"] = f"r10:{self.today.date()}:{obs.date()}:{key}:{t}:{ver}:{data[:6]}"
                 out.append(r)
         return out, skip
@@ -603,14 +625,27 @@ class Engine:
             write(self.home / f"reports/quality_{day}.csv", st.reset_index().to_csv(index=False))
         write(self.home / "service/status.json", dump(status))
         if rows:  # 예측이 없으면 이전 출력을 지우지 않는다
-            keep = ("series", "name", "unit", "price_stage", "basis", "target_name", "target_label", "target_start", "target_end", "observed_at", "data_age_days", "data_state", "current_price", "interval", "p_spike_up", "p_spike_down", "error_size", "final_model", "model_version")
-            out = [{**{k: r[k] for k in keep if k in r}, "predicted_price": r["prices"]["final10"]} for r in rows]
+            keep = ("series", "name", "unit", "price_stage", "basis", "target_name", "target_label", "target_start", "target_end", "observed_at", "data_age_days", "data_state", "current_price", "interval", "p_up", "p_flat", "p_down", "p_spike_up", "p_spike_down", "error_size", "main_reasons", "final_model", "model_version")
+            p = self.home / "history/backtest_mape.csv"
+            past = pd.read_csv(p).set_index(["series", "target_name"]).mape.to_dict() if p.exists() else {}
+            out = [{**{k: r[k] for k in keep if k in r}, "predicted_price": r["prices"].get("serve", r["prices"]["final10"]), "past_mape": past.get((r["series"] + ("|" + r["basis"] if "basis" in r else ""), r["target_name"])), "live_scored": watch.get("scored", 0)} for r in rows]
             write(self.home / "service/latest.json", dump({"issued_at": self.stamp, "forecasts": out}))
             t = pd.DataFrame(out)
             if "interval" in t:
                 t["low80"], t["high80"] = t.interval.map(lambda v: v["80"][0] if isinstance(v, dict) else None), t.interval.map(lambda v: v["80"][1] if isinstance(v, dict) else None)
                 t = t.drop(columns="interval")
+            t["main_reasons"] = [" / ".join(v) if isinstance(v, list) else "" for v in t.get("main_reasons", [""] * len(t))]
             write(self.home / "service/latest.csv", t.to_csv(index=False))
+
+
+def direction(band: list[float], now: float) -> dict:
+    """80% 범위를 정규분포 폭으로 바꾼 상승(+3% 넘게)·보합·하락 확률. 과거 시험은 direction10.py와 같은 식."""
+    from scipy.stats import norm
+
+    lo, hi = np.log(band[0] / now), np.log(band[1] / now)
+    sd, mid = max((hi - lo) / (2 * 1.2816), 1e-6), (hi + lo) / 2
+    up, dn = float(1 - norm.cdf((FLAT - mid) / sd)), float(norm.cdf((-FLAT - mid) / sd))
+    return {"p_up": round(up, 3), "p_flat": round(1 - up - dn, 3), "p_down": round(dn, 3)}
 
 
 RISK_COLS = ["still", "range90", "volr"]

@@ -9,9 +9,11 @@ import argparse
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from score10 import NAME, load
+import cut10 as K
+from score10 import load
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -26,12 +28,13 @@ if __name__ == "__main__":
         shutil.copy(a.w / src, b / name)
     e = load(a.w)
     e[e.date >= "2020-06-01"][["key", "cat", "date", "target", "lgb", "lgbr", "rid", "krid", "grp"]].astype({c: "float32" for c in ("lgb", "lgbr", "rid", "krid", "grp")}).to_parquet(h / "oos.parquet")
-    p = pd.read_csv(a.w / "r10/head10_pool.csv")
-    back = {v: k for k, v in NAME.items()}
-    t = p[p["view"] == "all"].assign(series=lambda q: q.key, target_name=lambda q: q.target.map(back), mape=lambda q: q.final_mape)[["series", "target_name", "mape"]]
-    o = pd.read_csv(a.w / "r10/head10_old.csv")
-    o = o[(o["view"] == "all") & o.target.isin(["NM", "M3", "M6"])].assign(series=lambda q: q["item"], target_name=lambda q: q.target.map(back), mape=lambda q: q.final_mape)[["series", "target_name", "mape"]]
-    pd.concat([t, o]).drop_duplicates(["series", "target_name"], keep="last").round(3).to_csv(h / "backtest_mape.csv", index=False)
+    t = pd.read_csv(a.w / "r10/serve_mape.csv").rename(columns={"key": "series", "serve_mape": "mape"})[["series", "target_name", "mape"]]
+    c = pd.read_parquet(a.w / "r10/cut10_2026-11.parquet")
+    c = c[(c.goal >= "2022-01") & c.actual.notna()]
+    e = (np.exp(c.c10 - c.actual) - 1).abs() * 100
+    cut = [pd.DataFrame({"target_name": c.target, "series": "pork_cut:" + c.part + f"|{name}", "mape": e})[i].groupby(["series", "target_name"]).mape.mean().reset_index()
+           for name, i in (("23일 기준", c.index.isin(K.view(c, 23).index)), ("말일 기준", c.index.isin(K.view(c, 31).index)), ("발행일 기준", c.index >= 0))]
+    pd.concat([t, *cut])[["series", "target_name", "mape"]].round(3).to_csv(h / "backtest_mape.csv", index=False)
     b10 = pd.read_parquet(a.w / "r10/bands10.parquet")
     b10 = b10[(b10.space == "old") & b10.lo80.notna()].sort_values("date").drop_duplicates(["key", "target"], keep="last")
     cols = [f"{x}{v}" for v in ("50", "80", "90") for x in ("lo", "hi")]
