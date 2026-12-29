@@ -83,7 +83,7 @@ def walk(z: pd.DataFrame, alpha: float = 1.0, first: int = 2016, sets=SETS) -> p
     for n, cols in sets.items():
         z[n] = np.nan
         for (k, y), i in z.groupby(["k", z.origin.dt.year]).groups.items():
-            a = z[(z.k == k) & (z.known < pd.Timestamp(y, 1, 1))]
+            a = z[(z.k == k) & (z.known < pd.Timestamp(y, 1, 1)) & z.A.notna()]
             if y < first or len(a) < 40:
                 continue
             X, T_ = a[cols].to_numpy(float), z.loc[i, cols].to_numpy(float)
