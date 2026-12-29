@@ -27,7 +27,7 @@ export function Calculator({ item, role, view, onChoose, onEdit }: Props) {
   return (
     <aside
       aria-label="계산기"
-      className="flex min-w-0 flex-col gap-[18px] rounded-xl bg-card px-[26px] py-6 shadow-card"
+      className="flex min-w-0 flex-col gap-[18px] rounded-xl bg-card px-4 py-5 sm:px-[26px] sm:py-6 shadow-card"
     >
       <CardTitle>{view.title}</CardTitle>
       <div role="status" className="rounded-lg bg-accent px-[18px] py-4">

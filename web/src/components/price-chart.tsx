@@ -17,6 +17,7 @@ import { chartRows, monthLabels, niceTicks, type ChartRow } from "@/lib/chart";
 import { INFO, LIVE_TEXT, PRICE_NAME } from "@/lib/content";
 import { fmt, won } from "@/lib/format";
 import { isCrop, latestOf, monthOf, yearOf, type Market } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
 import { Card, CardDescription, CardTitle } from "./ui/card";
 
@@ -120,7 +121,7 @@ function chartNote(market: Market) {
   }
   const carried = market.past.filter((p) => p.carried).map((p) => p.month.slice(2).replace("-", "."));
   const gap = carried.length ? `조사가 없던 달(${carried.join(", ")})의 통마늘 값은 앞달 값을 이었어요. ` : "";
-  return `${item === "garlic" ? `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 달별 예측표에서 볼 수 있어요.`;
+  return `${item === "garlic" ? `도매가는 ${yearOf(latest)}년 ${monthOf(latest)}월 가격까지, 소매가는 최근 가격까지 넣은 예측이에요.` : "매주 최근 가격을 넣어 다시 계산하는 예측이에요."} ${item === "garlic" ? "도매가는 껍질을 까지 않은 통마늘(난지형) 값이고, 소매가는 깐마늘 값이에요. 한지형 마늘은 아직 넣지 않았어요. " + gap : ""}도매가는 5대 도시 중도매인이 파는 값이라 농가가 받는 경매 낙찰가보다 높을 수 있어요. 색칠한 폭은 도매가가 열 번 중 여덟 번 들어가는 범위예요. 소매가의 범위는 그래프에 마우스를 올리거나 손으로 누르거나 달별 예측표에서 볼 수 있어요.`;
 }
 
 export function PeriodButtons({
@@ -181,8 +182,13 @@ export function Panel({ rows, split, series, height, title, emptyText, labels, d
   const ticks = niceTicks(values);
   const end = rows.length - 0.5;
   return (
-    // 위아래 그래프가 함께 움직일 때 풍선말은 마우스가 있는 쪽에만 보인다.
-    <div className="[&:not(:hover)_.recharts-tooltip-wrapper]:hidden">
+    // 위아래 그래프가 함께 움직일 때 풍선말은 마우스가 있는 쪽에만, 손으로 누르는 기기에서는 위쪽에만 보인다.
+    <div
+      className={cn(
+        "[@media(hover:hover)]:[&:not(:hover)_.recharts-tooltip-wrapper]:hidden",
+        title && labels && "[@media(hover:none)]:[&_.recharts-tooltip-wrapper]:hidden",
+      )}
+    >
       {title && <div className="mt-1 mb-2.5 ml-[60px] text-[15px] font-semibold text-[#444444]">{title}</div>}
       <ResponsiveContainer width="100%" height={height + (labels ? 60 : 20)}>
         <ComposedChart
@@ -304,7 +310,12 @@ function MonthTick({
           </text>
         </>
       )}
-      <text y={38} fontWeight={label.now ? 700 : 400} fill={label.now ? "#111111" : "var(--muted-foreground)"}>
+      <text
+        y={38}
+        className={cn(label.minor && "max-sm:hidden")}
+        fontWeight={label.now ? 700 : 400}
+        fill={label.now ? "#111111" : "var(--muted-foreground)"}
+      >
         {label.text}
       </text>
     </g>

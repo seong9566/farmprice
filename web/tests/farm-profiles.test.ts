@@ -89,3 +89,36 @@ it("회원을 지우면 농장 정보도 지워진다", async () => {
   const { rows } = await db.query("select * from public.farm_profiles where user_id = $1", [B]);
   expect(rows).toHaveLength(0);
 });
+
+const send = (plan: string, message = "") =>
+  `select public.send_feedback('farm/onion', 'crop', '${plan}', '${message}')`;
+
+it("의견은 로그인하지 않아도 보낼 수 있지만 아무도 읽을 수 없다", async () => {
+  await as(null, send("yes", "좋아요"));
+  await as(B, send("no"));
+  expect((await db.query("select plan, message from public.feedback order by id")).rows).toEqual([
+    { plan: "yes", message: "좋아요" },
+    { plan: "no", message: "" },
+  ]);
+  for (const user of [null, B]) {
+    await expect(as(user, "select * from public.feedback")).rejects.toThrow(/permission denied/);
+    await expect(as(user, "delete from public.feedback")).rejects.toThrow(/permission denied/);
+    await expect(
+      as(user, "insert into public.feedback (screen, who, plan) values ('farm/onion', 'crop', 'yes')"),
+    ).rejects.toThrow(/permission denied/);
+  }
+});
+
+it("정해진 답이 아니거나 너무 긴 의견은 받지 않는다", async () => {
+  await expect(as(null, send("maybe"))).rejects.toThrow(/check/);
+  await expect(as(null, send("yes", "x".repeat(501)))).rejects.toThrow(/check/);
+});
+
+it("1년이 지난 의견은 지우고, 하루에 300개까지만 받는다", async () => {
+  await db.exec("update public.feedback set created_at = now() - interval '366 days'");
+  await as(null, send("yes"));
+  expect((await db.query("select * from public.feedback")).rows).toHaveLength(1);
+  await db.exec(`insert into public.feedback (screen, who, plan)
+    select 'farm/onion', 'crop', 'yes' from generate_series(1, 299)`);
+  await expect(as(null, send("yes"))).rejects.toThrow(/too many/);
+});

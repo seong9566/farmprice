@@ -21,7 +21,7 @@ export function ScorecardCard({ name, scorecard, errorPct }: { name: string; sco
             <TableHead>해</TableHead>
             <TableHead>예측 평균</TableHead>
             <TableHead>실제 평균</TableHead>
-            <TableHead className="w-[42%]">달마다 빗나간 정도</TableHead>
+            <TableHead className="whitespace-normal sm:w-[42%]">달마다 빗나간 정도</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -34,7 +34,7 @@ export function ScorecardCard({ name, scorecard, errorPct }: { name: string; sco
               <TableCell className="font-bold">{fmt(y.actual)}</TableCell>
               <TableCell>
                 <span className="flex items-center justify-end gap-3">
-                  <span aria-hidden className="h-3 min-w-0 flex-1">
+                  <span aria-hidden className="hidden h-3 min-w-0 flex-1 sm:block">
                     <span
                       className="block h-3 rounded-r bg-[#c9c9c9]"
                       style={{ width: `${((y.errorPct / worst) * 100).toFixed(1)}%` }}

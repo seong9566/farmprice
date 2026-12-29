@@ -1,24 +1,39 @@
 import Link from "next/link";
 import { PlainPage } from "@/components/plain-page";
 import { KEEP_FROM } from "@/lib/keep";
+import { LISTEN_FROM } from "@/lib/listen";
 import { AI, OPERATOR } from "@/lib/site";
 
-const [keepYear, keepMonth, keepDay] = KEEP_FROM.split("-").map(Number);
-const KEEP_DATE = `${keepYear}년 ${keepMonth}월 ${keepDay}일`;
+const inKorean = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${year}년 ${month}월 ${day}일`;
+};
+const KEEP_DATE = inKorean(KEEP_FROM);
+const LISTEN_DATE = inKorean(LISTEN_FROM);
 
-/** ai가 true면 AI 상담을 켠 뒤의 처리방침, false면 그 전의 처리방침 */
-export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
+type Props = {
+  /** true면 AI 상담을 켠 뒤의 처리방침, false면 그 전의 처리방침 */
+  ai: boolean;
+  /** 계산기 값을 브라우저에 남기기 전의 처리방침이면 그 시행일 */
+  past?: string;
+  /** 방문 수를 세고 의견을 받기 전의 처리방침 */
+  beforeListen?: boolean;
+};
+
+export function PrivacyPolicy({ ai, past, beforeListen = false }: Props) {
+  const listen = !past && !beforeListen;
+  const oldDate = past ?? (beforeListen ? KEEP_DATE : undefined);
   // 회사 이름은 법에서 요구하는 4번 표의 "받는 회사와 연락처" 줄에만 적는다. 이전 처리방침은 그때 쓴 말 그대로 둔다.
   const host = past ? "Vercel" : "이 회사";
   return (
-    <PlainPage title={past ? `이전 개인정보 처리방침 (${past} 시행)` : "개인정보 처리방침"}>
+    <PlainPage title={oldDate ? `이전 개인정보 처리방침 (${oldDate} 시행)` : "개인정보 처리방침"}>
       <div className="flex flex-col gap-9 text-base leading-7 text-[#333333]">
         <p>
           팜프라이스(운영자 <Fill value={OPERATOR.name} label="운영자 이름" />
           )는 농산물·축산물 시세 예측과 계산기를 보여 주는 웹사이트예요. 시세와 계산기는 로그인하지 않아도 쓸 수 있어요.
           「개인정보 보호법」 제30조에 따라 어떤 정보를 왜 다루는지 알려 드려요.
         </p>
-        {!ai && !past && <Upcoming />}
+        {!ai && listen && <Upcoming />}
 
         <Section title="1. 다루는 정보와 목적, 보관 기간">
           <Table
@@ -58,6 +73,22 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
                 "화면 전송, 오류 확인, 공격 막기",
                 `화면을 전송하는 ${past ? "Vercel" : "회사"}의 보관 기준에 따름`,
               ],
+              ...(listen
+                ? [
+                    [
+                      `화면을 볼 때 자동으로 (${LISTEN_DATE}부터)`,
+                      "본 화면의 주소와 시각, 들어오기 전 사이트, 나라와 도시, 기기·브라우저 종류. 쿠키를 쓰지 않고 IP 주소도 남기지 않아요.",
+                      "방문 수 세기. 어떤 화면이 필요한지 알아보는 데만 써요.",
+                      "같은 사람을 두 번 세지 않으려고 만든 구분값은 24시간 뒤 지워져요. 누구인지 알 수 없는 방문 기록은 화면을 전송하는 회사의 보관 기준에 따름",
+                    ],
+                    [
+                      `“의견 보내기”를 누를 때 (${LISTEN_DATE}부터)`,
+                      "고른 답, 적은 글, 보고 있던 화면. 누가 보냈는지는 저장하지 않아요.",
+                      "무엇을 고치고 더할지 정하기",
+                      "받은 날부터 1년. 보낼 때 생기는 서버 기록(접속 IP 주소)은 1일",
+                    ],
+                  ]
+                : []),
             ]}
           />
           <p>
@@ -69,6 +100,8 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
             저장을 누르지 않은 계산 값은 서버로 보내지 않아요.{" "}
             {ai &&
               "다만 상담 질문에 직접 적은 값은 질문과 함께 보내요. 질문에는 이름이나 전화번호를 적지 말아 주세요. "}{" "}
+            {listen &&
+              "방문 기록과 의견은 누구의 것인지 알 수 없어서, 하나를 골라 보여 드리거나 지워 드릴 수 없어요. 의견에도 이름이나 전화번호를 적지 말아 주세요. "}
             만 14세 미만은 로그인하지 말아 주세요. 만 14세 미만의 계정인 것을 알게 되면 바로 지워요.
           </p>
         </Section>
@@ -105,14 +138,14 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
               ],
               [
                 "맡긴 일",
-                "로그인 처리, 회원·농장 정보 보관",
-                "웹사이트 화면 전송",
+                `로그인 처리, 회원·농장 정보${listen ? "와 의견" : ""} 보관`,
+                `웹사이트 화면 전송${listen ? ", 방문 수 세기" : ""}`,
                 ...(ai ? ["AI 상담 질문 알아듣기"] : []),
               ],
               [
                 "옮겨지는 정보",
-                "1번 표의 로그인 정보, 저장한 값, 로그인 이용 기록",
-                "사이트를 열 때 생기는 접속 기록",
+                `1번 표의 로그인 정보, 저장한 값, 로그인 이용 기록${listen ? ", 보낸 의견" : ""}`,
+                `사이트를 열 때 생기는 접속 기록${listen ? "과 1번 표의 방문 기록" : ""}`,
                 ...(ai
                   ? ["질문 글, 보고 있는 품목, 바로 앞 질문에서 알아들은 내용. IP 주소와 회원 정보는 보내지 않아요."]
                   : []),
@@ -125,7 +158,7 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
               ],
               [
                 "때와 방법",
-                "로그인하거나 저장할 때 암호화된 통신으로 전송",
+                `로그인하거나 저장할 때${listen ? ", 의견을 보낼 때" : ""} 암호화된 통신으로 전송`,
                 "사이트를 열 때 암호화된 통신으로 전송",
                 ...(ai ? ["질문을 보낼 때 암호화된 통신으로 전송"] : []),
               ],
@@ -141,8 +174,8 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
               ],
               [
                 "원하지 않을 때",
-                "로그인하지 않으면 돼요. 저장 기능만 쓸 수 없어요.",
-                "화면을 보내는 데 꼭 필요해서, 원하지 않으면 사이트를 쓸 수 없어요.",
+                `로그인하지 않으면 돼요. 저장 기능만 쓸 수 없어요.${listen ? " 의견은 보내지 않으면 돼요." : ""}`,
+                `화면을 보내는 데 꼭 필요해서, 원하지 않으면 사이트를 쓸 수 없어요.${listen ? " 방문 수는 브라우저 설정에서 ‘추적 안 함’을 켜면 세지 않아요." : ""}`,
                 ...(ai ? ["질문을 보내지 않으면 돼요. 시세와 계산기는 그대로 쓸 수 있어요."] : []),
               ],
             ]}
@@ -198,6 +231,13 @@ export function PrivacyPolicy({ ai, past }: { ai: boolean; past?: string }) {
             내용이 바뀌면 시행하기 전에 이 화면에 알리고, 이전 처리방침도 함께 볼 수 있게 둘게요.
             <br />
             시행일: <Fill value={ai ? AI.startDate : OPERATOR.effectiveDate} label="시행일" />
+            {listen && (
+              <>
+                <br />
+                바뀌는 점: {LISTEN_DATE}부터 쿠키 없이 방문 수를 세고 이름 없는 의견을 받는 내용을 1번과 4번에 더했어요.{" "}
+                <Go href="/privacy/before-listen">바뀌기 전 처리방침 보기</Go>
+              </>
+            )}
             {!past && (
               <>
                 <br />
@@ -256,30 +296,32 @@ function Fill({ value, label }: { value: string; label: string }) {
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
   return (
-    <table className="w-full table-fixed border-collapse text-left text-[15px] leading-[1.6]">
-      <thead>
-        <tr>
-          {head.map((text) => (
-            <th key={text} scope="col" className="border bg-muted px-3 py-2 font-bold">
-              {text}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(([first, ...rest]) => (
-          <tr key={first}>
-            <th scope="row" className="border px-3 py-2 align-top font-semibold">
-              {first}
-            </th>
-            {rest.map((text) => (
-              <td key={text} className="border px-3 py-2 align-top">
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[720px] table-fixed border-collapse text-left text-[15px] leading-[1.6]">
+        <thead>
+          <tr>
+            {head.map((text) => (
+              <th key={text} scope="col" className="border bg-muted px-3 py-2 font-bold">
                 {text}
-              </td>
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.map(([first, ...rest]) => (
+            <tr key={first}>
+              <th scope="row" className="border px-3 py-2 align-top font-semibold">
+                {first}
+              </th>
+              {rest.map((text) => (
+                <td key={text} className="border px-3 py-2 align-top">
+                  {text}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

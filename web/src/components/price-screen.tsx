@@ -11,6 +11,7 @@ import type { Markets } from "@/lib/ask/types";
 import { useAppState } from "./app-state";
 import { AskPanel } from "./ask-panel";
 import { Calculator } from "./calculator";
+import { FeedbackCard } from "./feedback-card";
 import { FieldOffer } from "./field-offer";
 import { OutbreakCard } from "./outbreak-card";
 import { OutlookCard } from "./outlook-card";
@@ -39,10 +40,10 @@ export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
         reportOpen={report}
         onToggleReport={() => setReport(!report)}
       />
-      <main className="mx-auto max-w-[1280px] px-8 pt-8 pb-14">
+      <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 border-b pb-5">
           <div className="flex flex-col gap-2">
-            <div className="flex gap-2 text-[15px] leading-[22px]">
+            <div className="flex flex-wrap gap-2 text-[15px] leading-[22px]">
               <span className="rounded bg-[#f4f4f4] px-2 py-[3px] font-medium text-[#555555]">
                 {crop ? "농산물" : "축산물"} · {info.unit}
               </span>
@@ -50,7 +51,9 @@ export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
                 {!crop && hold ? "예측 보류" : "시험 중인 예측"}
               </span>
             </div>
-            <h1 className="text-[32px] leading-10 font-bold tracking-[-0.7px] text-[#111111]">{info.name} 시세 예측</h1>
+            <h1 className="text-[26px] leading-9 sm:text-[32px] sm:leading-10 font-bold tracking-[-0.7px] text-[#111111]">
+              {info.name} 시세 예측
+            </h1>
             <p className="text-base text-[#555555]">
               지난 값과 앞으로의 값을 보고, {role === "shop" ? "내 가게" : "내 농장"}의 돈을 미리 계산해요.
             </p>
@@ -63,6 +66,7 @@ export function PriceScreen({ item, role, markets, ai }: ScreenProps) {
         ) : (
           <LiveBody item={item} role={role} market={market} ask={ask} />
         )}
+        <FeedbackCard screen={`${role}/${item}`} />
       </main>
     </div>
   );

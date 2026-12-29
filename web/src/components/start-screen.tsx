@@ -15,9 +15,9 @@ const never = () => () => {};
 export function StartScreen() {
   const last = toScreen(useSyncExternalStore(never, lastScreenText, () => null));
   return (
-    <main className="mx-auto max-w-[1080px] px-8 pt-16 pb-20">
+    <main className="mx-auto max-w-[1080px] px-4 pt-8 pb-14 sm:px-8 sm:pt-16 sm:pb-20">
       <p className="text-2xl font-bold text-brand">팜프라이스</p>
-      <h1 className="mt-4 text-[40px] leading-[1.3] font-bold tracking-[-1px] text-[#111111]">
+      <h1 className="mt-4 text-[28px] sm:text-[40px] leading-[1.3] font-bold tracking-[-1px] text-[#111111]">
         앞으로의 시세를 보고,
         <br />내 농장과 가게의 돈을 미리 계산해요
       </h1>
@@ -27,7 +27,7 @@ export function StartScreen() {
       {last && (
         <Link
           href={`/${last.role}/${last.item}`}
-          className="mt-8 flex min-h-16 items-center justify-between rounded-xl bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary-hover"
+          className="mt-8 flex min-h-16 items-center justify-between gap-3 py-3 rounded-xl bg-primary px-6 text-lg font-bold text-primary-foreground hover:bg-primary-hover"
         >
           지난번에 보던 {INFO[last.item].name} 화면({last.role === "shop" ? "정육점용" : "농가용"}) 이어서 보기
           <span aria-hidden>→</span>
@@ -39,7 +39,7 @@ export function StartScreen() {
           <li key={role.href}>
             <Link
               href={role.href}
-              className="flex h-full min-h-[132px] flex-col justify-center gap-2 rounded-xl border-2 border-[#d9d9d9] px-6 py-5 hover:border-primary hover:bg-accent"
+              className="flex h-full min-h-[104px] sm:min-h-[132px] flex-col justify-center gap-2 rounded-xl border-2 border-[#d9d9d9] px-6 py-5 hover:border-primary hover:bg-accent"
             >
               <strong className="text-2xl font-bold text-[#111111]">{role.title}</strong>
               <span className="text-base text-[#555555]">{role.detail}</span>
