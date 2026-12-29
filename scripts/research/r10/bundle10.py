@@ -146,6 +146,15 @@ for r in t.itertuples():
         else:
             add("head10_old.csv", "|".join(key[1:]), getattr(r, col), ape(q[m], q.actual).mean() if len(q) else None, 0.02)
 
+v = pd.read_csv(D / "vs_ops10.csv")
+for r in v.itertuples():
+    q = o[(o["item"] == r.item) & (o.target == r.target)]
+    q = q[q.on == 23] if r.target == "NM" else q
+    m = t[(t["item"] == r.item) & (t.target == r.target) & (t["view"] == ("d23" if r.target == "NM" else "all"))]["final"].iat[0]
+    if r.item != "pork":
+        add("vs_ops10.csv", f"{r.item}|{r.target}|final_mape", r.final_mape, ape(q[m], q.actual).mean() if len(q) else None, 0.02)
+        add("vs_ops10.csv", f"{r.item}|{r.target}|oper_mape", r.oper_mape, ape(q["base"], q.actual).mean() if len(q) else None, 0.02)
+
 # 3. 돼지 부위(실제값에 대한 비율)
 c = pd.read_csv(D / "cuts_ratio.csv.gz")
 five = ["삼겹살", "목심", "앞다리", "뒷다리", "등심"]
@@ -340,6 +349,12 @@ def main() -> None:
         c[m] = np.exp(c[m] - c.actual).round(5)
     c[["view", "part", *[k for k in ("date", "goal", "target") if k in c], *ms]].to_csv(top / "data/cuts_ratio.csv.gz", index=False)
     pd.DataFrame(MISSING.items(), columns=["file_or_data", "where_or_why"]).to_csv(top / "data/missing_data_report.csv", index=False)
+    known = {"head10_pool.csv", "head10_old.csv", "head10_range.csv", "head10_spike.csv", "cutcmp10.csv", "vs_ops10.csv", "missing_data_report.csv", "scored_predictions.csv", "choice10.csv", "keep10.csv", "spike_cut.csv", "series_meta.csv", "definition9.csv", *(n for n, _ in UNCHECKED)}
+    for f in sorted((top / "data").glob("*.csv")):  # 재계산 프로그램이 다루지 않는 표를 빠짐없이 '검증 불가'로 적는다
+        if f.name not in known and not f.name.startswith("dev10_"):
+            UNCHECKED.append((f.name, "이 프로그램이 다시 계산하지 않는 표(만드는 코드는 reproduction/source)"))
+    UNCHECKED.append(("tables/varieties.csv", "head10_pool.csv에서 옮긴 표라 따로 세지 않음"))
+    UNCHECKED.append(("tables/best_model.csv", "head10_pool.csv에서 옮긴 표라 따로 세지 않음"))
     pd.DataFrame(UNCHECKED, columns=["table", "why"]).to_csv(top / "data/not_recomputed.csv", index=False)
     for r in ("r7", "r8", "r9", "r10"):
         shutil.copytree(ROOT / f"scripts/research/{r}", top / f"reproduction/source/scripts/research/{r}", ignore=shutil.ignore_patterns("__pycache__"))
