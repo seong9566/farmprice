@@ -21,8 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from common13 import B, KO, OUT, SIX
-from experts13 import feedback
-from learnscore13 import goal
+from learnscore13 import feedback, goal
 
 HERE = Path(__file__).resolve().parent
 ROOT, NAME = HERE.parents[2], "FARMPRICE_R13_REPORT_BUNDLE"
@@ -46,6 +45,8 @@ rows = []
 
 
 def check(name, got, want, tol=0.005):
+    if want != want:      # 빠진 날이 있어 보고서에 싣지 않은 칸
+        return
     rows.append((name, got, want, "성공" if abs(got - want) <= tol else "불일치"))
 
 
@@ -69,9 +70,8 @@ for r in rd("results/spike13_bench.csv").itertuples():
         check(f"경보 날 수 {r.h} {r.event} {r.group} {r.aim}", len(z), r.alarm_days)
         check(f"경보 정밀도 {r.h} {r.event} {r.group} {r.aim}", z[r.event].mean() * 100, r.day_precision)
 w = rd("predictions/purchase_week.csv.gz")
-base = w[w.way == "주 1회 고정"].cost.sum()
 for r in rd("results/purchase13.csv").itertuples():
-    check(f"구매 {r.way}", (1 - w[w.way == r.way].cost.sum() / base) * 100, r.saving_pct)
+    check(f"구매 {r.way}", w[w.way == r.way].saving_pct.sum(), r.saving_pct)
 a = rd("predictions/annual_errors.csv.gz")
 for r in rd("results/annual13.csv").itertuples():
     y0, y1 = r.period.split("~")
@@ -128,7 +128,7 @@ def predictions(out: Path) -> None:
     k.round(4).to_csv(out / "alarms.csv.gz", index=False)
     for t in ("NM", "D30"):
         o = pd.read_parquet(OUT / f"failure13_{t}.parquet").drop(columns="res")
-        o.round(3).to_csv(out / f"failure_{t}.csv.gz", index=False)
+        o.to_csv(out / f"failure_{t}.csv.gz", index=False, float_format="%.3f")
     e = pd.read_parquet(OUT / "expert_pred_head_NM.parquet")
     e.assign(ape=ape(e.pred, e.actual), date=pd.to_datetime(e.date).dt.date)[["target", "item", "date", "goal", "state", "method", "ape"]].to_csv(out / "expert_errors.csv.gz", index=False)
     a = pd.read_parquet(OUT / "annual13_pred.parquet")
@@ -142,7 +142,9 @@ def predictions(out: Path) -> None:
     g = pd.read_parquet(OUT / "agent13_price.parquet")
     g.assign(ape_sim=ape(g.sim, g.actual), ape_r12=ape(g.A, g.actual))[["item", "way", "origin", "k", "goal", "ape_sim", "ape_r12"]].to_csv(out / "virtual_market_errors.csv.gz", index=False)
     w = pd.read_parquet(OUT / "purchase13_week.parquet")
-    w[["date", "way", "cost", "deliver", "keep", "waste_kg", "buy_kg", "short_kg"]].round(4).to_csv(out / "purchase_week.csv.gz", index=False)
+    base = w[w.way == "주 1회 고정"].set_index("date").cost                                              # 도매가 수준이 드러나지 않게 아낀 몫(전체 비용의 %)만 싣는다
+    w["saving_pct"] = (w.date.map(base) - w.cost) / base.sum() * 100
+    w[["date", "way", "saving_pct", "waste_kg", "buy_kg", "short_kg"]].to_csv(out / "purchase_week.csv.gz", index=False, float_format="%.5f")
 
 
 def pack(z: Path, base: Path, files: list[Path]) -> None:
