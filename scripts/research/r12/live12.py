@@ -208,19 +208,19 @@ def c11(o: pd.Timestamp, item: str, a: dict[int, float]) -> dict[int, float]:
         z, cols, f = z[z["item"] == item], X.SETS[item][1], X.feats(item, o)
     x, out = np.nan_to_num(np.array([[f[c] for c in cols]], float)), {}
     for k, v in a.items():
-        t = z[(z.k == k) & (pd.PeriodIndex(z.goal, freq="M").end_time + pd.Timedelta(days=3) < pd.Timestamp(o.year, 1, 1))]
+        t = z[(z.k == k) & z.A.notna() & z.actual.notna() & (pd.PeriodIndex(z.goal, freq="M").end_time + pd.Timedelta(days=3) < pd.Timestamp(o.year, 1, 1))]
         out[k] = float(v + R.ridge(t[cols].fillna(0).to_numpy(float), (t.actual - t.A).to_numpy(), x, 1.0)[0])
     return out
 
 
 def record(issued: str) -> None:
-    ver = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(HERE.glob("*12*.py")) if p.name in ("path12.py", "tab12.py", "live12_model.py", "score12.py", "behav12.py", "risk12.py")) + (HERE / "choice12.csv").read_bytes()).hexdigest()[:12]
+    ver = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(HERE.glob("*12*.py")) if p.name in ("path12.py", "tab12.py", "live12_model.py", "score12.py", "behav12.py", "risk12.py", "live12.py", "common12.py")) + (HERE / "choice12.csv").read_bytes()).hexdigest()[:12]
     ch = pd.read_csv(HERE / "choice12.csv").set_index(["item", "target"]).final
     c10 = pd.read_csv(HERE.parent / "r10/choice10.csv")
     c10 = {s: c10[c10.space == s].set_index(["key", "target"]).final for s in ("old", "pool")}
     p = pd.read_parquet(W / "r10/pred10.parquet", columns=["key", "date", "target", "now", "c10", "g10"])
     pa = pd.read_parquet(OUT / "path12.parquet", columns=["key", "date", "target", "now", "path12"])
-    tb = pd.concat([pd.read_parquet(f) for f in OUT.glob("tab_*_*.parquet")])
+    tb = pd.concat([pd.read_parquet(f) for f in [*OUT.glob("tab_*_*.parquet"), *OUT.glob("tablive_*.parquet")]])
     lv = pd.concat([pd.read_parquet(OUT / f"liv_{i}.parquet") for i in ("beef", "pork")])
     serve = {(r["series"], r["target_name"]): r["prices"].get("serve") for r in read(W / "r10x/home/ledger/forecasts.jsonl") if not r.get("replay")}
     r2 = pd.concat([pd.read_parquet(OUT / "r2new/livestock_formal.parquet"), pd.read_parquet(W / "r2/livestock_formal_pork.parquet")])  # 한우는 12-29 자료까지 같은 코드로 다시 돌린 것(지난 값과 모두 같음)
@@ -295,6 +295,7 @@ def score(today: str) -> None:
     d = unify()
     d = d[~d.replay & d.series.isin(T) & d.predicted.map(lambda v: isinstance(v, (int, float)) and v > 100)].copy()
     r12 = read(LIVE / "forecasts.jsonl")
+    r12 = list({(r["kind"], r["series"], r["target_name"], r["observed_at"]): r for r in r12}.values())           # 같은 기준일의 판이 여럿이면 마지막 판만 성적으로 센다
     if r12:
         z = pd.DataFrame([{"round": "R12", "forecast_id": r["forecast_id"], "series": r["series"], "target": r["target_name"], "model": m, "issued": r["issued_at"], "observed_d": pd.Timestamp(r["observed_at"]), "issued_d": pd.Timestamp(r["issued_at"][:10]), "start_d": pd.Timestamp(r["target_start"]), "end_d": pd.Timestamp(r["target_end"]), "predicted": v, "current": r["current_price"]} for r in r12 if r["kind"] == "price" for m, v in r["prices"].items()])
         d = pd.concat([d, z], ignore_index=True)
@@ -309,8 +310,9 @@ def score(today: str) -> None:
     done["ape"] = np.abs(done.predicted / done.actual - 1) * 100
     done["now_ape"] = np.abs(pd.to_numeric(done.current, errors="coerce") / done.actual - 1) * 100
     done.to_csv(OUT / "live12_scored.csv", index=False)
-    rows = [{"score_id": f"{r.round}|{r.forecast_id}|{r.model}|{r.state}|{today}", "round": r.round, "forecast_id": r.forecast_id, "model": r.model, "series": r.series, "target": r.target, "state": r.state, "predicted": float(r.predicted), "actual": round(float(r.actual), 2), "ape": round(float(r.ape), 4), "scored_on": today} for r in done.itertuples()]
-    n = append(LIVE / "scores.jsonl", rows, "score_id")
+    rows = [{"score_id": f"{r.round}|{r.forecast_id}|{r.model}|{r.state}", "round": r.round, "forecast_id": r.forecast_id, "model": r.model, "series": r.series, "target": r.target, "state": r.state, "predicted": float(r.predicted), "actual": round(float(r.actual), 2), "ape": round(float(r.ape), 4), "scored_on": today} for r in done.itertuples()]
+    had = {(r["round"], r["forecast_id"], r["model"], r["state"]) for r in read(LIVE / "scores.jsonl")}      # 옛 번호에는 날짜가 들어 있어 내용으로 겹침을 본다
+    n = append(LIVE / "scores.jsonl", [r for r in rows if (r["round"], r["forecast_id"], r["model"], r["state"]) not in had], "score_id")
     print("채점 줄", len(done), "새로", n, "/ 목표 날짜 종류", done.end_d.nunique(), "/ 발행일", sorted(done.issued_d.dt.date.astype(str).unique()))
     print(done.groupby(["state", "round", "target"]).agg(n=("ape", "size"), ape=("ape", "mean"), now=("now_ape", "mean")).round(2).to_string())
     w = d[d.actual.isna()].drop_duplicates(["round", "forecast_id"]).assign(when=lambda x: (x.end_d + pd.Timedelta(days=WAIT)))
@@ -326,6 +328,7 @@ def verify() -> None:
         if n == "forecasts.jsonl":
             assert all(r["target_end"] > r["observed_at"] for r in R), "이미 지난 목표가 있습니다"
             assert all(r["issued_at"][:10] >= r["observed_at"] for r in R)
+            assert all(r["target_end"] >= r["issued_at"][:10] for r in R), "발행할 때 이미 끝난 목표가 있습니다"
         print(n, len(R), "줄, 해시 사슬과 번호 이상 없음")
 
 

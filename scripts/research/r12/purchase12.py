@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from common12 import KO, OUT, boot
+from common12 import KO, OUT, boot, holm
 
 
 @dataclass(frozen=True)
@@ -200,7 +200,9 @@ def main() -> None:
             n = int(ahead(d.loc[[t.name]], b, life, pick[0])[0])
             today.append({"buyer": b.name, "item": KO[k], "date": str(t.name.date()), "price": round(pr), "move7_pct": np.expm1(t.d7) * 100, "move14_pct": np.expm1(t.d14) * 100, "move30_pct": np.expm1(t.d30) * 100, "stock_days": max(n, pick[1] if use else step) if use else step, "advice": (f"{n}일 치까지 미리" if n > step else "평소대로") if use else "평소대로(예측의 이득이 확인되지 않음)", "expected_saving_won_kg": round(max(0.0, pr * np.expm1(np.interp(max(n, 1), [0, 7, 14, 30], [0, t.d7, t.d14, t.d30])) - cost_ahead(b, pr, np.array([max(n, 1)]))[0]), 1) if use and n > step else 0.0})
     r = pd.DataFrame(rows)
-    r["proven"] = r.use_forecast & (r.saving_low > 0) & (r.saving_pct > 0)
+    r["p_holm"] = np.nan
+    r.loc[r.use_forecast, "p_holm"] = holm(r.p[r.use_forecast])
+    r["proven"] = r.use_forecast & (r.saving_low > 0) & (r.saving_pct > 0) & (r.p_holm < 0.1)
     r.to_csv(OUT / "purchase12.csv", index=False)
     pd.DataFrame(years).to_csv(OUT / "purchase12_year.csv", index=False)
     pd.DataFrame(today).to_csv(OUT / "purchase12_today.csv", index=False)

@@ -25,13 +25,16 @@ def ape(p, y) -> np.ndarray:
     return np.abs(np.expm1(np.asarray(p, float) - np.asarray(y, float))) * 100
 
 
-def boot(block, d, n: int = 2000, seed: int = 12) -> tuple[float, float, float]:
+def boot(block, d, n: int = 20000, seed: int = 12) -> tuple[float, float, float]:
     """정답 달을 덩어리로 다시 뽑은 평균 차이의 90% 구간과 양쪽 p값."""
     s = pd.DataFrame({"b": np.asarray(block), "d": np.asarray(d, float)}).groupby("b").d.agg(["sum", "size"]).to_numpy(float)
     if len(s) < 3:
         return np.nan, np.nan, np.nan
-    i = np.random.default_rng(seed).integers(0, len(s), (n, len(s)))
-    m = s[i, 0].sum(1) / s[i, 1].sum(1)
+    r, m = np.random.default_rng(seed), []
+    for _ in range(max(1, n // 2000)):                       # 끝자리가 난수에 흔들리지 않게 2만 번(2차 독립 검증에서 고침)
+        i = r.integers(0, len(s), (2000, len(s)))
+        m.append(s[i, 0].sum(1) / s[i, 1].sum(1))
+    m = np.concatenate(m)
     p = 2 * min((m >= 0).mean(), (m <= 0).mean())
     return float(np.quantile(m, 0.05)), float(np.quantile(m, 0.95)), float(min(max(p, 1 / n), 1))
 

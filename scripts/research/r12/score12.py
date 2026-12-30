@@ -44,6 +44,7 @@ def table() -> pd.DataFrame:
     for n in o.name.unique():                                            # 한우 등 old 칸에 없는 것은 10차가 실전에 쓰는 칸
         i = (o["item"] == "beef") & (o.name == n)
         o.loc[i, "src12"] = c1.get(("beef", n), pool.get(("beef", n), "g10"))
+    o.loc[(o["item"] == "beef") & o.name.isin(["NM", "M3", "M6"]), "src12"] = "o10"      # 한우 달 단위는 10차가 실전에 내는 값(o10). 11·12차 원장의 A와 같다
     o["A"] = np.nan
     for s in o.src12.unique():
         i = o.src12 == s
@@ -193,7 +194,7 @@ def head() -> None:
 
         lo, hi, pv = boot(m.index, m.ep - m.ea)
         yy = (m.ep - m.ea).groupby(m.index.str[:4]).mean()
-        r = {"hypo": "H4" if t in ("d14", "d30", "m1") else "H4 참고", "item": "63개 가격 줄", "target": t, "cand_name": "path12", "ref_name": "직접 예측", "n": len(g), "months": len(m), "cand": s.ep.mean(), "ref": s.ea.mean(), "gain_pct": (1 - s.ep.mean() / s.ea.mean()) * 100, "ci_low": lo, "ci_high": hi, "p": pv, "years_won": f"{(yy < 0).sum()}/{len(yy)}", "worst10_cand": np.sort(g.ep)[-len(g) // 10:].mean(), "worst10_ref": np.sort(g.ea)[-len(g) // 10:].mean(), "series_won": f"{(s.ep < s.ea).sum()}/{len(s)}"}
+        r = {"hypo": "H4" if t in ("d14", "d30", "m1") else "H4 참고", "item": f"가격 줄 {len(s)}개", "target": t, "cand_name": "path12", "ref_name": "직접 예측", "n": len(g), "months": len(m), "cand": s.ep.mean(), "ref": s.ea.mean(), "gain_pct": (1 - s.ep.mean() / s.ea.mean()) * 100, "ci_low": lo, "ci_high": hi, "p": pv, "years_won": f"{(yy < 0).sum()}/{len(yy)}", "worst10_cand": np.sort(g.ep)[-len(g) // 10:].mean(), "worst10_ref": np.sort(g.ea)[-len(g) // 10:].mean(), "series_won": f"{(s.ep < s.ea).sum()}/{len(s)}"}
         r["raw_decision"] = ("채택 후보" if r["gain_pct"] >= 5 else "작은 개선") if hi < 0 and (yy < 0).sum() * 2 > len(yy) and r["worst10_cand"] <= 1.05 * r["worst10_ref"] else "보류" if r["gain_pct"] > 0 else "기각"
         hyp.append(r)
     H = pd.DataFrame(hyp)
@@ -202,6 +203,15 @@ def head() -> None:
         i = H.hypo == x
         H.loc[i, "p_holm"] = holm(H.p[i])
     H["decision"] = np.where(H.raw_decision.isin(["채택 후보", "작은 개선"]) & ~(H.p_holm < 0.1), "보류", H.raw_decision)
+    H["note"] = np.where((H["item"] == "beef") & H.cand_name.eq("r12"), "결과를 본 뒤 정한 조합. 확인이 아니다", "")
+    H.loc[(H["item"] == "beef") & H.cand_name.eq("r12") & H.decision.isin(["채택 후보", "작은 개선"]), "decision"] = "보류(사후 조합)"
+    for i in ("beef", "pork"):                                                       # H2는 A와 r2를 모두 이겨야 한다
+        for n in ("D14", "D30", "A30"):
+            k = H.index[(H.hypo == "H2") & (H["item"] == i) & (H.target == n)]
+            both = H.loc[k, "raw_decision"].isin(["채택 후보", "작은 개선"]).all() and (H.loc[k, "p_holm"] < 0.1).all()
+            H.loc[k, "note"] += "" if both else " / 둘 다 이겨야 하는 조건을 못 채움"
+            if not both:
+                H.loc[k, "decision"] = "H2 불성립"
     for n, x in {"models": mod, "metrics": met, "year": yr, "ablation": abl}.items():
         pd.DataFrame(x).to_csv(OUT / f"head12_{n}.csv", index=False)
     H.to_csv(OUT / "head12_hypo.csv", index=False)
@@ -246,18 +256,21 @@ def band() -> None:
 def goals() -> None:
     m = pd.read_csv(OUT / "head12_models.csv")
     t = pd.read_csv(OUT / "head12_metrics.csv")
-    rows = []
+    z = pd.read_parquet(OUT / "main12_final.parquet")
+    gv, rows = views(z[z.period == "head"]), []
     for i in SIX:
         for n in D2T:
             q = m[(m.view == main_view(n)) & (m["item"] == i) & (m.target == n)]
             f = q[q.model == "r12"]
             if f.empty:
                 continue
-            full_ = q[(q.covered_pct > 99) & ~q.model.isin(["r12", "mix12", "mix12_nob"]) & ~q.model.isin(NEW)]
+            full_ = q[(q.covered_pct > 99) & ~q.model.isin(["r12", "mix12", "mix12_nob", "liv12_plain"]) & ~q.model.isin(NEW)]
             b = full_.loc[full_.mape.idxmin()]
             tgt, far = GOAL.get((i, n), (b.mape * 0.9 if n in ("D1", "D3", "D7", "D14", "D30", "A7", "A30") else None, None))
             x = t[(t.view == main_view(n)) & (t["item"] == i) & (t.target == n)].set_index("model")
-            rows.append({"item": i, "target": n, "view": main_view(n), "now": q[q.model == "now"].mape.max(), "A": q[q.model == "A"].mape.iloc[0], "best_old": b.model, "best_old_mape": b.mape, "r12": f.mape.iloc[0], "goal": tgt, "far_goal": far, "hit": bool(tgt is not None and f.mape.iloc[0] <= tgt), "vs_A_pct": (1 - f.mape.iloc[0] / q[q.model == "A"].mape.iloc[0]) * 100, "vs_best_pct": (1 - f.mape.iloc[0] / b.mape) * 100, "direction": x.direction["r12"], "worst10_change_pct": (x.worst10["r12"] / x.worst10["A"] - 1) * 100, "jump20_change_pct": (x.mape_jump20["r12"] / x.mape_jump20["A"] - 1) * 100, "n_jump20": x.n_jump20["r12"]})
+            nw = gv[main_view(n)]
+            nw = nw[(nw["item"] == i) & (nw.name == n)].dropna(subset=["now"])
+            rows.append({"item": i, "target": n, "view": main_view(n), "now_n": len(nw), "now": ape(nw.now, nw.actual).mean(), "r12_on_now_rows": ape(nw.r12, nw.actual).mean(), "A": q[q.model == "A"].mape.iloc[0], "best_old": b.model, "best_old_mape": b.mape, "r12": f.mape.iloc[0], "goal": tgt, "far_goal": far, "hit": bool(tgt is not None and f.mape.iloc[0] <= tgt), "A_already_hit": bool(tgt is not None and q[q.model == "A"].mape.iloc[0] <= tgt), "vs_A_pct": (1 - f.mape.iloc[0] / q[q.model == "A"].mape.iloc[0]) * 100, "vs_best_pct": (1 - f.mape.iloc[0] / b.mape) * 100, "direction": x.direction["r12"], "worst10_change_pct": (x.worst10["r12"] / x.worst10["A"] - 1) * 100, "jump20_change_pct": (x.mape_jump20["r12"] / x.mape_jump20["A"] - 1) * 100, "n_jump20": x.n_jump20["r12"]})
     r = pd.DataFrame(rows)
     r.to_csv(OUT / "goals12.csv", index=False)
     print(r.round(2).to_string(), "\n목표 달성", r.hit.sum(), "/", r.goal.notna().sum())

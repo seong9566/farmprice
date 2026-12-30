@@ -27,20 +27,24 @@ def rows() -> None:
     pd.concat(z, ignore_index=True).to_parquet(OUT / "tab_rows.parquet")
 
 
-def run(g: str, t: str) -> pd.DataFrame:
+def run(g: str, t: str, live: bool = False) -> pd.DataFrame:
     from tabpfn import TabPFNRegressor
     from tabpfn.constants import ModelVersion
 
     f = pd.read_parquet(OUT / "tab_rows.parquet")
+    if live:                                                                      # 실전 기준일(품목마다 마지막 거래일)이 22일도 말일도 아니면 그 줄을 더한다
+        z = pd.read_parquet(OUT / "frame10.parquet").sort_values("date").drop_duplicates("key", keep="last")
+        z = z[z.key.isin(G[g])].assign(slot="now", month=lambda v: v.date.dt.to_period("M").astype(str))
+        f = pd.concat([f, z[~pd.MultiIndex.from_frame(z[["key", "date"]]).isin(pd.MultiIndex.from_frame(f[f.slot.isin(["d22", "end"])][["key", "date"]]))]], ignore_index=True)
     f = f[f.key.isin(G[g])].sort_values(["date", "key"]).reset_index(drop=True)
     use = [c for c in X if f[c].notna().mean() > 0.2]
     Z = f[use].copy()
     Z["U"], Z["N"], Z["L"], Z["k"] = f[f"U_{t}"], f[f"N_{t}"] - f.now, f[f"L_{t}"] - f.now, f.key.map({k: i for i, k in enumerate(G[g])})
     y, known, out = f[f"y_{t}"] - f.now, f[f"known_{t}"], []
-    for yr in range(2016 if g == "agri" else 2019, 2027):
+    for yr in [int(f.date.max().year)] if live else range(2016 if g == "agri" else 2019, 2027):
         s = pd.Timestamp(yr, 1, 1)
         a = (y.notna() & (known < s)).to_numpy()
-        b = ((f.date.dt.year == yr) & f.slot.isin(["d22", "end"]) & f.key.isin(SCORE)).to_numpy()
+        b = ((f.date.dt.year == yr) & f.slot.isin(["now"] if live else ["d22", "end"]) & f.key.isin(SCORE)).to_numpy()
         if not b.any():
             continue
         size = (y[a].abs().groupby(f.key[a]).mean()).reindex(G[g]).fillna(y[a].abs().mean()).clip(lower=0.005)
@@ -57,6 +61,8 @@ def run(g: str, t: str) -> pd.DataFrame:
 if __name__ == "__main__":
     if sys.argv[1] == "--table":
         rows()
+    elif sys.argv[1] == "--live":
+        pd.concat([run(sys.argv[2], t, True) for t in sys.argv[3:]]).to_parquet(OUT / f"tablive_{sys.argv[2]}.parquet")
     else:
         for t in sys.argv[3:]:
             run(sys.argv[2], t).to_parquet(OUT / f"tab_{sys.argv[2]}_{t}.parquet")

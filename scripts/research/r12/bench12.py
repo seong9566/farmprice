@@ -126,7 +126,7 @@ def llm(name: str, path: str) -> None:
     mono = []
     for k, col, want in (("retail", "whole30", 1), ("retail", "gap", -1), ("import", "rel", 1), ("import", "cost", -1), ("import", "stock", -1), ("ship", "yoy", 1), ("ship", "ly", 1)):
         for v in (-0.3, -0.15, 0.0, 0.15, 0.3):
-            s = base[k].copy()
+            s = base[k].copy().astype(object)
             s[col] = v
             s["kind"] = k
             mono.append({"model": name, "kind": k, "col": col, "want": want, "v": v, "logit": ask(text(pd.Series(s)))[0][0]})
