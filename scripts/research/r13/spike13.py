@@ -74,7 +74,7 @@ def cutoff(p: np.ndarray, y: np.ndarray, need: float) -> float:
 def fit(h: int, first: int = 2016) -> None:
     f = table(h)
     out = []
-    for y in range(first, 2027):
+    for y in range(first, f.date.max().year + 1):
         st = pd.Timestamp(y, 1, 1)
         z = f[f.date.dt.year == y]
         Z = z[["key", "cat", "date", "goal", "now", "cut", "y", "hi", "lo", *EV]].copy()

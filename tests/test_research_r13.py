@@ -84,3 +84,24 @@ def test_market_can_resume():
 def test_alarm_target_name():
     s = spec("alarm30", "2026-12-29")
     assert (s.kind, s.start, s.end) == ("shock", pd.Timestamp("2026-12-30"), pd.Timestamp("2027-01-28"))
+
+
+def test_record_rules(tmp_path, monkeypatch):
+    import json
+
+    pytest.importorskip("lightgbm")
+    import record13 as R
+
+    assert R.final("S", {"R12": 1.0, "S": 2.0}, 12, 26) == (1.0, "R12(전문가 부족)")
+    assert R.final("S", {"R12": 1.0, "S": 2.0}, 13, 26) == (2.0, "S")
+    row = {"series": "onion", "experts": {"last": 7.0}}
+    ex = [row | {"forecast_id": "a", "observed_at": "2027-01-22", "goal": "2027-02"}, row | {"forecast_id": "b", "observed_at": "2027-02-22", "goal": "2027-03"}, row | {"forecast_id": "c", "observed_at": "2026-12-29", "goal": "2027-01"}]
+    sc = [{"round": "R13", "target": "m1", "forecast_id": i, "state": s, "actual": 1000.0} for i, s in (("a", "공식"), ("b", "잠정"), ("c", "공식"))]
+    (tmp_path / "live").mkdir()
+    (tmp_path / "live/experts.jsonl").write_text("\n".join(map(json.dumps, ex)) + "\n")
+    (tmp_path / "s.jsonl").write_text("\n".join(map(json.dumps, sc)) + "\n")
+    monkeypatch.setattr(R, "OUT", tmp_path)
+    monkeypatch.setenv("FARMPRICE_R13_SCORES", str(tmp_path / "s.jsonl"))
+    got = R.past("onion", pd.Timestamp("2027-04-22"))
+    assert [r["goal"] for r in got] == ["2027-02"] and got[0]["known"] == pd.Timestamp("2027-03-04")
+    assert R.past("onion", pd.Timestamp("2027-01-22")) == []
