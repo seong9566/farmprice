@@ -33,6 +33,7 @@ from truth13 import HERE, HOME, W, Truth
 
 REPO = HERE.parents[2]
 DOCS = REPO / "docs/research"
+OUT13 = W / "r13/live"
 R12 = Path(os.environ.get("FARMPRICE_R12_LEDGER", W / "r12/live/forecasts.jsonl"))
 KEY = {"garlic": "clove", "양파": "onion", "깐마늘": "clove", "사과": "apple", "배": "pear", "한우": "beef", "돼지": "pork", "통마늘": "bulb"}
 TOL = 5e-4
@@ -78,7 +79,7 @@ def append(p: Path, new: list[dict]) -> int:
 def sources() -> dict[str, Path]:
     s = {"R2": DOCS / "round2/shadow/forecasts.jsonl", **{f"R2:{n}": DOCS / f"round2/shadow/{n}.jsonl" for n in ("beef_daily", "pork_daily", "pork_cuts")}}
     s |= {f"R{r}": DOCS / f"round{r}/live/forecasts.jsonl" for r in range(3, 10)}
-    return s | {"R10": HOME / "ledger/forecasts.jsonl", "R11": W / "r11/live/forecasts.jsonl", "R12": R12}
+    return s | {"R10": HOME / "ledger/forecasts.jsonl", "R11": W / "r11/live/forecasts.jsonl", "R12": R12, "R13": OUT13 / "forecasts.jsonl"}
 
 
 def blame(p: Path) -> list[tuple[str, str]]:
@@ -149,6 +150,10 @@ def unify(only: dict[str, Path] | None = None) -> pd.DataFrame:
             if kind == "risk":
                 add("급등 확률", "p12", r["prices"]["급등 확률"], alarm=r["alarm"][0], edge="log")
                 add("폭락 확률", "p12", r["prices"]["폭락 확률"], alarm=r["alarm"][1], edge="log")
+                continue
+            if kind == "alarm":                                                    # 13차: 기간 안에 한 번이라도 문턱을 넘나
+                add("급등 확률", "in13", r["prices"]["급등 확률"], s, alarm=r["alarm"][0], edge="log")
+                add("폭락 확률", "in13", r["prices"]["폭락 확률"], s, alarm=r["alarm"][1], edge="log")
                 continue
             if s.kind == "direction":
                 add("방향", str(r["model_id"]).removeprefix("direction_"), [r[f"probability_{c}"] for c in ("down", "flat", "up")], flat=0.03)
@@ -266,7 +271,7 @@ def judge(d: pd.DataFrame, T: Truth, today: pd.Timestamp) -> pd.DataFrame:
                 c, sg = edge_log(r, T), 1 if r.measure == "급등 확률" else -1
                 if s.kind == "shock":
                     w = x[s.start : s.end]
-                    e = bool(len(w) and (sg * (w - base)).max() >= (c if sg > 0 else -np.log(2 - np.exp(c))))
+                    e = bool(len(w) and (sg * (w - base)).max() >= (c if sg > 0 or s.arg == "in" else -np.log(2 - np.exp(c))))
                 else:
                     e = bool(sg * move > c) if np.isfinite(c) else None
                 if e is None:

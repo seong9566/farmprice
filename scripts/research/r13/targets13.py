@@ -87,6 +87,8 @@ def spec(name: str | None, observed, start=None, end=None, rnd: str = "") -> Spe
         return Spec("direction", o + int(m[1]) * D, o + int(m[1]) * D, int(m[1]))
     if m := re.match(r"shock_(up|down)(\d+)$", n):
         return Spec("shock", o + D, o + int(m[2]) * D, int(m[2]), m[1])
+    if m := re.match(r"alarm(\d+)$", n):                             # 13차: 기간 안에 한 번이라도
+        return Spec("shock", o + D, o + int(m[1]) * D, int(m[1]), "in")
     if m := re.match(r"risk(\d+)$", n):
         return Spec("jump", b, b, int(m[1]))
     if m := re.match(r"b(\d+)$", n):
