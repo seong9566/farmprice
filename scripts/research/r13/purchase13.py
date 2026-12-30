@@ -138,7 +138,7 @@ def simulate(d: pd.DataFrame, want: pd.Series, b: Shop, seed: int = 0) -> pd.Dat
         cost = (buy * p).sum() + (rest * p * b.short).sum() + b.drop * drops
         stock = new2 + fresh
         hold_c = stock.sum() * b.keep + (stock * p).sum() * b.rate / 52
-        rows.append({"date": X.index[t], "meat": (buy * p).sum(), "rush": (rest * p * b.short).sum(), "deliver": b.drop * drops, "keep": hold_c, "waste_kg": waste.sum(), "buy_kg": buy.sum(), "use_kg": dem[t].sum(), "short_kg": rest.sum(), "stock_kg": stock.sum(), "cost": cost + hold_c})
+        rows.append({"date": X.index[t], "meat": (buy * p).sum(), "rush": (rest * p * b.short).sum(), "deliver": b.drop * drops, "keep": hold_c, "waste_kg": waste.sum(), "buy_kg": buy.sum(), "use_kg": dem[t].sum(), "short_kg": rest.sum(), "stock_kg": stock.sum(), "cost": cost + hold_c, "stock_val": (stock * p).sum()})
         old, new = new2 * (1 - b.shrink), fresh * (1 - b.shrink)
     r = pd.DataFrame(rows)
     r.loc[r.index[-1], "cost"] -= ((new + old) * p).sum()                 # 남은 고기는 그 주 값으로 셈
@@ -153,9 +153,11 @@ def compare(d: pd.DataFrame, b: Shop, seeds: int = 5) -> tuple[pd.DataFrame, pd.
         th = min(GRID[how], key=lambda v: mean(a, how, v)) if how in GRID else 0.0
         S = [simulate(z, targets(z, b, how, th), b, s) for s in range(seeds)]
         w = pd.concat(S).groupby("date").mean()
+        w["used"] = w.cost - w.stock_val.diff().fillna(w.stock_val)             # 남은 고기를 그 주 값으로 친 뒤의 비용(합은 같다). 마지막 주는 이미 뺐다
+        w.loc[w.index[-1], "used"] = w.cost.iloc[-1] + w.stock_val.iloc[-2]
         base = w if base is None else base
-        dif = (base.cost - w.cost).groupby(w.index.to_period("M")).sum()
-        den = base.cost.groupby(w.index.to_period("M")).sum()
+        dif = (base.used - w.used).groupby(w.index.to_period("M")).sum()
+        den = base.used.groupby(w.index.to_period("M")).sum()
         rng = np.random.default_rng(0)
         ix = rng.integers(0, len(dif), (10000, len(dif)))
         bs = dif.to_numpy()[ix].sum(1) / den.to_numpy()[ix].sum(1) * 100

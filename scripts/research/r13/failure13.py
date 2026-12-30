@@ -75,7 +75,11 @@ def label(t: str) -> pd.DataFrame:
             nb = x[r.date - 8 * D:r.date + 8 * D] if x is not None else []
             vol = float(past.diff().tail(60).std()) if past is not None and len(past) > 30 else np.nan
             odd = len(nb) > 5 and len(past) and abs(past.iloc[-1] - nb.median()) > max(4 * vol, 0.03) and abs(nb.iloc[-1] - nb.iloc[0]) < abs(past.iloc[-1] - nb.median()) / 2
-            f["데이터 품질"] = bool(stale > 5 or odd)
+            # 기준일과 목표일 사이에 조사가 열흘 넘게 끊긴 경우(사과·배가 햇품종으로 바뀌는 때). 앞뒤 값이 다른 품종이다
+            span = x[r.date - 5 * D:end + 7 * D] if x is not None else pd.Series(dtype=float)
+            cutoff = bool(len(span) > 1 and span.index.to_series().diff().max() > pd.Timedelta(days=12))
+            f["switch"] = cutoff
+            f["데이터 품질"] = bool(stale > 5 or odd or cutoff)
             ok = np.isfinite(P[j])
             f["데이터 부족"] = bool(ok.sum() < 0.6 * np.median(np.isfinite(P[ix]).sum(1)))
             e = ev[ev["item"].eq(i) & (ev["at"] >= r.date - 45 * D) & (ev["at"] <= end)]
