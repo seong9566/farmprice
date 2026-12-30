@@ -109,6 +109,7 @@ def restore() -> None:
             for p in sorted(STORE.glob(f"{n}.tar.gz.*")):
                 h.write(p.read_bytes())
         subprocess.run(["tar", "-xzf", str(tmp), "-C", str(LIVE)], check=True)
+    link(RAW, W / "raw")                                                         # 11차 코드는 원자료를 W/raw에서 읽는다
     print("되살림", LIVE)
 
 
