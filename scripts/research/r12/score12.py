@@ -2,6 +2,7 @@
 
     python scripts/research/r12/score12.py --part table     # r12/main12.parquet
     python scripts/research/r12/score12.py --part dev       # choice12.csv(고르는 기간만 봄). 대표 기간 점수를 보기 전에 만든다
+    python scripts/research/r12/score12.py --part band|goals   # band12.csv(80% 범위), goals12.csv(목표 달성)
     python scripts/research/r12/score12.py --part head      # head12_{models,hypo,metrics,year,ablation}.csv, series12.csv
 
 A      10차 최종(choice10의 칸별 방법)
@@ -196,13 +197,67 @@ def head() -> None:
     print(H.drop(columns=["worst10_cand", "worst10_ref"]).round(3).to_string())
 
 
+GOAL = {("onion", "NM"): (6.0, 5.0), ("clove", "NM"): (1.7, 1.5), ("apple", "NM"): (6.5, 5.0), ("pear", "NM"): (7.0, 5.5), ("beef", "NM"): (2.3, 2.0), ("pork", "NM"): (3.5, 3.0), ("beef", "D14"): (2.7, None), ("beef", "D30"): (2.8, None), ("beef", "A30"): (1.9, None), ("pork", "D14"): (5.0, None), ("pork", "A30"): (3.7, None)}
+LAG = {"D1": 5, "D3": 7, "D7": 11, "D14": 18, "D30": 34, "A7": 11, "A30": 34}
+
+
+def band() -> None:
+    """80% 범위: 그날까지 정답이 확정된 줄의 남은 오차(최근 3년)에서 10%·90% 자리를 잡는다. 뽑는 해의 정답은 쓰지 않는다."""
+    d = pd.read_parquet(OUT / "main12_final.parquet")
+    v, rows, out = views(d), [], []
+    for i in SIX:
+        for n in D2T:
+            g = v[main_view(n)]
+            g = g[(g["item"] == i) & (g.name == n)].sort_values("date").reset_index(drop=True)
+            known = g.date + pd.to_timedelta(LAG[n], "D") if n in LAG else (pd.PeriodIndex(g.date, freq="M") + int({"NM": 1}.get(n, n[1]))).to_timestamp(how="end").normalize() + pd.Timedelta(days=5)
+            r, lo, hi = (g.actual - g.r12).to_numpy(), np.full(len(g), np.nan), np.full(len(g), np.nan)
+            kn, dt = known.to_numpy() if hasattr(known, "to_numpy") else np.asarray(known), g.date.to_numpy()
+            for m, idx in g.groupby(g.date.dt.to_period("M")).groups.items():
+                st = np.datetime64(m.start_time)
+                past = r[(kn < st) & (dt > st - np.timedelta64(1096, "D"))]
+                past = past[np.isfinite(past)]
+                if len(past) >= 20:
+                    k = len(past)
+                    lo[idx], hi[idx] = np.quantile(past, max(0, 0.1 - 0.4 / np.sqrt(k) * 0.1)), np.quantile(past, min(1, 0.9 + 0.4 / np.sqrt(k) * 0.1))
+            q = g.assign(lo=g.r12 + lo, hi=g.r12 + hi)
+            out.append(q[["item", "name", "date", "goal", "actual", "r12", "lo", "hi", "now"]])
+            h = q[(q.period == "head") & q.lo.notna()]
+            if len(h):
+                rows.append({"item": i, "target": n, "n": len(h), "months": h.goal.nunique(), "cover80_pct": h.actual.between(h.lo, h.hi).mean() * 100, "width_pct": (np.exp(h.hi - h.r12) - np.exp(h.lo - h.r12)).mean() * 100})
+    pd.concat(out).to_parquet(OUT / "band12.parquet")
+    r = pd.DataFrame(rows)
+    r["ok"] = r.cover80_pct.between(75, 85)
+    r.to_csv(OUT / "band12.csv", index=False)
+    print(r.round(1).to_string(), "\n75~85% 안:", r.ok.sum(), "/", len(r))
+
+
+def goals() -> None:
+    m = pd.read_csv(OUT / "head12_models.csv")
+    t = pd.read_csv(OUT / "head12_metrics.csv")
+    rows = []
+    for i in SIX:
+        for n in D2T:
+            q = m[(m.view == main_view(n)) & (m["item"] == i) & (m.target == n)]
+            f = q[q.model == "r12"]
+            if f.empty:
+                continue
+            full_ = q[(q.covered_pct > 99) & ~q.model.isin(["r12", "mix12", "mix12_nob"]) & ~q.model.isin(NEW)]
+            b = full_.loc[full_.mape.idxmin()]
+            tgt, far = GOAL.get((i, n), (b.mape * 0.9 if n in ("D1", "D3", "D7", "D14", "D30", "A7", "A30") else None, None))
+            x = t[(t.view == main_view(n)) & (t["item"] == i) & (t.target == n)].set_index("model")
+            rows.append({"item": i, "target": n, "view": main_view(n), "now": q[q.model == "now"].mape.max(), "A": q[q.model == "A"].mape.iloc[0], "best_old": b.model, "best_old_mape": b.mape, "r12": f.mape.iloc[0], "goal": tgt, "far_goal": far, "hit": bool(tgt is not None and f.mape.iloc[0] <= tgt), "vs_A_pct": (1 - f.mape.iloc[0] / q[q.model == "A"].mape.iloc[0]) * 100, "vs_best_pct": (1 - f.mape.iloc[0] / b.mape) * 100, "direction": x.direction["r12"], "worst10_change_pct": (x.worst10["r12"] / x.worst10["A"] - 1) * 100, "jump20_change_pct": (x.mape_jump20["r12"] / x.mape_jump20["A"] - 1) * 100, "n_jump20": x.n_jump20["r12"]})
+    r = pd.DataFrame(rows)
+    r.to_csv(OUT / "goals12.csv", index=False)
+    print(r.round(2).to_string(), "\n목표 달성", r.hit.sum(), "/", r.goal.notna().sum())
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", choices=("table", "dev", "head"), required=True)
+    ap.add_argument("--part", choices=("table", "dev", "head", "band", "goals"), required=True)
     a = ap.parse_args()
     if a.part == "table":
         t = table()
         t.to_parquet(OUT / "main12.parquet")
         print(t.groupby(["item", "name"])[["A", *NEW, "liv12_plain"]].count().to_string(), file=sys.stdout)
     else:
-        {"dev": dev, "head": head}[a.part]()
+        {"dev": dev, "head": head, "band": band, "goals": goals}[a.part]()
