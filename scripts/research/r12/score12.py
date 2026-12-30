@@ -25,6 +25,15 @@ R2T = {"D1": "d1", "D3": "d3", "D7": "d7", "D14": "d14", "D30": "d30", "A7": "av
 LONG = {"M3": 3, "M6": 6}
 
 
+def attach(d: pd.DataFrame, e: pd.DataFrame, cols: list[str]) -> pd.DataFrame:
+    """새 재료를 붙인다. 날 단위 기간은 같은 날짜끼리, 달 단위 기간은 그날까지의 마지막 거래일 값(기준일이 주말·휴일이면 앞 장날의 예측을 쓴다)."""
+    e = e[["item", "date", "target", *cols]].drop_duplicates(["item", "date", "target"])
+    mon = d.name.isin(["NM", "M3", "M6"])
+    a = d[~mon].merge(e, on=["item", "date", "target"], how="left")
+    b = pd.merge_asof(d[mon].sort_values("date"), e[e.target.isin(["m1", "m3", "m6"])].sort_values("date"), on="date", by=["item", "target"], tolerance=pd.Timedelta(days=6))
+    return pd.concat([a, b], ignore_index=True)
+
+
 def table() -> pd.DataFrame:
     o = pd.read_parquet(W / "r10/old10_pred.parquet")
     o["date"] = o.date.fillna(o.origin)
@@ -50,29 +59,32 @@ def table() -> pd.DataFrame:
     use = ["item", "name", "date", "on", "goal", "now", "actual", "A", "base", "last", "prior", "g8", "r9", "c10", "g10", "o10", "ma7"]
     d = pd.concat([o[o["item"].isin(SIX)][use], x[[c for c in use if c in x]]], ignore_index=True)
     d["target"] = d.name.map(D2T)
-    d = d.merge(p.rename(columns={"key": "item", "now": "f_now", "g10": "f_g10", "c10": "f_c10"})[["item", "date", "target", "f_now", "f_g10", "f_c10"]], on=["item", "date", "target"], how="left")
+    d = attach(d, p.rename(columns={"key": "item", "now": "f_now", "g10": "f_g10", "c10": "f_c10"}), ["f_now", "f_g10", "f_c10"])
     core = np.where(d["item"].isin(["beef", "pork"]), d.f_g10, d.f_c10) + d.f_now
     mine = np.where(d["item"].isin(["beef", "pork"]), d.g10, d.c10)
     day = d.name.str[0].isin(["D", "A"])
     d["shift"] = np.where(day, d.now - d.f_now, mine - core)                       # 제공 가격과 계열 값의 차이를 옮김
     d["now"] = d.now.fillna(d.f_now + d["shift"])
-    ok = d["shift"].abs() < 0.05                                                  # 줄이 다른 달(제철 밖, 이은 값)은 새 재료를 쓰지 않는다
     q = pd.read_parquet(OUT / "path12.parquet", columns=["key", "date", "target", "now", "path12"]).rename(columns={"key": "item"})
-    d = d.merge(q.assign(path12=q.path12 + q.now)[["item", "date", "target", "path12"]], on=["item", "date", "target"], how="left")
+    d = attach(d, q.assign(path12=q.path12 + q.now), ["path12"])
     t = pd.concat([pd.read_parquet(f) for f in OUT.glob("tab_*_*.parquet")]).rename(columns={"key": "item"})
-    d = d.merge(t[["item", "date", "target", "tab12"]].drop_duplicates(["item", "date", "target"]), on=["item", "date", "target"], how="left")
+    d = attach(d, t, ["tab12"])
+    day = d.name.str[0].isin(["D", "A"])
+    ok = d["shift"].abs() < 0.05                                                  # 줄이 다른 달(제철 밖, 이은 값)은 새 재료를 쓰지 않는다
     for c in ("path12", "tab12"):
         d[c] = (d[c] + d["shift"]).where(ok)
     for f, c in (("", "liv12"), ("_plain", "liv12_plain")):
         v = pd.concat([pd.read_parquet(OUT / f"liv_{i}{f}.parquet") for i in ("beef", "pork")])
         v = v.assign(item=v.key, v=v.liv12, t_now=v.now)[["item", "date", "target", "v", "t_now"]]
-        d = d.merge(v, on=["item", "date", "target"], how="left")
+        d = attach(d, v, ["v", "t_now"])
+        day = d.name.str[0].isin(["D", "A"])
         d[c] = d.v - d.t_now + d.now.where(day | d.name.isin(["D1", "D3", "D14"]), d.t_now)
         d = d.drop(columns=["v", "t_now"])
     r = pd.concat([pd.read_parquet(W / f"r2/livestock_formal{s}.parquet") for s in ("", "_pork")])
     r["target"] = r.target.map({v: D2T[k] for k, v in R2T.items()})
     r = r.dropna(subset=["target"])[["item", "date", "target", "now", "ridge_heads"]].rename(columns={"now": "r_now"})
-    d = d.merge(r, on=["item", "date", "target"], how="left")
+    d = attach(d, r, ["r_now", "ridge_heads"])
+    day = d.name.str[0].isin(["D", "A"])
     d["r2"] = d.ridge_heads - d.r_now + d.now.where(day, d.r_now)
     c = pd.concat([pd.read_parquet(W / f"r11/head_{i}.parquet") for i in ("onion", "pork", "others")])
     c["name"] = c.k.map({1: "NM", 3: "M3", 6: "M6"})
@@ -251,13 +263,53 @@ def goals() -> None:
     print(r.round(2).to_string(), "\n목표 달성", r.hit.sum(), "/", r.goal.notna().sum())
 
 
+def compare() -> None:
+    """지시문 9절의 비교표. 같은 줄에서만 견준다(빈 방법은 빈칸). r12가 '지금 가격 그대로'와 단순 계절보다 나은지도 따로 판정한다."""
+    d = pd.read_parquet(OUT / "main12_final.parquet")
+    o = pd.read_parquet(W / "r10/old10_pred.parquet", columns=["item", "name", "date", "origin", "season_half"])
+    o["date"] = o.date.fillna(o.origin)
+    d = d.merge(o.drop(columns="origin").drop_duplicates(["item", "name", "date"]), on=["item", "name", "date"], how="left")
+    mk = pd.read_parquet(OUT / "market12_fc.parquet")
+    mk = mk.rename(columns={"origin": "date"}) if "origin" in mk else mk
+    if "k" in mk:
+        mk["name"] = mk.k.map({1: "NM", 3: "M3", 6: "M6"})
+    c = next(x for x in ("mkt12", "pred") if x in mk)
+    d = d.merge(mk[["item", "name", "date", c]].drop_duplicates(["item", "name", "date"]).rename(columns={c: "mkt12"}), on=["item", "name", "date"], how="left")
+    v, rows, sim = views(d[d.period == "head"]), [], []
+    M = {"now": "지금 가격 그대로", "season_half": "단순 계절", "base": "운영 모델", "prior": "1~8차 최고(사후)", "r9": "9차", "A": "10·11차 최종", "r2": "2차 후속 릿지", "C11": "11차 행동 모델 C", "liv12": "축산 전용 머신러닝(새 자료)", "tab12": "TabPFN", "path12": "경로 맞춤", "mkt12": "가상 거래소", "mix12_nob": "12차 결합(행동 뺌)", "mix12": "12차 결합", "r12": "12차 최종"}
+    for i in SIX:
+        for n in D2T:
+            for w in {main_view(n), "말일" if n in ("NM", "M3", "M6") else main_view(n)}:
+                g = v[w]
+                g = g[(g["item"] == i) & (g.name == n)]
+                if g.empty:
+                    continue
+                r = {"view": w, "item": i, "target": n, "n": len(g), "months": g.goal.nunique()}
+                for m, ko in M.items():
+                    z = g.dropna(subset=[m])
+                    r[ko] = ape(z[m], z.actual).mean() if len(z) >= 0.95 * len(g) else np.nan
+                    if 0.2 * len(g) < len(z) < 0.95 * len(g):
+                        r[ko + "*"] = f"{ape(z[m], z.actual).mean():.2f} (같은 줄의 12차 {ape(z.r12, z.actual).mean():.2f}, {len(z)}줄)"
+                rows.append(r)
+                if w == main_view(n):
+                    for ref in ("now", "season_half"):
+                        z = g.dropna(subset=[ref])
+                        if len(z) > 24:
+                            sim.append({"item": i, "target": n, "ref_name": M[ref], **judge(z.r12, z[ref], z.actual, z.goal, LONG.get(n, 1))})
+    pd.DataFrame(rows).to_csv(OUT / "compare12.csv", index=False)
+    s = pd.DataFrame(sim)
+    s.to_csv(OUT / "simple12.csv", index=False)
+    print(pd.DataFrame(rows).query("target=='NM'").round(2).dropna(axis=1, how="all").T.to_string())
+    print(s[s.target.isin(["NM", "M3", "M6"])][["item", "target", "ref_name", "n", "cand", "ref", "gain_pct", "ci_low", "ci_high", "p", "years_won", "raw_decision"]].round(3).to_string())
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--part", choices=("table", "dev", "head", "band", "goals"), required=True)
+    ap.add_argument("--part", choices=("table", "dev", "head", "band", "goals", "compare"), required=True)
     a = ap.parse_args()
     if a.part == "table":
         t = table()
         t.to_parquet(OUT / "main12.parquet")
         print(t.groupby(["item", "name"])[["A", *NEW, "liv12_plain"]].count().to_string(), file=sys.stdout)
     else:
-        {"dev": dev, "head": head, "band": band, "goals": goals}[a.part]()
+        {"dev": dev, "head": head, "band": band, "goals": goals, "compare": compare}[a.part]()

@@ -82,7 +82,7 @@ def main() -> None:
                     p[te] = np.clip(Ridge(alpha=20).fit(X[tr] / sd, res[tr]).predict(X[te] / sd), -0.3, 0.3)
             q = z[h & np.isfinite(p)]
             j = judge(q.A + p[q.index], q.A, q.actual, q.goal, 3 if n == "M3" else 1)
-            rows.append({"item": KO[i], "target": n, "data": c, "n_all": len(z), "corr_price_13w": spearmanr(X[:, 1], z.actual - z.now)[0], "corr_error_13w": spearmanr(X[:, 1], res)[0], "p_error": perm(X[:, 1], res), **j})
+            rows.append({"item": KO[i], "target": n, "data": c, "n_all": len(z), "corr_price_13w": spearmanr(X[:, 1], z.actual - z.now, nan_policy="omit")[0], "corr_error_13w": spearmanr(X[:, 1], res)[0], "p_error": perm(X[:, 1], res), **j})
     r = pd.DataFrame(rows)
     o = r.p.fillna(1).sort_values()
     r["q_bh"] = (o * len(o) / np.arange(1, len(o) + 1))[::-1].cummin().reindex(r.index)      # 여러 번 견준 몫(BH)
