@@ -1,0 +1,13 @@
+data,provider,url,period,rows,use,redistribution,detail
+돼지·한우 일별 경락가(API),축산물품질평가원,data.go.kr 15058822,2015~2026 일부,,실험,공공데이터,notes/notes_F.md 7절
+돼지·한우 일별 경락가(화면),한국육류유통수출협회,www.kmta.or.kr,2010-10~2022-07,,실험,미확인이라 원값 제외,5차 NEW_DATA_SOURCES.md
+돼지·한우 일별(주간판매동향 PDF),한국육류유통수출협회,www.kmta.or.kr/kr/info/week.php,2022-06-24~2026-01-23,1756,새 구간 채점,미확인이라 원값 제외,notes/notes_F.md 2절
+미국 돼지·소·옥수수·대두박 월,IMF(FRED),fred.stlouisfed.org,1992~2026-11,,실험,FRED 조건,notes/notes_F.md 7절
+원/달러 등 환율 일별,미 연준(FRED),fred.stlouisfed.org,1981~2026-12-18,,실험,공개,notes/notes_F.md 7절
+소고기·곡물 월,세계은행,thedocs.worldbank.org,1960~2026-11,803,실험,CC BY,notes/notes_F.md 7절
+EU 돼지·소 도체 주별,유럽집행위,api.tech.ec.europa.eu,2004~2026-12-20,46680,돼지 평균만 실험,공개,notes/notes_F.md 7절
+국가별 수입 중량·단가,관세청,data.go.kr,2010-01~2026-11,203,실험,공공데이터,notes/notes_F.md 7절
+ASOS 일자료,기상청,data.go.kr 15059093,2010~2026-12-20,,실험,공공데이터,notes/notes_E.md 6절
+GSOD·GHCNh,NOAA,noaa-gsod-pds·noaa-ghcnh-pds,1995~2026-12,,실험,공개,notes/notes_E.md 6절
+농업관측 월보 사건,한국농촌경제연구원,aglook.krei.re.kr,2004-09~2026-12,952,실험,원문 문장 제외,notes/notes_E.md 3절
+가락시장 정산정보,농림축산식품부,data.mafra.go.kr,2020-01~2026-12,990000,대체 지표 실험,공공데이터,notes/notes_E.md 4절

@@ -1,0 +1,22 @@
+item,target,final,reason
+onion,NM,A,개발 기간 이득 1% 미만
+onion,M3,F,개발 기간 -1.6%
+onion,M6,F,개발 기간 -4.5%
+pork,NM,A,개발 기간 이득 1% 미만
+pork,M3,A,개발 기간 이득 1% 미만
+pork,M6,A,개발 기간 이득 1% 미만
+clove,NM,A,개발 기간 이득 없음
+clove,M3,A,개발 기간 이득 없음
+clove,M6,A,개발 기간 이득 없음
+apple,NM,A,개발 기간 이득 1% 미만
+apple,M3,F,개발 기간 -1.3%
+apple,M6,F,개발 기간 -1.2%
+pear,NM,A,개발 기간 이득 없음
+pear,M3,F,개발 기간 -1.6%
+pear,M6,A,개발 기간 이득 1% 미만
+beef,NM,A,개발 기간 이득 없음
+beef,M3,A,개발 기간 이득 없음
+beef,M6,F,개발 기간 -2.8%
+onion,연간,A,가상 시장을 섞으면 나빠짐(19.5 → 22.4~24.9%)
+pork,연간,A,가상 시장을 섞으면 나빠짐(8.2 → 8.8~9.4%)
+cuts,NM,cut11,ecm과 재고 구조식(st_stock)의 평균. 고르는 기간 23일 9시 3.28 → 2.99 말일 2.95 → 2.64%
