@@ -104,7 +104,7 @@ def llm(name: str, path: str) -> None:
         for t, g in zip(T, sg):
             M.load_state(st)
             M.eval(t[k:])
-            v = np.array(M._scores[-1] if hasattr(M, "_scores") else M.scores[M.n_tokens - 1])
+            v = np.ctypeslib.as_array(M._ctx.get_logits(), shape=(M.n_vocab(),)).copy()    # logits_all=False이면 M.scores는 채워지지 않는다
             z.append(g * (v[ids["A"]] - v[ids["B"]]))
         return [float(np.mean(z[2 * i : 2 * i + 2])) for i in range(len(qs))], time.time() - t1
 
@@ -122,6 +122,7 @@ def llm(name: str, path: str) -> None:
             print(name, len(out), round(sec, 1), flush=True)
         out.append({"id": r.Index, "model": name, "logit": z, "logit_mem": z2, "sec": sec})
     r = pd.DataFrame(out)
+    assert r.logit.std() > 0, "언어 모델의 로짓이 모두 같다: 읽는 자리를 확인할 것"
     base = {k: q[q.kind == k][F[k]].median() for k in F}
     mono = []
     for k, col, want in (("retail", "whole30", 1), ("retail", "gap", -1), ("import", "rel", 1), ("import", "cost", -1), ("import", "stock", -1), ("ship", "yoy", 1), ("ship", "ly", 1)):
