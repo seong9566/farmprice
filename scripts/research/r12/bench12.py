@@ -84,30 +84,42 @@ def llm(name: str, path: str) -> None:
     tpl = env.from_string(M.metadata["tokenizer.chat_template"])
     ids = {c: M.tokenize(c.encode(), add_bos=False, special=False)[-1] for c in "AB"}
 
-    def ask(q: str) -> tuple[float, float]:
-        z = []
-        t1 = time.time()
-        for a, b in (("예", "아니오"), ("아니오", "예")):
-            msg = [{"role": "user", "content": f"너는 시장 참여자의 행동을 예측하는 분석가다. 상황을 읽고 A와 B 가운데 더 그럴듯한 것을 고른다. 글자 하나로만 답한다.\n\n{q}\nA. {a}\nB. {b}"}]
-            s = tpl.render(messages=msg, add_generation_prompt=True, enable_thinking=False, bos_token="", eos_token="")
-            if s.rstrip().endswith("<think>"):
-                s = s.rstrip() + "\n\n</think>\n\n"
-            M.reset()
-            M.eval(M.tokenize(s.encode(), add_bos=True, special=True))
+    def ask(*qs: str) -> tuple[list[float], float]:
+        """질문마다 A/B 순서를 바꿔 두 번 물은 '예'의 로짓. 모든 물음의 같은 앞부분은 한 번만 계산하고 그 상태에서 이어 간다."""
+        t1, T, sg = time.time(), [], []
+        for q in qs:
+            for a, b in (("예", "아니오"), ("아니오", "예")):
+                msg = [{"role": "user", "content": f"너는 시장 참여자의 행동을 예측하는 분석가다. 상황을 읽고 A와 B 가운데 더 그럴듯한 것을 고른다. 글자 하나로만 답한다.\n\n{q}\nA. {a}\nB. {b}"}]
+                s = tpl.render(messages=msg, add_generation_prompt=True, enable_thinking=False, bos_token="", eos_token="")
+                if s.rstrip().endswith("<think>"):
+                    s = s.rstrip() + "\n\n</think>\n\n"
+                T.append(M.tokenize(s.encode(), add_bos=True, special=True))
+                sg.append(1 if a == "예" else -1)
+        k = 0
+        while k < min(map(len, T)) - 1 and all(t[k] == T[0][k] for t in T):
+            k += 1
+        M.reset()
+        M.eval(T[0][:k])
+        st, z = M.save_state(), []
+        for t, g in zip(T, sg):
+            M.load_state(st)
+            M.eval(t[k:])
             v = np.array(M._scores[-1] if hasattr(M, "_scores") else M.scores[M.n_tokens - 1])
-            d = v[ids["A"]] - v[ids["B"]]
-            z.append(d if a == "예" else -d)
-        return float(np.mean(z)), time.time() - t1
+            z.append(g * (v[ids["A"]] - v[ids["B"]]))
+        return [float(np.mean(z[2 * i : 2 * i + 2])) for i in range(len(qs))], time.time() - t1
 
     d = pd.read_parquet(OUT / "bench_q.parquet")
     q, out = d[d.test == 1].sort_values(["kind", "date"]), []
     q = q.iloc[:: int(os.environ.get("EVERY", 1))]                                       # 큰 모델은 하나 걸러 하나(견줄 때는 겹치는 질문만 따로 채점)
     for r in q.itertuples():
-        z, sec = ask(text(r))
         past = d[(d.kind == r.kind) & (d.known < r.date)].sort_values("known")
         past = past[past.key == r.key] if r.kind == "retail" else past
         h = [int(v) for v in past.groupby(past.date.dt.to_period("M")).hit.last().tail(3)]
-        z2 = ask(text(r, h))[0] if os.environ.get("MEMORY", "1") == "1" else np.nan
+        mem = os.environ.get("MEMORY", "1") == "1"
+        zz, sec = ask(text(r), *([text(r, h)] if mem else []))
+        z, z2 = zz[0], zz[1] if mem else np.nan
+        if len(out) % 20 == 0:
+            print(name, len(out), round(sec, 1), flush=True)
         out.append({"id": r.Index, "model": name, "logit": z, "logit_mem": z2, "sec": sec})
     r = pd.DataFrame(out)
     base = {k: q[q.kind == k][F[k]].median() for k in F}
@@ -117,8 +129,8 @@ def llm(name: str, path: str) -> None:
             s = base[k].copy()
             s[col] = v
             s["kind"] = k
-            mono.append({"model": name, "kind": k, "col": col, "want": want, "v": v, "logit": ask(text(pd.Series(s)))[0]})
-    again = [ask(text(x))[0] for x in list(q.itertuples())[:10]]
+            mono.append({"model": name, "kind": k, "col": col, "want": want, "v": v, "logit": ask(text(pd.Series(s)))[0][0]})
+    again = [ask(text(x))[0][0] for x in list(q.itertuples())[:10]]
     r["repeat_gap"] = float(np.abs(np.array(again) - r.logit.to_numpy()[:10]).max())
     r["load_sec"], r["ram_gb"], r["file_gb"] = load, resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6, os.path.getsize(path) / 1e9
     r.to_parquet(OUT / f"bench_llm_{name}.parquet")

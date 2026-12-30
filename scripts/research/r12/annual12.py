@@ -22,7 +22,7 @@ def main() -> None:
     d["yr"], d["mo"] = d.month.str[:4].astype(int), d.month.str[5:].astype(int)
     d["pool"] = np.nan
     for y in sorted(d.yr.unique()):
-        a, z = d[d.yr < y], d.yr == y
+        a, z = d[(d.yr < y - 1) | ((d.yr == y - 1) & (d.mo <= 10))], d.yr == y                # 전년 11월에 내므로 전년 11·12월 정답은 아직 모른다(1차 독립 검증에서 고침)
         if a.yr.nunique() < 3:
             continue
         X, t = feats(a), np.clip((a.actual - a.oper).to_numpy(), -0.6, 0.6)

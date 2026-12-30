@@ -181,6 +181,7 @@ def margin() -> None:
         sf = np.exp(s[::-1]).rolling(30, min_periods=20).mean()[::-1].shift(-1)
         x["y"] = np.log(sf).to_numpy()
         x.loc[x.index[-30:], "y"] = np.nan
+        x["fwd"] = np.log(np.exp(w[::-1]).rolling(30, min_periods=20).mean()[::-1].shift(-1)).to_numpy()                      # 마진 채점에만 쓰는 뒤 30일 도매가(특징이 아니다)
         for n in (7, 30, 60):
             x[f"w{n}"], x[f"s{n}"] = (w7 - w7.shift(n)).to_numpy(), (s - s.shift(n)).to_numpy()
         gap = pd.Series(x.r.to_numpy() - w7.to_numpy(), full)
@@ -203,7 +204,7 @@ def margin() -> None:
         a, z = f[(f.date + pd.Timedelta(days=32) < s) & f.y.notna()], f[f.date.dt.year == s.year]
         if len(a) < 500:
             continue
-        r = z[["key", "date", "y"]].assign(h=30, actor="소매상(소매가격)", last=z.r, ly=z.r + z.ly, qty12=learn(a[q], a.y - a.r, z[q]) + z.r, beh12=learn(a[q + b], a.y - a.r, z[q + b]) + z.r)
+        r = z[["key", "date", "y"]].assign(h=30, actor="소매상(소매가격)", last=z.r, ly=z.r + z.ly, back=z.r - 0.25 * z.gap90, fwd=z["fwd"], qty12=learn(a[q], a.y - a.r, z[q]) + z.r, beh12=learn(a[q + b], a.y - a.r, z[q + b]) + z.r)
         out.append(r)
     pd.concat(out, ignore_index=True).to_parquet(OUT / "behav_margin.parquet")
 
@@ -234,7 +235,7 @@ def month() -> None:
 
 def score() -> None:
     rows = []
-    for part, simple in (("ship", ["last", "avg", "ly", "norm"]), ("margin", ["last", "ly"]), ("month", ["ly", "f_yoy", "norm", "ar"])):
+    for part, simple in (("ship", ["last", "avg", "ly", "norm"]), ("margin", ["last", "ly", "back"]), ("month", ["ly", "f_yoy", "norm", "ar"])):
         d = pd.read_parquet(OUT / f"behav_{part}.parquet")
         if "goal" not in d:
             d["goal"] = (d.date + pd.to_timedelta(d.h // 2 + 1, "D")).dt.strftime("%Y-%m")

@@ -2,7 +2,7 @@
 
     python scripts/research/r12/purchase12.py     # purchase12.csv(업종 × 품목), purchase12_year.csv, purchase12_sens.csv, purchase12_today.csv
 
-견줌: 예측을 쓰지 않는 방법 여섯(날마다, 주 1회, 2주 1회, 한 달 치, 지난 30일 평균보다 쌀 때 더 사기 두 가지) 가운데 고르는 기간(2017~2021)에서 가장 싼 것.
+견줌: 예측을 쓰지 않는 방법 (날마다, 주 1회, 2주 1회, 한 달 치, 지난 30일 평균보다 쌀 때 더 사기 두 가지, 30일 평균으로 돌아간다고 보고 사기) 가운데 고르는 기간(2017~2021)에서 가장 싼 것.
 예측을 쓰는 방법: 앞으로 7·14·30일의 예측 오름폭이 보관·감모·자금 비용을 넘으면 그날까지의 필요량을 앞당겨 산다. 얼마나 확신할 때 움직일지(문턱)는 고르는 기간에서 정한다.
 비용: 배송비(한 번), 보관비, 감모, 자금 이자, 유통기한 넘긴 것의 폐기, 결품은 없도록 산다(다 떨어지면 그날 산다). 창고 한도를 넘지 않는다.
 """
@@ -93,7 +93,13 @@ def table(k: str) -> pd.DataFrame:
     d["open"] = now.reindex(full).notna().to_numpy() & (full.dayofweek < 6)
     for c in w:
         d[c] = w[c].reindex(full)
-    d["ma30"] = d.x.rolling(30, min_periods=10).mean()
+    # 살지 말지는 아침에 정한다: 그때 아는 것은 앞 장날까지의 값과 예측이고, 사는 값은 그날의 값이다(1차 독립 검증에서 고침)
+    d["seen"] = d.x.shift(1)
+    d["ma30"] = d.x.rolling(30, min_periods=10).mean().shift(1)
+    for c in w:
+        d[c] = d[c].ffill(limit=10).shift(1)
+    for h in (7, 14, 30):
+        d[f"back{h}"] = (d.ma30 - d.seen) * min(1.0, h / 14)                       # 모델 없는 규칙: 두 주에 걸쳐 30일 평균으로 돌아간다
     truth = d.x
     for h in (7, 14, 30):
         d[f"true{h}"] = truth.shift(-h) - truth
@@ -109,7 +115,8 @@ def plans(d: pd.DataFrame, b: Buyer, life: int) -> dict[str, np.ndarray]:
             out[nm] = np.where(t % g == 0, g, 0)
             out[nm + "(다 쓰면)"] = "refill", g
     for c in (0.02, 0.05):
-        out[f"30일 평균보다 {int(c * 100)}% 쌀 때 채우기"] = np.where(d.x < d.ma30 - c, top, min(7, top))
+        out[f"30일 평균보다 {int(c * 100)}% 쌀 때 채우기"] = np.where(d.seen < d.ma30 - c, top, min(7, top))
+    out["30일 평균으로 돌아간다고 보고 사기"] = "back", 1
     return out
 
 
@@ -128,13 +135,19 @@ def refill(g: int, d, b, life, extra=None):
 
 def ahead(d: pd.DataFrame, b: Buyer, life: int, th: float, kind: str = "d") -> np.ndarray:
     """예측 오름폭 × (1 - th)가 앞당겨 사는 비용보다 크면 채울 날수."""
-    P, top = np.exp(d.x.to_numpy()), min(b.cap, life)
+    P, top = np.exp((d.x if kind == "true" else d.seen.fillna(d.x)).to_numpy()), min(b.cap, life)
     f = d[[f"{kind}7", f"{kind}14", f"{kind}30"]].fillna(0).to_numpy()
     days = np.arange(1, top + 1)
     F = np.array([np.interp(days, [0, 7, 14, 30], [0, *r]) for r in f])
     gain = P[:, None] * np.expm1(F * (1 - th)) - np.array([cost_ahead(b, p, days) for p in P])
     good = gain > 0.002 * P[:, None]
     return np.where(good.any(axis=1), top - np.argmax(good[:, ::-1], axis=1), 0)
+
+
+def use_plan(w, d, b, life):
+    if not isinstance(w, tuple):
+        return w
+    return refill(1, d, b, life, ahead(d, b, life, 0.0, "back")) if w[0] == "back" else refill(w[1], d, b, life)
 
 
 def year_costs(d, want, b, life):
@@ -157,11 +170,11 @@ def main() -> None:
         for k, life in b.life.items():
             d = table(k)
             dev = d.index.year <= 2021
-            P = {n: (refill(w[1], d, b, life) if isinstance(w, tuple) else w) for n, w in plans(d, b, life).items()}
+            P = {n: use_plan(w, d, b, life) for n, w in plans(d, b, life).items()}
             C = {n: year_costs(d, w, b, life) for n, w in P.items()}
             base = min(C, key=lambda n: C[n].cost[C[n].index <= 2021].mean())
             g = {"날마다": 1}.get(base, 0)
-            step = next((int(v) for s, v in (("주 1회", 7), ("2주", 14), ("한 달", 30)) if base.startswith(s)), 7 if "평균" in base else 1)
+            step = next((int(v) for s, v in (("주 1회", 7), ("2주", 14), ("한 달", 30)) if base.startswith(s)), 1 if "돌아간다" in base else 7 if "평균" in base else 1)
             step = min(step, b.cap, life)
             best, pick = 1e18, None
             for th in (0.0, 0.25, 0.5, 0.75):
@@ -174,15 +187,16 @@ def main() -> None:
             wf = refill(pick[1], d, b, life, ahead(d, b, life, pick[0]))
             wp = refill(pick[1], d, b, life, ahead(d, b, life, 0.0, "true"))
             f, o = year_costs(d, wf, b, life), year_costs(d, wp, b, life)
+            bk = C["30일 평균으로 돌아간다고 보고 사기"]
             h = f.index >= 2022
             a, z = C[base].cost[h].mean(), f.cost[h].mean()
             head = d[~dev]
             mb, mf = month_costs(head, P[base][~dev], b, life), month_costs(head, wf[~dev], b, life)
             lo, hi, p = boot(mb.index, (mf / mb - 1) * 100)
-            rows.append({"buyer": b.name, "item": KO[k], "need_kg_day": b.need, "cap_days": min(b.cap, life), "best_simple": base, "dev_simple": C[base].cost[~h].mean(), "dev_forecast": f.cost[~h].mean(), "use_forecast": use, "rule": f"문턱 {pick[0]}, 기본 {pick[1]}일 치", "simple_won_kg": a, "forecast_won_kg": z, "saving_pct": (1 - z / a) * 100, "saving_low": -hi, "saving_high": -lo, "p": p, "years_won": f"{int((f.cost[h] < C[base].cost[h]).sum())}/{int(h.sum())}", "perfect_saving_pct": (1 - o.cost[h].mean() / a) * 100, "daily_buy_cost": C["날마다"].cost[h].mean(), "waste_pct": f.waste_pct[h].mean(), "orders_year": f.orders[h].mean(), "saving_won_month": (a - z) * b.need * 30})
+            rows.append({"buyer": b.name, "item": KO[k], "need_kg_day": b.need, "cap_days": min(b.cap, life), "best_simple": base, "dev_simple": C[base].cost[~h].mean(), "dev_forecast": f.cost[~h].mean(), "use_forecast": use, "rule": f"문턱 {pick[0]}, 기본 {pick[1]}일 치", "simple_won_kg": a, "forecast_won_kg": z, "saving_pct": (1 - z / a) * 100, "saving_low": -hi, "saving_high": -lo, "p": p, "years_won": f"{int((f.cost[h] < C[base].cost[h]).sum())}/{int(h.sum())}", "back_rule_saving_pct": (1 - bk.cost[h].mean() / a) * 100, "quarter_saving_pct": (1 - mf.mean() / mb.mean()) * 100, "perfect_saving_pct": (1 - o.cost[h].mean() / a) * 100, "daily_buy_cost": C["날마다"].cost[h].mean(), "waste_pct": f.waste_pct[h].mean(), "orders_year": f.orders[h].mean(), "saving_won_month": (a - z) * b.need * 30})
             years += [{"buyer": b.name, "item": KO[k], "year": y, "simple": C[base].cost[y], "forecast": f.cost[y]} for y in f.index]
             t = d.dropna(subset=["d7"]).iloc[-1]
-            pr = float(np.exp(t.x))
+            pr = float(np.exp(t.seen))
             n = int(ahead(d.loc[[t.name]], b, life, pick[0])[0])
             today.append({"buyer": b.name, "item": KO[k], "date": str(t.name.date()), "price": round(pr), "move7_pct": np.expm1(t.d7) * 100, "move14_pct": np.expm1(t.d14) * 100, "move30_pct": np.expm1(t.d30) * 100, "stock_days": max(n, pick[1] if use else step) if use else step, "advice": (f"{n}일 치까지 미리" if n > step else "평소대로") if use else "평소대로(예측의 이득이 확인되지 않음)", "expected_saving_won_kg": round(max(0.0, pr * np.expm1(np.interp(max(n, 1), [0, 7, 14, 30], [0, t.d7, t.d14, t.d30])) - cost_ahead(b, pr, np.array([max(n, 1)]))[0]), 1) if use and n > step else 0.0})
     r = pd.DataFrame(rows)
@@ -200,7 +214,7 @@ def main() -> None:
             for nm, q in {"기본": b, "보관비 두 배": replace(b, keep=b.keep * 2), "감모 두 배": replace(b, waste=b.waste * 2), "배송비 절반": replace(b, drop=b.drop / 2), "이자 10%": replace(b, rate=0.10), "창고 절반": replace(b, cap=b.cap // 2)}.items():
                 life = b.life[k]
                 h = d.index.year >= 2022
-                P = {n: (refill(w[1], d, q, life) if isinstance(w, tuple) else w) for n, w in plans(d, q, life).items()}
+                P = {n: use_plan(w, d, q, life) for n, w in plans(d, q, life).items()}
                 C = {n: year_costs(d, w, q, life).cost for n, w in P.items()}
                 bs = min(C, key=lambda n: C[n][C[n].index <= 2021].mean())
                 f = year_costs(d, refill(min(m, q.cap), d, q, life, ahead(d, q, life, th)), q, life).cost

@@ -213,7 +213,7 @@ def score() -> None:
             cal.append(v.groupby(b, observed=True).agg(p=("p12", "mean"), hit=("hit", "mean"), n=("hit", "size")).reset_index(names="bin").assign(h=h, side=side))
             if h == 30:
                 leads.append(lead(d[(d.date >= "2022-01-01")], side))
-        # 큰 예측 실패: 예측 폭과 변동성으로 '10차 오차가 품목 평소의 두 배를 넘을' 확률. 앞 해들로만 배운다
+        # 큰 예측 실패: 예측 폭과 변동성으로 '10차 오차가 품목 평소의 2.5배를 넘을' 확률. 앞 해들로만 배운다
         u, dn = (pd.read_parquet(OUT / f"risk_{h}_{s}.parquet") for s in ("up", "dn"))
         e = u[["key", "date", "goal", "y", "g", "p12"]].merge(dn[["key", "date", "p12"]], on=["key", "date"], suffixes=("_u", "_d")).dropna(subset=["y"])
         e["err"] = np.abs(np.expm1(e.g - e.y))

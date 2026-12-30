@@ -31,7 +31,7 @@ table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:ta
 <section class="card"><h2>재고</h2><div class="leg" id="l3"></div><svg id="c3"></svg></section>
 <section class="card"><h2>못 채운 물량</h2><div class="leg" id="l4"></div><svg id="c4"></svg></section>
 <section class="card wide"><h2>이 조건의 요약 (난수 40개)</h2><div id="st"></div></section>
-<section class="card wide"><h2>열 가지 시장 현상 시험</h2><p class="sub">기준은 결과를 보기 전에 정했고, 난수 40개 중 80% 이상에서 나타나야 통과입니다.</p><div class="scroll"><table id="tn"></table></div></section>
+<section class="card wide"><h2>열 가지 시장 현상 시험</h2><p class="sub">합격 기준은 시험 전에 정했습니다. 난수 40개 중 80% 이상에서 나타나야 통과입니다. 첫 시험 뒤 난수를 맞추는 방식을 고쳐 다시 돌렸고, 기준은 그대로 두었습니다.</p><div class="scroll"><table id="tn"></table></div></section>
 </div></main><div id="tip"></div>
 <script>
 const D=/*DATA*/null,$=i=>document.getElementById(i),B0="그대로(충격 없음)",KN=["농가","저장업체","수입업체","도매상","소매상","정부"];
@@ -53,7 +53,7 @@ function book(){const r=D.items[it].scen[sc].runs[0],c=r.curve[w],el=$("c2"),W=M
  el.setAttribute("viewBox",`0 0 ${W} ${H}`);el.innerHTML=ticks(0,m).map(t=>`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--g)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${+t.toFixed(2)}</text>`).join("")+ticks(a,b).map(t=>`<text x="${x(t)}" y="${H-20}" text-anchor="middle">${+t.toFixed(1)}</text>`).join("")+`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">호가(평년=100)</text><polyline fill="none" stroke="var(--c2)" stroke-width="2" points="${st(c[0])}"/><polyline fill="none" stroke="var(--c1)" stroke-width="2" points="${st(c[1])}"/><line x1="${x(P)}" x2="${x(P)}" y1="${T}" y2="${H-Bm}" stroke="var(--t)" stroke-dasharray="4 3"/>`;
  $("n2").textContent=`점선은 체결 가격 ${f(P,1)}. 세로는 그 값까지 쌓인 주문량입니다.${rn?" 호가와 참여자별 표는 첫 번째 난수의 기록입니다.":""}`}
 function draw(){const r=run(),b=run(B0),same=sc==B0;$("wk").value=w;$("wl").textContent=`${w+1}주째 (${date(w)} 시작) / ${D.weeks}주. 충격은 셋째 주에 시작하고, 양파 생산 충격은 다음 수확부터 시작합니다.`;
- const T=[["체결 가격",f(r.price[w],1)],["충격 없을 때와의 차이",same?"0%":f((r.price[w]/b.price[w]-1)*100,1)+"%"],["체결 물량",f(r.volume[w])],["소매가",f(r.retail_price[w],1)],["소비자가 못 산 양",f(r.consumer_short[w],3)],["도착한 수입",f(r.import_arrive[w],3)],["버려진 양",f(r.waste[w],3)]];$("ti").innerHTML=T.map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b></div>`).join("");
+ const T=[["체결 가격",f(r.price[w],1)],["충격 없을 때와의 차이",same?"0%":(r.price[w]>=b.price[w]?"+":"")+f((r.price[w]/b.price[w]-1)*100,1)+"%"],["체결 물량",f(r.volume[w])],["소매가",f(r.retail_price[w],1)],["소비자가 못 산 양",f(r.consumer_short[w],3)],["도착한 수입",f(r.import_arrive[w],3)],["버려진 양",f(r.waste[w],3)]];$("ti").innerHTML=T.map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b></div>`).join("");
  leg("l1",same?[["체결 가격","var(--c1)"]]:[["고른 조건","var(--c1)"],["충격 없음(점선)","var(--c2)"]]);line("c1",same?[["체결 가격","var(--c1)",r.price]]:[["고른 조건","var(--c1)",r.price],["충격 없음","var(--c2)",b.price,1]]);
  leg("l2",[["파는 주문(싼 값부터)","var(--c2)"],["사는 주문(비싼 값부터)","var(--c1)"]]);book();
  const S=D.items[it].scen[sc].runs[0].side[w];$("tb").innerHTML="<tr><th>참여자<th>팔려고 낸 양<th>판 양<th>사려고 낸 양<th>산 양</tr>"+KN.map((k,i)=>`<tr><td>${k}${S[i].map(v=>"<td>"+(v?f(v,3):"0")).join("")}</tr>`).join("");

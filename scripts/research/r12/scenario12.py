@@ -42,7 +42,7 @@ def shocks(item: str) -> dict:
     else:
         for n, v, b in (("생산량 -10%", -0.10, "관측: 단수 편차 하위 10%"), ("생산량 -20%", -0.20, "가정"), ("폭염(단수 -9%)", -0.09, "관측: 하위 10%"), ("폭우(단수 -9%, 부패 +)", -0.12, "관측 + 가정"), ("한파·냉해(단수 -16%)", -0.16, "관측: 2012년")):
             S[n] = ({"harvest": 1 + v * crop}, v, b)
-        S["저장업체 대량 방출(4주)"] = ({"gov": np.where((t >= 2) & (t < 6), 0.35, 0)}, None, "가정(시장에 0.35주 치씩 더 나옴)")
+        S["비축 물량 대량 방출(4주)"] = ({"gov": np.where((t >= 2) & (t < 6), 0.35, 0)}, None, "가정(시장에 0.35주 치씩 더 나옴)")
         big, bq = {"harvest": 1 - 0.10 * crop}, -0.10
     seol = (t >= 3) & (t < 6)
     S["명절 수요(설 앞 3주 +10%)"] = ({"demand": np.where(seol, 1.10, 1.0)}, None, "가정")
@@ -73,9 +73,9 @@ def main() -> None:
             for sd, (st, ws, b) in base.items():
                 a = K.run(PARAMS[item], N, 800 + sd, W0, st, ws, **kw)["out"]
                 D.append(np.log(a[:, 0] / b[:, 0]))
-                c = lambda j: np.log(max(a[2:28, K.COL.index(j)].mean(), 1e-6) / max(b[2:28, K.COL.index(j)].mean(), 1e-6)) * 100
-                i0 = 23 if item == "onion" and dq is not None and "harvest" in kw else 2
-                e = lambda j, i0=i0: (a[i0 : i0 + 26, K.COL.index(j)].mean() / max(b[i0 : i0 + 26, K.COL.index(j)].mean(), 1e-6) - 1) * 100
+                i0 = min(int(np.flatnonzero(np.broadcast_to(np.asarray(v, float), (N,)) != (0 if k == "gov" else 1))[0]) for k, v in kw.items() if np.any(np.asarray(v) != (0 if k == "gov" else 1)))
+                u = lambda x, j, i0=i0: x[i0 : i0 + 26, K.COL.index(j)].mean()                                                # 충격이 시작한 주부터 반년
+                e = lambda j: (u(a, j) / u(b, j) - 1) * 100 if u(b, j) > 0.02 else np.nan                                      # 기준이 0에 가까우면 비율을 내지 않는다
                 B.append({"farm_sell_rate": e("farm_sell_rate"), "store_buy": e("store_buy"), "store_stock": e("store_stock"), "import_order": e("import_order"), "eaten": e("eaten"), "retail_price": e("retail_price")})
             D = pd.DataFrame(D).T.rolling(4, min_periods=1).mean().T.to_numpy()                  # 넉 주 평균
             m = np.expm1(np.median(D, axis=0)) * 100
@@ -85,7 +85,7 @@ def main() -> None:
             back = np.flatnonzero(np.abs(m[j:]) > lim)
             nb = j + int(back[-1]) + 1 if len(back) else j
             q = np.expm1(np.quantile(D[:, j], [0.1, 0.9])) * 100
-            rows.append({"item": {"onion": "양파", "pork": "돼지"}[item], "scenario": name, "basis": basis, "supply_change_pct": None if dq is None else dq * 100, "peak_change_pct": m[j], "low": q[0], "high": q[1], "peak_week": j + 1, "max_up_pct": m.max(), "max_down_pct": m.min(), "onset_week": int(on[0]) + 1 if len(on) else None, "normal_week": (nb + 1 if nb < N else None) if len(on) else None, "past_elastic_pct": None if dq is None else (np.expm1(ELA[item] * np.log1p(dq)) * 100), "same_sign_pct": float((np.sign(D[:, j]) == np.sign(m[j])).mean() * 100), **{k: float(np.median([b[k] for b in B])) for k in B[0]}, "causal": "확인 안 됨(조건부 계산)" if "환율" in name or "수입" in name or "사료" in name else "공급과 값의 관계는 과거 자료로 확인, 크기는 조건부"})
+            rows.append({"item": {"onion": "양파", "pork": "돼지"}[item], "scenario": name, "basis": basis, "supply_change_pct": None if dq is None else dq * 100, "peak_change_pct": m[j], "low": q[0], "high": q[1], "peak_week": j + 1, "max_up_pct": m.max(), "max_down_pct": m.min(), "onset_week": int(on[0]) + 1 if len(on) else None, "normal_week": (nb + 1 if nb < N else None) if len(on) else None, "past_elastic_pct": None if dq is None else (np.expm1(ELA[item] * np.log1p(dq)) * 100), "same_sign_pct": float((np.sign(D[:, j]) == np.sign(m[j])).mean() * 100), **{k: float(np.nanmedian([b[k] for b in B])) if np.isfinite([b[k] for b in B]).sum() >= SEEDS // 2 else None for k in B[0]}, "causal": "확인 안 됨(조건부 계산)" if "환율" in name or "수입" in name or "사료" in name else "공급과 값의 관계는 과거 자료로 확인, 크기는 조건부" if dq is not None else "확인 안 됨(가정한 조건의 계산)"})
             paths += [{"item": item, "scenario": name, "week": w + 1, "mid": m[w], "low": np.expm1(np.quantile(D[:, w], 0.1)) * 100, "high": np.expm1(np.quantile(D[:, w], 0.9)) * 100} for w in range(N)]
     r = pd.DataFrame(rows)
     r.to_csv(OUT / "scenario12.csv", index=False)

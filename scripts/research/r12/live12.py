@@ -137,7 +137,7 @@ def audit() -> None:
     early = sum(pd.Timestamp(x["evaluated_at"]).tz_convert("Asia/Seoul").tz_localize(None) < pd.Timestamp(str(m.end[x["forecast_id"]])[:10]) + pd.Timedelta(days=WAIT) for x in s)
     add(4, "정답 공개 대기(목표 뒤 4일) 전에 채점", "R2", early, f"{len(s)}건 가운데. 값은 이미 나와 있었지만 뒤에 고쳐질 수 있다", "잠정 채점으로 다시 표시" if early else "문제 없음")
     ten = read(W / "r10x/home/ledger/scores.jsonl")
-    add(4, "정답 공개 대기 전에 채점", "R10", 0, f"채점 {len(ten)}건은 모두 미리 돌려 본 되짚기 자료의 채점", "문제 없음")
+    add(4, "정답 공개 대기 전에 채점", "R10", 0, f"채점 {len(ten)}건의 상태: {pd.Series([str(x.get('status') or x.get('state')) for x in ten]).value_counts().to_dict()}", "발행 전에 지난 날을 맞힌 것이라 성적에서 뺌")
     for rnd, q in one.groupby("round", sort=False):
         n = int(q.version.isna().sum() + (q.version == "").sum())
         add(5, "모델 버전이 비어 있음", rnd, n, "", "문제 없음" if n == 0 else "버전 없이 남음. 옛 줄은 고치지 않고 회차 이름으로 구분")
@@ -154,6 +154,8 @@ def audit() -> None:
     for rnd, q in late.groupby("round", sort=False):
         full = int((q.issued_d > q.end_d).sum())
         add(10, "발행일보다 목표 시작이 앞섬(지나간 구간이 섞임)", rnd, len(q), f"목표가 이미 다 끝난 것 {full}건", "평균 목표의 일부 관측" if full == 0 else "문제: 성적에서 뺌")
+    for rnd, q in one[one.end_d.isna()].groupby("round", sort=False):
+        add(12, "목표 끝날이 적혀 있지 않아 날짜 점검을 못 함", rnd, len(q), "", "점검 못 함(기간 이름으로만 채점 가능)")
     k = d[~d.replay].groupby(["round", "series", "target", "model", "observed"]).agg(n=("forecast_id", "nunique"), days=("issued_d", "nunique"), v=("predicted", "nunique")).reset_index()
     for rnd, q in k.groupby("round", sort=False):
         r = q[q.n > 1]
