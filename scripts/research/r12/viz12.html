@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FARMPRICE R12 가상 거래소</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f8;--s:#fff;--t:#191919;--t2:#5f6368;--g:#e3e5e8;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c6:#008a17;--c7:#6a4ce2}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#111;--s:#191919;--t:#efefef;--t2:#a5a5a5;--g:#333;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c6:#0aac23;--c7:#9887ef}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#111;--s:#191919;--t:#efefef;--t2:#a5a5a5;--g:#333;--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c6:#0aac23;--c7:#9887ef}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:15px/1.55 "Pretendard","Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif}
+main{max-width:1180px;margin:auto;padding:20px 16px 48px}h1{font-size:23px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}p{margin:0 0 10px}.sub{color:var(--t2);font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}.bar label{display:grid;gap:3px;font-size:13px;color:var(--t2)}
+select,button{font:inherit;color:var(--t);background:var(--s);border:1px solid var(--g);border-radius:8px;padding:8px 12px;min-height:42px;max-width:100%}button{cursor:pointer}button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.play{background:var(--c1);color:#fff;border-color:var(--c1);min-width:92px}input[type=range]{width:100%;accent-color:var(--c1)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{background:var(--s);border:1px solid var(--g);border-radius:12px;padding:14px;min-width:0}.wide{grid-column:1/-1}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}.tile{background:var(--s);border:1px solid var(--g);border-radius:12px;padding:10px 12px}.tile b{display:block;font-size:21px}.tile span{color:var(--t2);font-size:13px}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--t2);font-size:12px}.leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--t2);margin:4px 0}.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}th,td{padding:6px 8px;border-bottom:1px solid var(--g);text-align:right}th:first-child,td:first-child{text-align:left}th{color:var(--t2);font-weight:500}.scroll{overflow-x:auto}
+#tip{position:fixed;pointer-events:none;background:var(--t);color:var(--s);padding:6px 9px;border-radius:7px;font-size:13px;display:none;z-index:9;white-space:pre}
+.note{border-left:3px solid var(--c4);padding-left:12px}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}h1{font-size:20px}}
+</style></head><body><main>
+<h1>FARMPRICE 12차 가상 거래소</h1>
+<p class="sub">농가 40, 저장업체 15, 수입업체 6, 도매상 12, 소매상 20, 정부 1이 저마다 돈과 재고를 갖고 주문을 냅니다. 가격은 파는 주문과 사는 주문이 맞붙어 체결된 값입니다.</p>
+<p class="note">조건부 가상 계산입니다. 실제 시장 자료도, 앞날의 가격 예측도 아닙니다. 이 거래소의 가격 예측력은 기존 모델보다 나빠서(다음 달 기준 양파·돼지 모두) 예측에 쓰지 않습니다. 가격은 평년을 100으로 둔 지수입니다.</p>
+<div class="bar"><label>품목<select id="it"></select></label><label>조건<select id="sc"></select></label><label>난수<select id="rn"></select></label><button class="play" id="pl">재생</button><button id="rs">처음으로</button></div>
+<label class="sub" for="wk" id="wl"></label><input type="range" id="wk" min="0" value="0">
+<div class="tiles" id="ti"></div>
+<div class="grid">
+<section class="card wide"><h2>가격: 고른 조건과 충격이 없을 때</h2><div class="leg" id="l1"></div><svg id="c1"></svg></section>
+<section class="card"><h2>이번 주 호가: 파는 쪽과 사는 쪽</h2><div class="leg" id="l2"></div><svg id="c2"></svg><p class="sub" id="n2"></p></section>
+<section class="card"><h2>이번 주 참여자별 주문과 체결</h2><div class="scroll"><table id="tb"></table></div><p class="sub">단위: 평년 한 주 소비 = 1. 소매상은 이 경매가 아니라 도매상과 흥정해 삽니다.</p></section>
+<section class="card"><h2>재고</h2><div class="leg" id="l3"></div><svg id="c3"></svg></section>
+<section class="card"><h2>못 채운 물량</h2><div class="leg" id="l4"></div><svg id="c4"></svg></section>
+<section class="card wide"><h2>이 조건의 요약 (난수 40개)</h2><div id="st"></div></section>
+<section class="card wide"><h2>열 가지 시장 현상 시험</h2><p class="sub">기준은 결과를 보기 전에 정했고, 난수 40개 중 80% 이상에서 나타나야 통과입니다.</p><div class="scroll"><table id="tn"></table></div></section>
+</div></main><div id="tip"></div>
+<script>
+const D=/*DATA*/null,$=i=>document.getElementById(i),B0="그대로(충격 없음)",KN=["농가","저장업체","수입업체","도매상","소매상","정부"];
+let it=Object.keys(D.items)[0],sc=B0,rn=0,w=0,tm=null;
+const run=(s=sc)=>D.items[it].scen[s].runs[rn],f=(v,d=2)=>v==null?"없음":Number(v).toLocaleString("ko-KR",{maximumFractionDigits:d,minimumFractionDigits:d}),date=k=>{const d=new Date(D.start+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+7*k);return d.toISOString().slice(0,10)};
+const leg=(id,a)=>$(id).innerHTML=a.map(x=>`<span><i style="background:${x[1]}"></i>${x[0]}</span>`).join("");
+function ticks(a,b){const r=(b-a)||1,p=10**Math.floor(Math.log10(r/3)),s=[1,2,5,10].map(m=>m*p).find(m=>r/m<=5),o=[];for(let v=Math.ceil(a/s)*s;v<=b+1e-9;v+=s)o.push(v);return o}
+function line(id,ser,zero,dig=1){const el=$(id),W=Math.max(300,el.clientWidth||600),H=id=="c1"?270:220,L=46,R=12,T=10,Bm=26,N=D.weeks;
+ let v=ser.flatMap(s=>s[2]),a=zero?0:Math.min(...v),b=Math.max(...v,zero?.01:-1e9),pad=(b-a)*.06||.01;b+=pad;if(!zero)a-=pad;
+ const x=i=>L+(W-L-R)*i/(N-1),y=q=>T+(H-T-Bm)*(1-(q-a)/(b-a));
+ el.setAttribute("viewBox",`0 0 ${W} ${H}`);
+ el.innerHTML=ticks(a,b).map(t=>`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--g)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${+t.toFixed(2)}</text>`).join("")+[0,26,52,77].map(i=>`<text x="${x(i)}" y="${H-7}" text-anchor="${i==0?"start":i==77?"end":"middle"}">${date(i).slice(2,7)}</text>`).join("")+ser.map(s=>`<polyline fill="none" stroke="${s[1]}" stroke-width="2" ${s[3]?'stroke-dasharray="5 4"':""} points="${s[2].map((q,i)=>x(i).toFixed(1)+","+y(q).toFixed(1)).join(" ")}"/>`).join("")+`<line x1="${x(w)}" x2="${x(w)}" y1="${T}" y2="${H-Bm}" stroke="var(--t2)"/>`+ser.map(s=>`<circle cx="${x(w)}" cy="${y(s[2][w])}" r="4" fill="${s[1]}" stroke="var(--s)" stroke-width="2"/>`).join("");
+ const at=e=>Math.max(0,Math.min(N-1,Math.round((e.clientX-el.getBoundingClientRect().left)*W/el.getBoundingClientRect().width-L)/(W-L-R)*(N-1)))|0;
+ el.onmousemove=e=>{const i=at(e);tip(e,date(i)+"\n"+ser.map(s=>s[0]+"  "+f(s[2][i],dig)).join("\n"))};el.onmouseleave=()=>$("tip").style.display="none";el.onclick=e=>{w=at(e);draw()}}
+function tip(e,t){const p=$("tip");p.textContent=t;p.style.display="block";p.style.left=Math.min(innerWidth-p.offsetWidth-8,e.clientX+14)+"px";p.style.top=Math.max(4,e.clientY-p.offsetHeight-10)+"px"}
+function book(){const r=D.items[it].scen[sc].runs[0],c=r.curve[w],el=$("c2"),W=Math.max(300,el.clientWidth||500),H=250,L=46,R=12,T=10,Bm=36;const all=[...c[0],...c[1]];if(!all.length)return el.innerHTML="";
+ const P=r.price[w],xs=all.map(p=>p[0]).concat(P),a=Math.max(Math.min(...xs),P*.5),b=Math.min(Math.max(...xs),P*1.6),m=Math.max(...all.map(p=>p[1]))*1.05,x=q=>L+(W-L-R)*(Math.max(a,Math.min(b,q))-a)/((b-a)||1),y=q=>T+(H-T-Bm)*(1-q/m);
+ const st=k=>{let o="",py=0;k.forEach((p,i)=>{o+=`${x(p[0]).toFixed(1)},${y(py).toFixed(1)} ${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)} `;py=p[1]});return o};
+ el.setAttribute("viewBox",`0 0 ${W} ${H}`);el.innerHTML=ticks(0,m).map(t=>`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="var(--g)"/><text x="${L-6}" y="${y(t)+4}" text-anchor="end">${+t.toFixed(2)}</text>`).join("")+ticks(a,b).map(t=>`<text x="${x(t)}" y="${H-20}" text-anchor="middle">${+t.toFixed(1)}</text>`).join("")+`<text x="${(L+W-R)/2}" y="${H-4}" text-anchor="middle">호가(평년=100)</text><polyline fill="none" stroke="var(--c2)" stroke-width="2" points="${st(c[0])}"/><polyline fill="none" stroke="var(--c1)" stroke-width="2" points="${st(c[1])}"/><line x1="${x(P)}" x2="${x(P)}" y1="${T}" y2="${H-Bm}" stroke="var(--t)" stroke-dasharray="4 3"/>`;
+ $("n2").textContent=`점선은 체결 가격 ${f(P,1)}. 세로는 그 값까지 쌓인 주문량입니다.${rn?" 호가와 참여자별 표는 첫 번째 난수의 기록입니다.":""}`}
+function draw(){const r=run(),b=run(B0),same=sc==B0;$("wk").value=w;$("wl").textContent=`${w+1}주째 (${date(w)} 시작) / ${D.weeks}주. 충격은 셋째 주에 시작하고, 양파 생산 충격은 다음 수확부터 시작합니다.`;
+ const T=[["체결 가격",f(r.price[w],1)],["충격 없을 때와의 차이",same?"0%":f((r.price[w]/b.price[w]-1)*100,1)+"%"],["체결 물량",f(r.volume[w])],["소매가",f(r.retail_price[w],1)],["소비자가 못 산 양",f(r.consumer_short[w],3)],["도착한 수입",f(r.import_arrive[w],3)],["버려진 양",f(r.waste[w],3)]];$("ti").innerHTML=T.map(t=>`<div class="tile"><span>${t[0]}</span><b>${t[1]}</b></div>`).join("");
+ leg("l1",same?[["체결 가격","var(--c1)"]]:[["고른 조건","var(--c1)"],["충격 없음(점선)","var(--c2)"]]);line("c1",same?[["체결 가격","var(--c1)",r.price]]:[["고른 조건","var(--c1)",r.price],["충격 없음","var(--c2)",b.price,1]]);
+ leg("l2",[["파는 주문(싼 값부터)","var(--c2)"],["사는 주문(비싼 값부터)","var(--c1)"]]);book();
+ const S=D.items[it].scen[sc].runs[0].side[w];$("tb").innerHTML="<tr><th>참여자<th>팔려고 낸 양<th>판 양<th>사려고 낸 양<th>산 양</tr>"+KN.map((k,i)=>`<tr><td>${k}${S[i].map(v=>"<td>"+(v?f(v,3):"0")).join("")}</tr>`).join("");
+ leg("l3",[["농가","var(--c1)"],["저장업체","var(--c2)"],["도매상·소매상","var(--c3)"]]);line("c3",[["농가","var(--c1)",r.farm_stock],["저장업체","var(--c2)",r.store_stock],["도매상·소매상","var(--c3)",r.trade_stock]],1,2);
+ leg("l4",[["안 팔린 매도","var(--c1)"],["못 산 매수","var(--c2)"],["소비자가 못 산 양","var(--c3)"]]);line("c4",[["안 팔린 매도","var(--c1)",r.ask_unfilled],["못 산 매수","var(--c2)",r.bid_unfilled],["소비자가 못 산 양","var(--c3)",r.consumer_short]],1,3);
+ const z=D.items[it].scen[sc],s=z.stat;$("st").innerHTML=s?`<p>가격 차이가 가장 큰 때는 ${f(s.peak_week,0)}주째이고 가운데 값 ${s.peak_change_pct>0?"+":""}${f(s.peak_change_pct,1)}% (난수의 80%가 ${f(s.low,1)}% ~ ${f(s.high,1)}%)입니다. ${s.onset_week?`${f(s.onset_week,0)}주째에 처음 2%를 넘고, `:""}${s.normal_week?`${f(s.normal_week,0)}주째에 평소로 돌아옵니다.`:"78주 안에 평소로 돌아오지 않습니다."}${s.past_elastic_pct!=null?` 같은 크기의 공급 변화를 과거 탄력성으로 옮기면 ${s.past_elastic_pct>0?"+":""}${f(s.past_elastic_pct,1)}%입니다.`:""}</p><p class="sub">조건의 근거: ${z.basis}</p>`:"<p>충격이 없는 비교 기준입니다.</p>"}
+function menu(){$("sc").innerHTML=Object.keys(D.items[it].scen).map(s=>`<option>${s}</option>`).join("");sc=B0;$("tn").innerHTML="<tr><th>현상<th>나타난 난수<th>결과</tr>"+D.items[it].ten.map(t=>`<tr><td>${t[0]}<td>${t[1]}%<td>${t[2]?"통과":"실패"}</tr>`).join("")}
+$("it").innerHTML=Object.keys(D.items).map(s=>`<option>${s}</option>`).join("");$("rn").innerHTML=[0,1,2].map(i=>`<option value="${i}">${i+1}번</option>`).join("");$("wk").max=D.weeks-1;
+$("it").onchange=e=>{it=e.target.value;menu();draw()};$("sc").onchange=e=>{sc=e.target.value;draw()};$("rn").onchange=e=>{rn=+e.target.value;draw()};$("wk").oninput=e=>{w=+e.target.value;draw()};
+const stop=()=>{clearInterval(tm);tm=null;$("pl").textContent="재생"};$("pl").onclick=()=>{if(tm)return stop();if(w>=D.weeks-1)w=0;$("pl").textContent="멈춤";tm=setInterval(()=>{if(w>=D.weeks-1)return stop();w++;draw()},220)};$("rs").onclick=()=>{stop();w=0;draw()};
+addEventListener("resize",draw);menu();draw();
+</script></body></html>

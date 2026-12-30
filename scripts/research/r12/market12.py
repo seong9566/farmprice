@@ -113,7 +113,7 @@ def auction(ap, aq, bp, bq, last):
 
 
 @njit(cache=True)
-def sim(par, weeks, w0, seed, stock, cash, belief, prev, norm, pipe, harvest, demand, cost, impcap, wseas, govq, fearful, out, acc):
+def sim(par, weeks, w0, seed, stock, cash, belief, prev, norm, pipe, harvest, demand, cost, impcap, wseas, govq, fearful, out, acc, book):
     """par: 매개변수. stock·cash: 처음 상태(바뀐다). harvest·demand·cost·impcap: 주별 출하·수요·수입 원가·추가 수입 한도의 배수. out: 주별 기록."""
     (eps, trend, signal, noise, risk, urge, herd, dsd, ssd, hold, mood, storable, loss_f, loss_s, loss_w, carry, rate, freight, margin, up, down, imp_base, imp_cap, lead, cost_imp, gov_hi, gov_lo, gov_cap, learn, cap_s, talk) = par
     np.random.seed(seed)
@@ -237,6 +237,10 @@ def sim(par, weeks, w0, seed, stock, cash, belief, prev, norm, pipe, harvest, de
             pnl[i] = 0.92 * pnl[i] + p * (fa[i] - fb[i])
             if stock[i] < 0 and stock[i] > -1e-9:
                 stock[i] = 0.0
+        if len(book) > t:                                          # 화면용 기록: 사람별 매도·매수 호가와 주문·체결량
+            for i in range(n):
+                book[t, i, 0], book[t, i, 1], book[t, i, 2] = ap[i], aq[i], fa[i]
+                book[t, i, 3], book[t, i, 4], book[t, i, 5] = bp[i], bq[i], fb[i]
         ship = freight * vol                                       # 운송비는 산 쪽이 바깥에 낸다
         for i in range(n):
             cash[i] -= freight * fb[i]
@@ -403,19 +407,19 @@ def fresh(p: Par, w0: int = 0) -> State:
     return State(st, cash, np.full((N, 3), 0.1), np.ones(9), np.zeros(52), np.full((int(p.lead), NI), p.imp_base / NI))
 
 
-def run(p: Par, weeks: int, seed: int, w0: int = 0, state: State | None = None, wseas: np.ndarray | None = None, harvest=1.0, demand=1.0, cost=1.0, impcap=1.0, gov=0.0, fearful: float = 0.0) -> dict:
+def run(p: Par, weeks: int, seed: int, w0: int = 0, state: State | None = None, wseas: np.ndarray | None = None, harvest=1.0, demand=1.0, cost=1.0, impcap=1.0, gov=0.0, fearful: float = 0.0, keep: bool = False) -> dict:
     """harvest·demand·cost·impcap·gov: 숫자 하나 또는 주별 배열(평년 대비 배수, gov는 물량)."""
     s = (state or fresh(p, w0)).copy()
     arr = lambda v: np.broadcast_to(np.asarray(v, float), (weeks,)).copy()
     base = season(p)[(w0 + np.arange(weeks)) % 52]
-    out, acc = np.zeros((weeks, len(COL))), np.zeros((weeks, 16))
+    out, acc, book = np.zeros((weeks, len(COL))), np.zeros((weeks, 16)), np.zeros((weeks if keep else 0, N, 6))
     a0, c0, pi0 = s.stock.sum(), s.cash.sum(), s.pipe.sum()
     ws = np.full(52, s.stock.sum() + s.pipe.sum()) if wseas is None else wseas
-    sim(tuple(float(v) for v in astuple(p)), weeks, w0, seed, s.stock, s.cash, s.belief, s.prev, s.norm, s.pipe, arr(harvest) * base, arr(demand), arr(cost), arr(impcap), ws.astype(float), arr(gov), fearful, out, acc)
+    sim(tuple(float(v) for v in astuple(p)), weeks, w0, seed, s.stock, s.cash, s.belief, s.prev, s.norm, s.pipe, arr(harvest) * base, arr(demand), arr(cost), arr(impcap), ws.astype(float), arr(gov), fearful, out, acc, book)
     A = acc
     goods = a0 + pi0 + np.cumsum(A[:, 0] + A[:, 13] - A[:, 2] - A[:, 3]) - A[:, 9] - A[:, 11]
     money = c0 + np.cumsum(A[:, 4] - A[:, 5] - A[:, 6] - A[:, 7] - A[:, 8] + A[:, 15]) - A[:, 10]
-    return {"out": out, "state": s, "goods_error": float(np.abs(goods).max()), "money_error": float(np.abs(money).max()), "min_stock": float(A[:, 12].min()), "min_cash": float(A[:, 14].min()), "total": A[:, 9] + A[:, 11], "acc": acc}
+    return {"out": out, "state": s, "goods_error": float(np.abs(goods).max()), "money_error": float(np.abs(money).max()), "min_stock": float(A[:, 12].min()), "min_cash": float(A[:, 14].min()), "total": A[:, 9] + A[:, 11], "acc": acc, "book": book}
 
 
 def warm(p: Par, seed: int, years: int = 6) -> tuple[State, np.ndarray]:
