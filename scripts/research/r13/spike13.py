@@ -143,6 +143,41 @@ def events(d: pd.DataFrame, e: str, al: str, h: int) -> dict:
     return {"events": n, "detected": hit, "detect_pct": hit / n * 100 if n else np.nan, "alarm_groups": clusters, "false_groups": fa, "group_precision": (1 - fa / clusters) * 100 if clusters else np.nan, "lead_mean": np.mean(lead) if lead else np.nan, "lead_median": np.median(lead) if lead else np.nan}
 
 
+def bench() -> None:
+    """사건 단위 성적을 단순 경보와 같은 셈법으로 견준다(독립 감사 B1·B2 뒤에 더함). 묶음 정밀도는 묶음이 길수록 저절로 커지므로 날·첫날 정밀도를 함께 본다."""
+    rows = []
+    for h in (7, 14, 30):
+        d = pd.read_parquet(OUT / f"spike_{h}.parquet")
+        d = d[d.date >= "2021-11-01"].sort_values(["key", "date"]).reset_index(drop=True)
+        for e in ("in_up", "in_dn"):
+            for grp, g in {"63개 줄": d, "기존 6개": d[d.key.isin(SIX)]}.items():
+                g = g.copy()
+                for aim in (50, 70):
+                    k = int((g[f"a{aim}_{e}"] == 1).sum())
+                    if k < 20:
+                        continue
+                    g["always"], g["season"] = 1, (g[f"sea_{e}"] >= np.sort(g[f"sea_{e}"].to_numpy())[-k]).astype(int)
+                    for nm, a in (("13차 모델", f"a{aim}_{e}"), ("계절 확률(같은 날수)", "season"), ("날마다 경보", "always")):
+                        r = events(g, e, a, h)
+                        first, fresh, lead, n = [], 0, [], 0
+                        for _, q in g.groupby("key"):
+                            on = q[q[a] == 1]
+                            new = on[on.date.diff().dt.days.fillna(99) > 14]
+                            first += new[e].dropna().astype(int).tolist()
+                            for t in onsets(q, 1 if e.endswith("up") else -1, h):
+                                if t < pd.Timestamp("2022-01-31"):
+                                    continue
+                                n += 1
+                                w = new.date[(new.date >= t - h * D) & (new.date < t)]
+                                fresh += len(w) > 0
+                                lead += [(t - w.iloc[-1]).days] if len(w) else []
+                        on = g[g[a] == 1][e].dropna().astype(int)
+                        rows.append({"h": h, "event": e, "group": grp, "aim": aim, "rule": nm, "alarm_days": int((g[a] == 1).sum()), "group_precision": r["group_precision"], "day_precision": on.mean() * 100, "first_day_precision": np.mean(first) * 100, "detect_pct": r["detect_pct"], "lead_median": r["lead_median"], "fresh_detect_pct": fresh / n * 100, "fresh_lead_median": np.median(lead) if lead else np.nan})
+    r = pd.DataFrame(rows)
+    r.to_csv(OUT / "spike13_bench.csv", index=False)
+    print(r[r.h == 30].round(1).to_string())
+
+
 def score() -> None:
     from risk12 import auc_boot
 
@@ -195,7 +230,7 @@ def score() -> None:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("fit", "score"))
+    ap.add_argument("cmd", choices=("fit", "score", "bench"))
     ap.add_argument("--h", type=int)
     a = ap.parse_args()
-    fit(a.h) if a.cmd == "fit" else score()
+    fit(a.h) if a.cmd == "fit" else {"score": score, "bench": bench}[a.cmd]()

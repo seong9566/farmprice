@@ -64,3 +64,23 @@ def test_ledger_chain(tmp_path):
     rows[0]["ape"] = 0.1
     with pytest.raises(SystemExit):
         live13.check(rows)
+
+
+def test_market_can_resume():
+    """나눠 돌린 가상 시장이 한 번에 돌린 것과 같다. 평년 재고(wseas)를 넘겨야 한다."""
+    pytest.importorskip("numba")
+    import calib12
+    import market13 as K
+    import numpy as np
+
+    p = K.Par(**{f: getattr(calib12.BASE["pork"], f) for f in calib12.BASE["pork"].__dataclass_fields__})
+    s, ws = K.warm(p, 1, 5, 2)
+    a = K.run(p, 30, 7, 0, s, ws, lrn=2)["out"]
+    b = K.run(p, 13, 7, 0, s, ws, lrn=2)
+    c = K.run(p, 17, 7, 13, b["state"], ws, lrn=2)["out"]
+    assert np.array_equal(np.concatenate([b["out"], c]), a)
+
+
+def test_alarm_target_name():
+    s = spec("alarm30", "2026-12-29")
+    assert (s.kind, s.start, s.end) == ("shock", pd.Timestamp("2026-12-30"), pd.Timestamp("2027-01-28"))

@@ -56,7 +56,7 @@ def main() -> None:
                     for c in pol:
                         if per == "A" and any(y in c for y in ("2017년", "2019년", "2021년")):
                             continue
-                        j = judge(q[c], q[ref], q.y, q.goal, {"m3": 3}.get(t, 1))
+                        j = judge(q[c], q[ref], q.y, q.goal, {"m3": 6}.get(t, 1))
                         R.append({"model": kind, "target": t, "group": grp, "period": per, "policy": c, "frozen": ref, **j, "now": ape(q.base, q.y).mean()})
                     if per == "B":
                         for y, g in q.groupby(q.goal.str[:4]):
@@ -93,6 +93,10 @@ def main() -> None:
                         for key, g in [("6개 묶음", q[q.key.isin(SIX)]), *q.groupby("key")]:
                             i = g.goal.between(a, b)
                             M.append({"target": t, "model": kind, "memory": nm, "period": per, "key": key, "memory_only": ape(g[nm][i].fillna(g.now[i] * 0), g.y[i]).mean(), **judge(p.loc[g.index][i] if g.index.is_unique else p[g.index][i], g["해마다"][i], g.y[i], g.goal[i])})
+    M = pd.DataFrame(M)
+    mi = (M.period == "B") & (M.key == "6개 묶음")
+    M["p_holm"] = np.nan
+    M.loc[mi, "p_holm"] = holm(M.p[mi])
     r = pd.DataFrame(R)
     main_ = (r.period == "B") & r.target.isin(["d7", "d30", "m1"]) & (r.group == "63개 줄") & (r.policy == "해마다") | (r.period == "B") & (r.target == "m1") & (r.group == "기존 6개") & (r.policy == "해마다")
     r["p_holm"] = np.nan

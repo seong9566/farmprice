@@ -68,7 +68,7 @@ def main(issued: str) -> None:
         z = d[d.date >= d.date.max() - 4 * D].sort_values("date").drop_duplicates("key", keep="last")
         for x in z.itertuples():
             e = x.date + h * D
-            out.append({"research_round": "R13", "issued_at": issued, "model_version": ver, "kind": "alarm", "series": x.key, "target_name": f"alarm{h}", "target_start": str((x.date + D).date()), "target_end": str(e.date()), "observed_at": str(x.date.date()), "future_status": "일부 관측" if str((x.date + D).date()) < issued[:10] else "순수 미래", "scoreable_from": str((e + 4 * D).date()), "unit": "확률", "current_price": round(float(np.exp(x.now)), 1), "prices": {"급등 확률": round(float(x.p_in_up), 4), "폭락 확률": round(float(x.p_in_dn), 4)}, "final": "in13", "cut": round(float(x.cut), 4), "alarm": [int(x.a50_in_up), int(x.a50_in_dn)], "forecast_id": f"r13:{x.date.date()}:{x.key}:alarm{h}:{ver}"})
+            out.append({"research_round": "R13", "issued_at": issued, "model_version": ver, "kind": "alarm", "series": x.key, "target_name": f"alarm{h}", "target_start": str((x.date + D).date()), "target_end": str(e.date()), "observed_at": str(x.date.date()), "future_status": "일부 관측" if str((x.date + D).date()) <= issued[:10] else "순수 미래", "scoreable_from": str((e + 4 * D).date()), "unit": "확률", "current_price": round(float(np.exp(x.now)), 1), "prices": {"급등 확률": round(float(x.p_in_up), 4), "폭락 확률": round(float(x.p_in_dn), 4)}, "final": "in13", "cut": round(float(x.cut), 4), "alarm": [int(x.a50_in_up), int(x.a50_in_dn)], "forecast_id": f"r13:{x.date.date()}:{x.key}:alarm{h}:{ver}"})
     n = append(OUT / "live/forecasts.jsonl", out, "forecast_id")
     print("새로 적은 줄", n, "/", len(out))
     for r in out[:6]:

@@ -28,7 +28,7 @@ CAUSE = ["데이터 품질", "데이터 부족", "외부 충격", "당시 알 �
 def events() -> pd.DataFrame:
     f = pd.concat([pd.read_csv(W / f"factors/{n}.csv") for n in ("disease", "policy")])
     f = f[f["item"].isin(["pork", "beef", "all"])].copy()
-    f["at"] = pd.to_datetime(f.month + "-01")
+    f["at"] = pd.to_datetime(f.known)                                  # 알려진 날(그달 1일로 두면 일어나기 전에 켜진다)
     f = f[~f.factor.str.contains("야생")]
     return f[["item", "factor", "at"]].drop_duplicates()
 
@@ -50,7 +50,7 @@ def label(t: str) -> pd.DataFrame:
     d = d[d.actual.notna()].reset_index(drop=True)
     s = pd.read_parquet(OUT / "series13.parquet")
     s = {k: g.set_index("date").x.dropna().sort_index() for k, g in s.groupby("key")}
-    ev, br = events(), pd.read_csv(OUT / "regime13_break.csv", parse_dates=["break"])
+    ev, br = events(), pd.read_csv(OUT / "regime13_break.csv", parse_dates=["break", "alarm"])
     sp = pd.read_parquet(OUT / "spike_30.parquet", columns=["key", "date", "p_at_up", "p_at_dn", "sea_at_up", "sea_at_dn"]).rename(columns={"key": "item"})
     d = pd.merge_asof(d.sort_values("date"), sp.astype({"item": str}).sort_values("date"), on="date", by="item", tolerance=7 * D)
     st = pd.read_parquet(OUT / f"state13_path_{'m1' if t == 'NM' else 'd30'}.parquet", columns=["key", "date", "y", "direct", "perfect", "s_true", "s_pred"]).rename(columns={"key": "item"})
@@ -79,6 +79,9 @@ def label(t: str) -> pd.DataFrame:
             span = x[r.date - 5 * D:end + 7 * D] if x is not None else pd.Series(dtype=float)
             cutoff = bool(len(span) > 1 and span.index.to_series().diff().max() > pd.Timedelta(days=12))
             f["switch"] = cutoff
+            sr = span[:r.known - D]                                        # 정답이 공개된 날까지 본 값만
+            f["rt_switch"] = bool(len(sr) > 1 and sr.index.to_series().diff().max() > pd.Timedelta(days=12))
+            f["rt_stale"] = bool(stale > 5 or odd)
             f["데이터 품질"] = bool(stale > 5 or odd or cutoff)
             ok = np.isfinite(P[j])
             f["데이터 부족"] = bool(ok.sum() < 0.6 * np.median(np.isfinite(P[ix]).sum(1)))
@@ -90,6 +93,7 @@ def label(t: str) -> pd.DataFrame:
             p, sea = (r.p_at_up, r.sea_at_up) if up else (r.p_at_dn, r.sea_at_dn)
             f["당시 알 수 없었던 사건"] = bool(np.isfinite(w7) and np.isfinite(vol) and w7 > 3 * vol * np.sqrt(5) and p < 1.5 * max(sea, 0.02))
             f["시장 구조 변화"] = bool(((br["item"] == i) & (br["break"] >= r.date - 60 * D) & (br["break"] <= end)).any())
+            f["rt_break"] = bool(((br["item"] == i) & (br.alarm >= r.date - 60 * D) & (br.alarm < r.known)).any())   # 그날까지 실제로 울린 구조 변화 경보(헛경보 포함)
             f["cf_state"] = r.cf
             f["미래 변수 예측 실패"] = bool(np.isfinite(r.cf) and r.cf >= 0.25 * r.err and r.cf > 0.5)
             # 잘못된 모델 선택: 그때까지 성적이 가장 좋던 셋 가운데 오차가 절반 이하인 것이 있었나
@@ -110,6 +114,10 @@ def label(t: str) -> pd.DataFrame:
     o = pd.DataFrame(out)
     o["원인 불명"] = ~o[CAUSE[:-1]].any(axis=1)
     o["cause"] = [next(c for c in CAUSE if r[c]) for _, r in o.iterrows()]
+    # 되먹임에 쓰는 원인: 사후 표시 둘(변화점, 목표일 뒤까지 본 조사 끊김)을 정답 공개일까지 알 수 있던 것으로 바꾼다
+    q = o.assign(**{"데이터 품질": o.rt_stale | o.rt_switch, "시장 구조 변화": o.rt_break})
+    q["원인 불명"] = ~q[CAUSE[:-1]].any(axis=1)
+    o["cause_rt"] = [next(c for c in CAUSE if r[c]) for _, r in q.iterrows()]
     o.to_parquet(OUT / f"failure13_{t}.parquet")
     return o
 
@@ -137,7 +145,7 @@ def signals(t: str) -> pd.DataFrame:
     """발행일에 아는 것만으로 만든 위험 신호."""
     o = pd.read_parquet(OUT / f"failure13_{t}.parquet")
     d, cols = load(t)
-    d = d.merge(o[["item", "date", *CAUSE, "cause", "big"]], on=["item", "date"], how="left")
+    d = d.merge(o[["item", "date", *CAUSE, "cause", "cause_rt", "big"]], on=["item", "date"], how="left")
     sp = pd.read_parquet(OUT / "spike_30.parquet", columns=["key", "date", "p_in_up", "p_in_dn"]).rename(columns={"key": "item", "p_in_up": "p_up", "p_in_dn": "p_dn"})
     rg = pd.read_parquet(OUT / "regime13.parquet", columns=["item", "date", "p2"]).rename(columns={"p2": "state2"})
     mm = pd.read_parquet(OUT / f"memory_{'m1' if t == 'NM' else 'd30'}.parquet", columns=["key", "date", "own_sd", "own_dist"]).set_axis(["item", "date", "mem_sd", "mem_dist"], axis=1)
@@ -203,7 +211,7 @@ def back() -> None:
     rows = []
     for t in ("NM", "D30"):
         d = signals(t)
-        ways = {"모든 실패": None, "모델 탓만": d.cause.isin(["모델 구조 문제", "잘못된 모델 선택", "원인 불명"]), "충격 뺀 것": ~d.cause.isin(["외부 충격", "당시 알 수 없었던 사건", "데이터 품질", "시장 구조 변화"])}
+        ways = {"모든 실패": None, "모델 탓만": d.cause_rt.isin(["모델 구조 문제", "잘못된 모델 선택", "원인 불명"]), "충격 뺀 것": ~d.cause_rt.isin(["외부 충격", "당시 알 수 없었던 사건", "데이터 품질", "시장 구조 변화"])}
         for w, need in ways.items():
             best = None
             for half in (3, 12, 36):

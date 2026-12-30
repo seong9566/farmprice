@@ -46,7 +46,8 @@ def table() -> pd.DataFrame:
     d["f7"], d["f14"] = a.c10 - a["last"], b.c10 - a["last"]
     d["y2"] = b.actual
     d = d.reset_index().sort_values(["part", "date"])
-    d["x"] = d.groupby("part").y1.shift(1)
+    g = c[c.target == "w7"].dropna(subset=["actual"]).assign(date=lambda q: pd.to_datetime(q.goal)).drop_duplicates(["part", "date"])
+    d = d.merge(g[["part", "date", "actual"]].rename(columns={"actual": "x"}), on=["part", "date"], how="left")   # 월요일이 빠진 주가 있어 줄 순서가 아니라 날짜로 붙인다
     d["pub"] = d.date + pd.Timedelta(days=21 + 9 + 6)                     # 두 주 뒤 값까지 공개된 날
     for t in ("x", "y1", "y2"):
         d[f"p_{t}"], d[f"s_{t}"] = np.nan, np.nan
@@ -97,13 +98,13 @@ def targets(d: pd.DataFrame, b: Shop, how: str, th: float) -> pd.Series:
         return 1.0 + (gain / (0.02 * P)).clip(0, 1)
     if how == "나눠 사기":
         return pd.Series(np.where(up1 - hold(b, P) > th * P, 1.5, 1.0), d.index)
-    if how == "앞날을 다 안다면":
+    if how == "다음 주 값을 안다면":
         return pd.Series(np.where(np.exp(d.y1) - np.exp(d.x) > hold(b, np.exp(d.x)), 2.0, 1.0), d.index)
     raise ValueError(how)
 
 
 GRID = {"쌀 때 사기": (0.0, 0.01, 0.02, 0.04), "이동평균": (0.0, 0.01, 0.02, 0.04), "AI 예측": (0.0, 0.0025, 0.005, 0.01), "급등 경보": (0.2, 0.3, 0.4, 0.5), "재고와 위험 함께": (0.0, 0.1, 0.2, 0.4), "나눠 사기": (0.0, 0.0025, 0.005, 0.01)}
-ALL = ["주 1회 고정", "2주 1회 고정", "떨어질 때마다", *GRID, "앞날을 다 안다면"]
+ALL = ["주 1회 고정", "2주 1회 고정", "떨어질 때마다", *GRID, "다음 주 값을 안다면"]
 
 
 def simulate(d: pd.DataFrame, want: pd.Series, b: Shop, seed: int = 0) -> pd.DataFrame:
@@ -145,6 +146,32 @@ def simulate(d: pd.DataFrame, want: pd.Series, b: Shop, seed: int = 0) -> pd.Dat
     return r
 
 
+def ceiling(d: pd.DataFrame, b: Shop, life: int) -> float:
+    """보관 기간이 life주일 때 앞날을 다 아는 사람이 아낄 수 있는 가장 큰 비율(%). 수요는 고정, 냉동 비용과 품질 손실은 넣지 않는다."""
+    X = d.pivot(index="date", columns="part", values="x")
+    need = np.array([FIVE[p] for p in X.columns])
+    P = np.exp(X.to_numpy()) * (1 + b.margin)
+    T, base = len(P), (P * need).sum() + len(P) * b.drop
+    C = np.full((life, *P.shape), np.inf)
+    for j in range(life):
+        p = P.copy()
+        for _ in range(j):
+            p = p * (1 + b.shrink + b.rate / 52) + b.keep
+        C[j, j:] = p[:T - j]
+    V, full = {0: 0.0}, (1 << life) - 1
+    for t in range(T):
+        N = {}
+        for s, v in V.items():
+            for now in (0, 1):
+                m = ((s << 1) | now) & full
+                c = np.min([C[j, t] for j in range(life) if m >> j & 1], axis=0) if m else np.array([np.inf])
+                if np.isfinite(c).all():
+                    k = m & (full >> 1)
+                    N[k] = min(N.get(k, np.inf), v + b.drop * now + (c * need).sum())
+        V = N
+    return (1 - min(V.values()) / base) * 100
+
+
 def compare(d: pd.DataFrame, b: Shop, seeds: int = 5) -> tuple[pd.DataFrame, pd.DataFrame]:
     a, z = d[d.date < SPLIT], d[d.date >= SPLIT]
     mean = lambda q, how, th: np.mean([simulate(q, targets(q, b, how, th), b, s).cost.sum() for s in range(seeds)])
@@ -183,6 +210,9 @@ def main() -> None:
         sens.append(q.assign(case=nm if nm != "보관 4주(냉동 가능 가정)" else "보관비 1.7배"))
     pd.concat(sens).to_csv(OUT / "purchase13_sens.csv", index=False)
     print(pd.concat(sens).pivot(index="case", columns="way", values="saving_pct").round(2).to_string())
+    lim = pd.DataFrame([{"case": n, "life": k, "max_saving_pct": ceiling(d[d.date >= SPLIT], b, k)} for n, b in {"기본": Shop(), "배송비 5만 원": Shop(drop=50000), "보관비 없음": Shop(keep=0, shrink=0)}.items() for k in (2, 3, 4, 6, 8)])
+    lim.to_csv(OUT / "purchase13_ceiling.csv", index=False)
+    print(lim.pivot(index="case", columns="life", values="max_saving_pct").round(2).to_string())
     # 경락가와 부분육 도매가가 얼마나 다르게 움직이나, 예측이 얼마나 맞나
     z = d[d.date >= SPLIT]
     g = []

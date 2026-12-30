@@ -52,7 +52,7 @@ def main() -> None:
         a.annotate(f"{v:.2f}", (v, i), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=9)
     a.set_yticks(y, [KO[i] for i in SIX])
     a.set(xlabel="평균 오차 MAPE(%), 23일 오전 9시 기준, 2022-01~2026-11 백테스트", xlim=(0, None), ylim=(-.6, 5.7))
-    a.set_title("다음 달 평균 가격: 배만 뚜렷하게 나아졌고 목표에 닿은 품목은 없다", loc="left")
+    a.set_title("다음 달 평균 가격: 배만 크게 줄었지만 확정은 아니고, 목표에 닿은 품목은 없다", loc="left")
     a.legend(frameon=False, ncol=4, loc="lower right", bbox_to_anchor=(1, -.32))
     save(f, "01_next_month")
 
@@ -107,12 +107,12 @@ def main() -> None:
         bars(a, list(o), s[s.target == t].set_index("cause")[v].reindex(o), col=B, fmt="{:.0f}%")
         a.set_title(n, loc="left")
         a.margins(x=.12)
-    f.suptitle("큰 오차의 주된 원인: 약 4분의 1은 자료로 설명되지 않는다", x=.01, ha="left")
+    f.suptitle("큰 오차에 함께 나타난 조건: 약 4분의 1은 표시가 없다(원인의 증명은 아님)", x=.01, ha="left")
     save(f, "05_failure_causes")
 
     e = rd("expert_head_NM").pivot_table(index="method", columns="item", values="mape")
     e = (e / e.loc["R12"]).mean(axis=1) * 100
-    pick = {"전문가 무게 갱신 h12 e10": "전문가 무게 계속 갱신", "개발에서 정한 고정 무게": "고정 무게", "개발 최고 하나": "가장 나은 모델 하나", "과거 오차 무게 h24 p4": "과거 오차로 무게", "밴딧 h36": "밴딧(하나씩 골라 보기)", "가운데 값": "가운데 값", "상태별 무게 h60 o0": "시장 상태별 무게", "R12": "12차", "같은 무게": "같은 무게", "사후 최고(참고)": "답을 알고 고르기(참고)"}
+    pick = {"전문가 무게 갱신 h12 e10": "전문가 무게 계속 갱신", "개발에서 정한 고정 무게": "고정 무게", "개발 최고 하나": "가장 나은 모델 하나", "과거 오차 무게 h24 p4": "과거 오차로 무게", "밴딧 h36": "밴딧(하나씩 골라 보기)", "가운데 값": "가운데 값", "상태별 무게 h24 o0.3": "시장 상태별 무게", "R12": "12차", "같은 무게": "같은 무게", "사후 최고(참고)": "답을 알고 고르기(참고)"}
     z = e.reindex(pick)
     f, a = plt.subplots(figsize=(9.5, 4.8))
     bars(a, list(pick.values()), z, col=[L if k in ("R12", "사후 최고(참고)") else B for k in pick], fmt="{:.1f}")
@@ -139,22 +139,21 @@ def main() -> None:
     a.legend(frameon=False, loc="lower right", bbox_to_anchor=(1, -.3), ncol=2)
     save(f, "07_state_first")
 
-    sp = rd("spike13_event")
-    sp = sp[(sp.group == "63개 줄") & (sp.aim == 50)]
-    f, ax = plt.subplots(1, 3, figsize=(12, 4.2))
-    hs = [1, 3, 7, 14, 30]
-    for a, c0, t in zip(ax, ("group_precision", "detect_pct", "lead_median"), ("경보가 맞은 비율(%)", "실제 급변을 미리 잡은 비율(%)", "잡은 사건을 며칠 먼저 알렸나(일)")):
-        for ev, colr, n in (("in_up", R, "급등"), ("in_dn", B, "급락")):
-            z = sp[(sp.event == ev) & (sp.alarm_groups >= 10)].set_index("h")[c0].reindex(hs)
-            a.plot(range(5), z, color=colr, lw=2, marker="o", ms=7, label=n)
-            a.annotate(f"{z.iloc[-1]:.0f}", (4, z.iloc[-1]), xytext=(8, 0), textcoords="offset points", va="center", fontsize=9)
-        a.set_xticks(range(5), [f"{h}일" for h in hs])
-        a.set_ylim(0, 100 if c0 != "lead_median" else 32)
+    sp = rd("spike13_bench")
+    sp = sp[(sp.group == "63개 줄") & (sp.aim == 50) & (sp.h == 30)]
+    f, ax = plt.subplots(1, 3, figsize=(12, 4.4), sharey=True)
+    cs = ("detect_pct", "day_precision", "first_day_precision")
+    for a, c0, t, goal_ in zip(ax, cs, ("실제 사건을 미리 잡은 비율(%)", "경보가 울린 날 가운데 맞은 비율(%)", "새로 울린 첫날 가운데 맞은 비율(%)"), (80, 70, 70)):
+        for k, (rule, colr) in enumerate((("13차 모델", B), ("계절 확률(같은 날수)", L), ("날마다 경보", "#8a8f98"))):
+            z = sp[sp.rule == rule].set_index("event")[c0].reindex(["in_dn", "in_up"])
+            q = a.bar(np.arange(2) + (k - 1) * .27, z, .25, color=colr, label=rule)
+            a.bar_label(q, fmt="%.0f", fontsize=9, padding=2)
+        a.axhline(goal_, color=K, lw=1, ls=":")
+        a.set_xticks(range(2), ["급락", "급등"])
         a.set_title(t, loc="left", fontsize=11)
-    ax[1].axhline(80, color=K, lw=1, ls=":")
-    ax[0].axhline(70, color=K, lw=1, ls=":")
-    ax[0].legend(frameon=False)
-    f.suptitle("급등·급락 경보(63개 가격, 문턱은 정밀도 50%를 노림): 30일 안의 급락만 쓸 만하다. 점선은 목표", x=.01, ha="left")
+    ax[0].set_ylim(0, 112)
+    ax[2].legend(frameon=False, loc="upper right")
+    f.suptitle("30일 안 급변 경보(63개 가격): 계절보다 많이 잡지만, 절반은 맞지 않는다. 점선은 목표", x=.01, ha="left")
     save(f, "08_spike_alert")
 
     le = rd("lead13").set_index("item").loc[["clove", "beef", "pork", "onion", "apple", "pear"]]
@@ -178,10 +177,10 @@ def main() -> None:
     # ci는 원/kg 차이(음수가 절감)라 퍼센트로 바꾼다
     base = rd("purchase13").won_per_kg.iloc[0]
     f, a = plt.subplots(figsize=(9.5, 4.8))
-    bars(a, list(pu.way), pu.saving_pct, col=[L if "아는" in w or "완벽" in w or "안다" in w else (B if s > 0 else R) for w, s in zip(pu.way, pu.saving_pct)], fmt="{:+.2f}%")
+    bars(a, list(pu.way), pu.saving_pct, col=[L if "아는" in w or "완벽" in w or "안다" in w or "안다면" in w else (B if s > 0 else R) for w, s in zip(pu.way, pu.saving_pct)], fmt="{:+.2f}%")
     a.axvline(2, color=K, lw=1, ls=":")
     a.set_xlabel("주 1회 고정 구매보다 줄어든 비용(%), 점선은 목표 2%")
-    a.set_title("돼지 다섯 부위 가상 구매: 미래를 완벽히 알아도 2%에 못 미친다", loc="left")
+    a.set_title("돼지 다섯 부위 가상 구매(냉장 2주 보관): 다음 주 값을 알아도 2%에 못 미친다", loc="left")
     save(f, "10_purchase")
 
     m = rd("agent13_moments")
@@ -193,7 +192,7 @@ def main() -> None:
         a.set_title(KO[i], loc="left")
         a.set_xlabel("실제 시장과의 거리(11개 특징 평균, 낮을수록 비슷함)")
         a.margins(x=.12)
-    f.suptitle("가상 시장은 12차보다 실제에 가까워졌지만, 경험 학습 덕분은 아니다", x=.01, ha="left")
+    f.suptitle("가상 시장: 출하 행동은 실제에 가까워졌지만 양파 가격은 멀어졌고, 경험 학습 덕분은 아니다", x=.01, ha="left")
     save(f, "12_agents")
 
     b = rd("band13")

@@ -38,10 +38,10 @@ def build() -> dict:
         for t in H:
             f = fin[t][fin[t]["item"] == i].assign(date=lambda q: pd.to_datetime(q.date)).set_index("date")
             f = f[~f.index.duplicated()].reindex(d)
-            shift = x - f.now                                              # 표의 지금 값과 화면의 값이 다른 날은 움직임만 옮긴다
+            f.loc[(x - f.now).abs() > 0.005, ["r13", "r12", "actual", "now"]] = np.nan   # 표의 값과 화면의 값이 다른 정의인 날은 비운다
             b = band[(band["item"] == i) & (band.target == t)].set_index("date")
             b = b[~b.index.duplicated()].reindex(d)
-            o[t] = {"r13": won(f.r13 + shift), "r12": won(f.r12 + shift), "act": won(f.actual + shift), "lo": won(b.lo + shift), "hi": won(b.hi + shift)}
+            o[t] = {"r13": won(f.r13), "r12": won(f.r12), "act": won(f.actual), "lo": won(b.lo.where(f.r13.notna())), "hi": won(b.hi.where(f.r13.notna()))}
             for a in ("r13", "r12"):
                 o[t][f"e_{a}"] = num(np.abs(np.expm1(f[a] - f.actual)) * 100, 2)
             o[t]["e_now"] = num(np.abs(np.expm1(f.now - f.actual)) * 100, 2)
@@ -73,7 +73,7 @@ def build() -> dict:
         out[i] = o
     p = pd.read_parquet(OUT / "purchase13_week.parquet")
     base = p[p.way == "주 1회 고정"].set_index("date").used
-    buy = {"days": [str(t.date()) for t in base.index], "ways": {k: num(((base - g.set_index("date").used).cumsum() / base.cumsum() * 100), 3) for k, g in p.groupby("way") if k != "주 1회 고정"}}
+    buy = {"days": [str((t + pd.Timedelta(days=15)).date()) for t in base.index], "ways": {k: num(((base - g.set_index("date").used).cumsum() / base.cumsum() * 100), 3) for k, g in p.groupby("way") if k != "주 1회 고정"}}
     a = pd.read_csv(OUT / "agent13_learn.csv")
     ag = {i: {w: {c: num(g[c]) for c in ("price", "weekly_move", "short", "hold", "trend", "buffer", "store")} for w, g in q.groupby("way")} for i, q in a.groupby("item")}
     v = pd.read_csv(OUT / "agent13_moments.csv")

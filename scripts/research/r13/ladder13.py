@@ -21,6 +21,7 @@ def ladder() -> pd.DataFrame:
     for n in ("tree", "ridge"):
         l = pd.read_parquet(OUT / f"learn_{n}_m1.parquet")
         c = [x for x in ("2017년 말에 멈춤", "해마다", "분기마다", "날마다", "최근 3년") if x in l]
+        l = l[~l.key.isin(["apple", "pear"])].assign(key=lambda q: q.key.replace({"apple_rep": "apple", "pear_rep": "pear"}))   # 정답이 대표 품종 값이라 재료도 대표 품종 줄
         l = l[["key", "date", "now", *c]].rename(columns={"key": "item", "now": "lnow", **{x: f"{n}|{x}" for x in c}})
         d = pd.merge_asof(d.sort_values("date"), l.sort_values("date"), on="date", by="item", direction="backward", tolerance=pd.Timedelta(days=7))   # 그날 조사가 없으면 바로 앞 조사일의 예측
         for x in c:

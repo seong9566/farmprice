@@ -46,26 +46,38 @@ def supply() -> pd.DataFrame:
 def value() -> pd.DataFrame:
     """경보가 처음 켜진 날 바로 사 두거나(오름) 팔았다면(내림). 보관비·감모·이자를 뺀다. 가상 계산."""
     KEEP = {"onion": 0.030, "clove": 0.022, "apple": 0.030, "pear": 0.030, "beef": 0.050, "pork": 0.060}   # 30일 보관·감모·이자(값 대비). 고기는 냉동 전환 손실 포함
-    rows = []
+    rows, acts = [], []
+    x = pd.read_parquet(OUT / "series13.parquet", columns=["key", "date"]).drop_duplicates()
+    days = {k: np.sort(g.date.to_numpy()) for k, g in x.groupby("key")}
+    rng = np.random.default_rng(0)
     for h in (7, 14, 30):
         d = pd.read_parquet(OUT / f"spike_{h}.parquet")
-        d = d[d.key.isin(SIX) & d.goal.between(*B) & d.y.notna()]
+        d = d[d.key.isin(SIX) & d.goal.between(*B) & d.y.notna()].sort_values(["key", "date"])
+        gap = []
+        for k, t in zip(d.key, d.date):                                                   # 조사가 12일 넘게 끊긴 구간을 건너면 앞뒤가 다른 품종일 수 있어 뺀다
+            v = days[k][(days[k] >= np.datetime64(t)) & (days[k] <= np.datetime64(t + (h + 5) * D))]
+            gap.append(len(v) < 2 or (np.diff(v) > np.timedelta64(12, "D")).any())
+        d["gap"], d["mon"] = gap, d.date.dt.month
         for e, s in (("in_up", 1), ("in_dn", -1)):
+            d["g"] = s * np.expm1(d.y) * 100 - d.key.map(KEEP) * (h / 30 * 100 if s > 0 else 0.0)   # 파는 쪽은 보관비가 오히려 준다. 0으로 둔다
+            d["norm"] = d[~d.gap].groupby(["key", "mon"]).g.transform("mean")
             for aim in (50, 70):
-                out, rest = [], []
-                for k, g in d.groupby("key"):
-                    g = g.sort_values("date")
-                    on = g[g[f"a{aim}_{e}"] == 1]
-                    first = on[on.date.diff().dt.days.fillna(99) > h]                       # 이어진 경보는 처음 하루만
-                    cost = KEEP[k] * h / 30 if s > 0 else 0.0                                # 파는 쪽은 보관비가 오히려 준다. 0으로 둔다
-                    out += [(k, s * np.expm1(v) * 100 - cost * 100) for v in first.y]
-                    rest += [(k, s * np.expm1(v) * 100 - cost * 100) for v in g[g[f"a{aim}_{e}"] == 0].y]
-                v = np.array([q for _, q in out])
+                al = d[d[f"a{aim}_{e}"] == 1]
+                first = al[al.groupby("key").date.diff().dt.days.fillna(99) > h]           # 이어진 경보는 처음 하루만
+                v = first[~first.gap].assign(net=lambda q: q.g - q.norm, cl=lambda q: q.key + q.date.dt.year.astype(str))
                 if len(v) < 5:
                     continue
-                rng = np.random.default_rng(0)
-                bs = v[rng.integers(0, len(v), (5000, len(v)))].mean(1)
-                rows.append({"h": h, "event": "급등 경보에 미리 사기" if s > 0 else "급락 경보에 미리 팔기", "aim": aim, "actions": len(v), "items": len({k for k, _ in out}), "gain_pct": v.mean(), "low": np.quantile(bs, 0.05), "high": np.quantile(bs, 0.95), "win_pct": (v > 0).mean() * 100, "no_alert_pct": np.mean([q for _, q in rest]), "worst_pct": v.min()})
+                name = "급등 경보에 미리 사기" if s > 0 else "급락 경보에 미리 팔기"
+                r = {"h": h, "event": name, "aim": aim, "actions": len(v), "dropped_gap": int(first.gap.sum()), "items": v.key.nunique()}
+                for c in ("g", "net"):
+                    q = v.groupby("cl")[c].agg(["sum", "size"]).to_numpy()                 # 같은 품목·같은 해는 한 덩어리로 다시 뽑는다
+                    b = q[rng.integers(0, len(q), (5000, len(q)))].sum(1)
+                    m = b[:, 0] / b[:, 1]
+                    r |= {f"{c}_pct": v[c].mean(), f"{c}_low": np.quantile(m, 0.05), f"{c}_high": np.quantile(m, 0.95)}
+                r |= {"win_pct": (v.g > 0).mean() * 100, "worst_pct": v.g.min(), "store_n": int((~v.key.isin(["beef", "pork"])).sum()), "store_net": v[~v.key.isin(["beef", "pork"])].net.mean(), "meat_net": v[v.key.isin(["beef", "pork"])].net.mean()}
+                rows.append(r)
+                acts.append(v[["key", "date", "g", "net"]].assign(h=h, event=name, aim=aim))
+    pd.concat(acts).to_csv(OUT / "risk13_actions.csv", index=False)
     return pd.DataFrame(rows)
 
 

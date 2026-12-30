@@ -121,7 +121,7 @@ def report() -> None:
         d = pd.read_parquet(f)
         for item in SIX:
             g = d[(d["item"] == item) & d.goal.between(*B) & d.actual.notna() & d.r12.notna()]
-            j = judge(g.r13, g.r12, g.actual, g.goal, {"M3": 3, "M6": 6}.get(name, 1))
+            j = judge(g.r13, g.r12, g.actual, g.goal, {"M3": 6, "M6": 6}.get(name, 1))
             m = full(g.r13, g.actual, g.now)
             R.append({"target": name, "item": item, "pick": g.pick.iloc[0], "r13": j["cand"], "r12": j["ref"], "S": ape(g.S, g.actual).mean(), "avgS": ape(g.avgS, g.actual).mean(), "Sfb": ape(g.Sfb, g.actual).mean(), "now": ape(g.now, g.actual).mean(), **{k: v for k, v in j.items() if k not in ("cand", "ref")}, **{f"r13_{k}": m[k] for k in ("mae", "rmse", "wape", "median", "p90", "bias", "direction", "n_jump20", "mape_jump20")}, "r12_jump20": full(g.r12, g.actual, g.now)["mape_jump20"], "r12_direction": full(g.r12, g.actual, g.now)["direction"]})
             for y, q in g.groupby(g.goal.str[:4]):
@@ -129,8 +129,7 @@ def report() -> None:
     r = pd.DataFrame(R)
     i = r.pick != "R12"
     r["p_holm"] = np.nan
-    for _, k in r[i].groupby(r.target.isin(["NM", "M3", "M6"])).groups.items():
-        r.loc[k, "p_holm"] = holm(r.p[k])
+    r.loc[i, "p_holm"] = holm(r.p[i])                                      # H11은 가설 하나라 바꾼 칸 전체를 한 묶음으로 보정한다
     r["decision"] = np.where(~i, "12차 유지", np.where((r.raw_decision == "채택 후보") & (r.p_holm < 0.1), "채택 후보", np.where(r.raw_decision.isin(["채택 후보", "작은 개선"]), "작은 개선(보정 전)", r.raw_decision)))
     r.to_csv(OUT / "final13.csv", index=False)
     pd.DataFrame(Y).to_csv(OUT / "final13_year.csv", index=False)
