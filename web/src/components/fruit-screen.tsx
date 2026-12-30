@@ -2,80 +2,78 @@
 
 import { useMemo, useState } from "react";
 import { chartRows, monthLabels, type ChartRow } from "@/lib/chart";
-import { fmt, pct, won } from "@/lib/format";
+import { fmt, won } from "@/lib/format";
 import { FRUIT_NAME, type FruitMarket } from "@/lib/fruit";
+import { countedSoFar, fruitTarget, type Summary } from "@/lib/summary";
+import { useToday } from "@/lib/today";
 import { monthOf, yearOf } from "@/lib/types";
 import { FeedbackCard } from "./feedback-card";
 import { Legend, Panel, PeriodButtons, TooltipBox } from "./price-chart";
-import { Columns } from "./price-screen";
 import { ScorecardCard } from "./scorecard-card";
-import { KpiList, ReasonList } from "./sections";
-import { SiteHeader } from "./site-header";
+import { KpiCards, ScreenFrame, ScreenTitle, Tabs } from "./screen";
+import { ReasonList } from "./sections";
 import { Card, CardDescription, CardTitle } from "./ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableRowName } from "./ui/table";
 
 const monthName = (month: string) => `${yearOf(month)}년 ${monthOf(month)}월`;
 
-export function FruitScreen({ market }: { market: FruitMarket }) {
+const TABS = [
+  ["price", "가격 흐름"],
+  ["why", "변동 이유"],
+  ["table", "예측 성적표"],
+] as const;
+
+export function FruitScreen({ market, summaries }: { market: FruitMarket; summaries: Summary[] }) {
+  const today = useToday();
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("price");
   const name = FRUIT_NAME[market.item];
   const now = market.past[market.past.length - 1];
-  const before = market.past[market.past.length - 13];
-  // 저장 과일이 끝나는 달. 이미 다 팔렸으면 마지막 예측 달을 보인다.
-  const target = market.future.findLast((p) => p.stored) ?? market.future[market.future.length - 1];
+  const yearAgo = market.past[market.past.length - 12];
+  const [first] = market.future;
+  const target = fruitTarget(market);
+  const m = monthOf(first.month);
+  const soFar = countedSoFar(first.month, today);
+  const supply = market.reasons[0];
   return (
-    <div className="min-h-screen">
-      <SiteHeader item={market.item} role="farm" hold={false} latest={now.month} />
-      <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 border-b pb-5">
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-2 text-[15px] leading-[22px]">
-              <span className="rounded bg-[#f4f4f4] px-2 py-[3px] font-medium text-[#555555]">
-                농산물 · 좋은 등급(상품) 1kg
-              </span>
-              <span className="rounded bg-accent px-2 py-[3px] font-semibold text-accent-foreground">
-                시험 중인 예측
-              </span>
-            </div>
-            <h1 className="text-[26px] leading-9 sm:text-[32px] sm:leading-10 font-bold tracking-[-0.7px] text-[#111111]">
-              {name} 도매가 예측
-            </h1>
-            <p className="text-base text-[#555555]">
-              지난 도매가와 앞으로의 도매가를 봐요. {name} 소매가 예측과 계산기는 아직 없어요.
-            </p>
-          </div>
-          <KpiList
-            items={[
-              {
-                label: `${monthOf(now.month)}월 ${now.variety} 도매가`,
-                value: fmt(now.wholesale),
-                unit: "원/kg",
-                note: `작년보다 ${pct(now.wholesale / before.wholesale - 1)}`,
-                change: now.wholesale - before.wholesale,
-              },
-              {
-                label: `${monthName(target.month)} ${target.variety} 예측 도매가`,
-                value: `${fmt(target.wholesale.lo)}~${fmt(target.wholesale.hi)}`,
-                unit: "원/kg",
-                note: `가운데 값 ${won(target.wholesale.mid)} · 과거 평균 오차 ${market.errorPct}%`,
-                change: 0,
-                next: true,
-              },
-            ]}
-          />
-        </div>
-        <Columns top={<FruitChart market={market} />} right={<FruitMonths market={market} />}>
-          <ScorecardCard name={name} scorecard={market.scorecard} errorPct={market.errorPct} />
-          <Card>
-            <CardTitle className="mb-3">가격 변동 이유</CardTitle>
-            <ReasonList reasons={market.reasons} />
-            <CardDescription className="pt-1">
-              자료: 농업관측센터 과일 관측월보, 국가데이터처 과실생산량
-            </CardDescription>
-          </Card>
-        </Columns>
-        <FeedbackCard screen={`farm/${market.item}`} />
-      </main>
-    </div>
+    <ScreenFrame
+      item={market.item}
+      role="farm"
+      summaries={summaries}
+      notice={supply && { tag: "수급", text: supply.text.replace(/양은/, `${name}는`) }}
+      side={<FruitMonths market={market} />}
+      bottom={<FeedbackCard screen={`farm/${market.item}`} />}
+    >
+      <ScreenTitle title={`${name} 도매가 예측`} facts={["농산물", "좋은 등급(상품) 1kg", "시험 중인 예측"]} />
+      <KpiCards
+        items={[
+          {
+            label: `${m}월 ${first.variety} 도매가 ${soFar ? "(지금까지)" : "예측"}`,
+            value: fmt(first.wholesale.mid),
+            unit: "원/kg",
+            change: { from: `작년 ${m}월보다`, by: first.wholesale.mid / yearAgo.wholesale - 1 },
+            sub: `${monthOf(now.month)}월 평균은 ${won(now.wholesale)}`,
+          },
+          {
+            label: `${monthName(target.month)} ${target.variety} 예측`,
+            value: fmt(target.wholesale.mid),
+            unit: "원/kg",
+            note: `${fmt(target.wholesale.lo)}~${won(target.wholesale.hi)} 사이`,
+            sub: `과거 시험에서 평균 ${market.errorPct}% 빗나갔어요`,
+            next: true,
+          },
+        ]}
+      />
+      <Tabs tabs={TABS} value={tab} onPick={setTab} />
+      {tab === "price" && <FruitChart market={market} />}
+      {tab === "why" && (
+        <Card>
+          <CardTitle className="mb-3">가격 변동 이유</CardTitle>
+          <ReasonList reasons={market.reasons} />
+          <CardDescription className="pt-1">자료: 농업관측센터 과일 관측월보, 국가데이터처 과실생산량</CardDescription>
+        </Card>
+      )}
+      {tab === "table" && <ScorecardCard name={name} scorecard={market.scorecard} errorPct={market.errorPct} />}
+    </ScreenFrame>
   );
 }
 
@@ -111,10 +109,10 @@ function FruitChart({ market }: { market: FruitMarket }) {
         <CardTitle>도매가 추이와 앞으로의 예측</CardTitle>
         <PeriodButtons long={long} from={yearOf(market.past[0].month)} onChange={setLong} />
       </div>
-      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-[#666666]">
+      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-muted-foreground">
         <Legend mark="h-[3px] w-[18px] bg-primary">도매가</Legend>
         <Legend mark="w-[18px] border-t-[3px] border-dashed border-primary">예측</Legend>
-        <Legend mark="h-3 w-[18px] bg-[#d5e7cd]">도매가가 오르내릴 수 있는 범위</Legend>
+        <Legend mark="h-3 w-[18px] bg-[#dbe6df]">도매가가 오르내릴 수 있는 범위</Legend>
       </div>
       <div role="img" aria-label={`${name} 월별 도매가 그래프. 같은 숫자가 달별 예측표에 있어요.`}>
         <Panel
@@ -144,7 +142,8 @@ function FruitMonths({ market }: { market: FruitMarket }) {
     <Card>
       <CardTitle>달별 예측표</CardTitle>
       <CardDescription className="mt-1 mb-2">
-        단위는 원/kg이에요.{flat && " 7월까지는 달마다의 차이를 알기 어려워 가운데 값을 같게 뒀어요."}
+        단위는 원/kg이에요. {FRUIT_NAME[market.item]} 소매가 예측과 계산기는 아직 없어요.
+        {flat && " 7월까지는 달마다의 차이를 알기 어려워 가운데 값을 같게 뒀어요."}
       </CardDescription>
       <Table>
         <TableHeader>
@@ -158,7 +157,7 @@ function FruitMonths({ market }: { market: FruitMarket }) {
           {market.future.map((p) => (
             <TableRow key={p.month}>
               <TableRowName>{p.month.slice(2).replace("-", ".")}</TableRowName>
-              <TableCell className="text-[#555555]">{p.variety.replace(/\(.*\)/, "")}</TableCell>
+              <TableCell className="text-muted-foreground">{p.variety.replace(/\(.*\)/, "")}</TableCell>
               <TableCell className="font-bold">{fmt(p.wholesale.mid)}</TableCell>
               <TableCell className="text-muted-foreground">
                 {fmt(p.wholesale.lo)}~{fmt(p.wholesale.hi)}

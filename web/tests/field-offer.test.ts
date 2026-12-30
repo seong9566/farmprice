@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CROP_START } from "@/lib/calc/crop";
-import { offerView } from "@/lib/calc/field-offer";
+import { offerCalc, offerView } from "@/lib/calc/field-offer";
 import { toScorecard } from "@/lib/scorecard";
 import type { FuturePoint, Market, Season } from "@/lib/types";
 
@@ -41,7 +41,17 @@ describe("밭떼기 제안가 비교", () => {
   });
 
   it("요즘 받는 값을 적으면 그 비율로 예상 값을 맞춘다", () => {
-    expect(view({ price: "1,000" }).rows[1][1]).toBe("kg당 500원 (350~650원)");
+    expect(view({ price: "500" }).rows[1][1]).toBe("kg당 500원 (350~650원)");
+  });
+
+  it("계산기 모양으로 옮기고, 받는 값을 모르면 도매가로 쳤다고 말한다", () => {
+    const calc = offerCalc("onion", market, { ...input, mode: "offer" })!;
+    expect(calc.choices.find((c) => c.on)?.id).toBe("offer");
+    expect(calc.head).toMatch(/^도매가로 치면, /);
+    expect(calc.last).toEqual({ name: "밭떼기로 받는 돈", value: "100만 원", negative: false });
+    expect(calc.rows.map(([name]) => name)).not.toContain("밭떼기로 받는 돈");
+    expect(offerCalc("onion", market, { ...input, price: "500" })!.head).not.toContain("도매가로 치면");
+    expect(offerCalc("onion", market, { ...input, offer: "" })!.ready).toBe(false);
   });
 
   it("칸이 비면 계산하지 않고, 수확 달 예측이 없으면 보이지 않는다", () => {

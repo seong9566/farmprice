@@ -24,9 +24,9 @@ export const INFO: Record<Item, Info> = {
   onion: {
     name: "양파",
     unit: "좋은 등급(상품) 1kg",
-    tag: "정책 · 수급",
-    notice: "정부가 중만생종 양파 2만 톤을 사들여 비축했어요 (2026년 6월)",
-    noticeMonth: "2026-06",
+    tag: "수급",
+    notice: "내년에 거둘 양파가 최근 5년 평균보다 10.9% 적을 것으로 보여요 (2026년 12월)",
+    noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
     news: [
       {
@@ -49,7 +49,7 @@ export const INFO: Record<Item, Info> = {
   garlic: {
     name: "마늘",
     unit: "통마늘 1kg",
-    tag: "정책 · 수급",
+    tag: "정책과 수급",
     notice: "2027년산 마늘 심는 땅이 올해보다 1.1% 늘 것으로 조사됐어요 (2026년 12월)",
     noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 농업관측 2026년 12월호, 국가데이터처, 관세청",
@@ -75,6 +75,11 @@ export const INFO: Record<Item, Info> = {
     noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호, 국가데이터처",
     news: [
+      {
+        title: "전남 강진 한우농장에서 구제역 확인, 가축시장 네 곳 닫힘",
+        date: "2026.12.22",
+        url: "https://www.newsis.com/view/NISX20261223_0003920969",
+      },
       { title: "2027년 한우 도축 줄고 도매가 오를 전망", date: "2026.12.02", url: KREI_COW },
       {
         title: "전남 영암 한우농장에서 구제역 발생",
@@ -96,6 +101,11 @@ export const INFO: Record<Item, Info> = {
     noticeMonth: "2026-12",
     reasonSource: "한국농촌경제연구원 축산관측 2026년 12월호",
     news: [
+      {
+        title: "경기 안성·용인, 충북 청주·충주 등 돼지농장에서 구제역",
+        date: "2026.12.20",
+        url: "https://www.livesnews.com/news/article.html?no=67285",
+      },
       { title: "2027년 돼지 도매가 올해 수준 전망, 2월은 약세", date: "2026.12.02", url: KREI_PIG },
       {
         title: "스페인 아프리카돼지열병 발생, 발생지역 돼지고기 수입 제한",
@@ -184,6 +194,19 @@ export const FEASTS = [
   { month: "2027-02", name: "설", label: "2027 설 (2/7)" },
   { month: "2027-09", name: "추석", label: "2027 추석 (9/15)" },
 ];
+
+/**
+ * 고기를 사 둘 달에 붙일 말. 명절이 열흘 안이면 명절 고기는 앞달에 사고 그달은 명절 뒤가 더 길다.
+ */
+export function feastMeat(month: string): string {
+  const day = (f: (typeof FEASTS)[number]) => Number(f.label.match(/\/(\d+)\)/)?.[1]);
+  const [y, m] = month.split("-").map(Number);
+  const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  const here = FEASTS.find((f) => f.month === month);
+  if (here) return day(here) <= 10 ? `${here.name} 지난 뒤` : here.name;
+  const ahead = FEASTS.find((f) => f.month === next && day(f) <= 10);
+  return ahead ? `${ahead.name} 고기` : "";
+}
 
 const monthIndex = (text: string) => Number(text.slice(0, 4)) * 12 + Number(text.slice(5, 7));
 /** 소식이 나온 지 몇 달 지났는지. 날짜는 "2026.06.04"나 "2026-06" 꼴 */

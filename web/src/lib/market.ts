@@ -2,8 +2,9 @@ import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOLD, LIVE_REASONS } from "./content";
-import type { Fruit, FruitMarket } from "./fruit";
+import { FRUITS, type Fruit, type FruitMarket } from "./fruit";
 import { parseFruit } from "./parse-fruit";
+import { summarizeFruit, summarizeItem, type Summary } from "./summary";
 import { parseCrop, parseLive, type CropFiles, type LiveFiles } from "./parse-crop";
 import { isCrop, ITEMS, type Item, type Market } from "./types";
 
@@ -40,3 +41,9 @@ export const getFruitMarket = (item: Fruit): FruitMarket =>
 
 export const getMarkets = () =>
   Object.fromEntries(ITEMS.map((item) => [item, getMarket(item)])) as Record<Item, Market>;
+
+/** 품목 목록과 전체 시세 화면에 쓰는 요약. 품목이 늘어도 화면마다 전체 자료를 보내지 않는다. */
+export const getSummaries = (): Summary[] => [
+  ...ITEMS.map((item) => summarizeItem(getMarket(item))),
+  ...FRUITS.map((item) => summarizeFruit(getFruitMarket(item))),
+];

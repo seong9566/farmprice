@@ -35,7 +35,7 @@ function toCropInput(start: CropInput, saved: Record<string, unknown>): CropInpu
     else if (typeof value === "string" && isShort(candidate)) next[key] = candidate;
   }
   const input = next as CropInput;
-  if (input.mode !== "grow" && input.mode !== "stored") input.mode = start.mode;
+  if (input.mode !== "grow" && input.mode !== "stored" && input.mode !== "offer") input.mode = start.mode;
   if (input.unit !== "plant" && input.unit !== "seed") input.unit = start.unit;
   if (input.costMode !== "kg" && input.costMode !== "rent") input.costMode = start.costMode;
   return input;

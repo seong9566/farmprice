@@ -27,7 +27,7 @@ export function PrivacyPolicy({ ai, past, beforeListen = false }: Props) {
   const host = past ? "Vercel" : "이 회사";
   return (
     <PlainPage title={oldDate ? `이전 개인정보 처리방침 (${oldDate} 시행)` : "개인정보 처리방침"}>
-      <div className="flex flex-col gap-9 text-base leading-7 text-[#333333]">
+      <div className="flex flex-col gap-9 text-base leading-7 text-mid">
         <p>
           팜프라이스(운영자 <Fill value={OPERATOR.name} label="운영자 이름" />
           )는 농산물·축산물 시세 예측과 계산기를 보여 주는 웹사이트예요. 시세와 계산기는 로그인하지 않아도 쓸 수 있어요.
@@ -291,7 +291,7 @@ function Go({ href, children }: { href: string; children: React.ReactNode }) {
 }
 
 function Fill({ value, label }: { value: string; label: string }) {
-  return value ? <>{value}</> : <mark className="bg-notice px-1">[{label}: 공개 전에 적을 칸]</mark>;
+  return value ? <>{value}</> : <mark className="bg-alert px-1">[{label}: 공개 전에 적을 칸]</mark>;
 }
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {

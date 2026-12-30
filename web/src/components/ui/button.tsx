@@ -2,15 +2,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        outline: "border border-[#d9d9d9] bg-background font-normal text-[#444444] hover:bg-muted",
+        default: "bg-action text-foreground hover:bg-action-hover active:bg-action-active",
+        outline: "bg-accent text-foreground hover:bg-border",
         /** 고를 수 있는 것 중 하나. aria-pressed로 고른 것을 알린다. */
         choice:
-          "border border-transparent bg-muted font-medium text-[#444444] aria-pressed:border-primary aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-accent-foreground",
+          "bg-muted font-medium text-mid hover:bg-accent aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-foreground",
+        danger: "bg-loss text-white hover:bg-loss/90",
         link: "text-primary underline underline-offset-[3px]",
         kakao: "bg-[#FEE500] text-black/85",
       },

@@ -36,7 +36,7 @@ export function ScorecardCard({ name, scorecard, errorPct }: { name: string; sco
                 <span className="flex items-center justify-end gap-3">
                   <span aria-hidden className="hidden h-3 min-w-0 flex-1 sm:block">
                     <span
-                      className="block h-3 rounded-r bg-[#c9c9c9]"
+                      className="block h-3 rounded-r bg-line"
                       style={{ width: `${((y.errorPct / worst) * 100).toFixed(1)}%` }}
                     />
                   </span>

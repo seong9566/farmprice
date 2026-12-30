@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_KR } from "next/font/google";
+import { IBM_Plex_Sans_KR } from "next/font/google";
 import { AppState } from "@/components/app-state";
 import { SiteFooter } from "@/components/site-footer";
 import { VisitCount } from "@/components/visit-count";
 import "./globals.css";
 
-const noto = Noto_Sans_KR({ variable: "--font-noto", weight: ["400", "500", "600", "700"], preload: false });
+const plex = IBM_Plex_Sans_KR({ variable: "--font-plex", weight: ["400", "500", "600", "700"], preload: false });
 
 const DESCRIPTION = "양파, 마늘, 사과, 배, 한우, 돼지의 내년 시세 예측과 농가·정육점 계산기";
 
@@ -20,7 +20,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ko" className={noto.variable}>
+    <html lang="ko" className={plex.variable}>
       <body>
         <AppState>{children}</AppState>
         <SiteFooter />

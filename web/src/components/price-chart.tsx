@@ -22,7 +22,7 @@ import { Button } from "./ui/button";
 import { Card, CardDescription, CardTitle } from "./ui/card";
 
 const WHOLESALE = "var(--primary)";
-const RETAIL = "#333333";
+const RETAIL = "#8a9096";
 const AXIS_WIDTH = 60;
 
 type Series = "wholesale" | "retail";
@@ -74,11 +74,11 @@ export function PriceChart({ market }: { market: Market }) {
         </CardTitle>
         <PeriodButtons long={long} from={yearOf(market.past[0].month)} onChange={setLong} />
       </div>
-      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-[#666666]">
+      <div className="mb-4 flex flex-wrap gap-x-4 gap-y-1.5 text-[15px] text-muted-foreground">
         <Legend mark="h-[3px] w-[18px] bg-primary">{crop ? wholesaleName : "도매가"}</Legend>
-        <Legend mark="h-[3px] w-[18px] bg-[#333333]">{retailName}</Legend>
+        <Legend mark="h-[3px] w-[18px] bg-[#8a9096]">{retailName}</Legend>
         <Legend mark="w-[18px] border-t-[3px] border-dashed border-primary">{nextName}</Legend>
-        <Legend mark="h-3 w-[18px] bg-[#d5e7cd]">도매가가 오르내릴 수 있는 범위</Legend>
+        <Legend mark="h-3 w-[18px] bg-[#dbe6df]">도매가가 오르내릴 수 있는 범위</Legend>
       </div>
       <div role="img" aria-label={`${INFO[item].name} 월별 도매가와 소매가 그래프. 같은 숫자가 달별 예측표에 있어요.`}>
         {crop ? (
@@ -149,13 +149,13 @@ type TooltipBoxProps = { row: ChartRow; nextName: string; lines: [name: string, 
 
 export function TooltipBox({ row, nextName, lines }: TooltipBoxProps) {
   return (
-    <div className="min-w-[170px] rounded-md bg-[#111111]/95 px-3 py-2.5 text-[15px] leading-[1.6] whitespace-nowrap text-white">
+    <div className="min-w-[170px] rounded-md bg-foreground/95 px-3 py-2.5 text-[15px] leading-[1.6] whitespace-nowrap text-white">
       <div className="font-bold">
         {yearOf(row.month)}년 {monthOf(row.month)}월{row.isFuture ? ` ${nextName}` : ""}
       </div>
       {lines.map(([name, value]) => (
         <div key={name + value} className="flex justify-between gap-4">
-          <span className="text-[#dddddd]">{name}</span>
+          <span className="text-border">{name}</span>
           <strong>{value}</strong>
         </div>
       ))}
@@ -189,7 +189,7 @@ export function Panel({ rows, split, series, height, title, emptyText, labels, d
         title && labels && "[@media(hover:none)]:[&_.recharts-tooltip-wrapper]:hidden",
       )}
     >
-      {title && <div className="mt-1 mb-2.5 ml-[60px] text-[15px] font-semibold text-[#444444]">{title}</div>}
+      {title && <div className="mt-1 mb-2.5 ml-[60px] text-[15px] font-semibold text-mid">{title}</div>}
       <ResponsiveContainer width="100%" height={height + (labels ? 60 : 20)}>
         <ComposedChart
           data={rows}
@@ -197,16 +197,16 @@ export function Panel({ rows, split, series, height, title, emptyText, labels, d
           accessibilityLayer={false}
           margin={{ top: 8, right: 0, bottom: labels ? 0 : 12, left: 0 }}
         >
-          <CartesianGrid vertical={false} stroke="#ececec" />
+          <CartesianGrid vertical={false} stroke="var(--border)" />
           <ReferenceArea
             x1={split}
             x2={end}
-            fill="var(--brand)"
-            fillOpacity={0.045}
+            fill="var(--foreground)"
+            fillOpacity={0.04}
             label={{
               value: `${nextName} 구간`,
               position: "insideTopLeft",
-              fill: "var(--primary)",
+              fill: "var(--foreground)",
               fontSize: 14,
               fontWeight: 700,
             }}
@@ -219,7 +219,7 @@ export function Panel({ rows, split, series, height, title, emptyText, labels, d
               label={{ value: emptyText, position: "center", fill: "var(--muted-foreground)", fontSize: 15 }}
             />
           )}
-          <ReferenceLine x={split} stroke="var(--brand)" strokeOpacity={0.5} strokeDasharray="3 3" />
+          <ReferenceLine x={split} stroke="var(--foreground)" strokeOpacity={0.45} strokeDasharray="3 3" />
           <XAxis
             dataKey="x"
             type="number"
@@ -245,7 +245,7 @@ export function Panel({ rows, split, series, height, title, emptyText, labels, d
           />
           <Tooltip
             isAnimationActive={false}
-            cursor={{ stroke: "#111111", strokeOpacity: 0.5 }}
+            cursor={{ stroke: "var(--foreground)", strokeOpacity: 0.5 }}
             wrapperStyle={{ zIndex: 10 }}
             content={({ active, payload }) =>
               active && payload?.length ? tooltip(payload[0].payload as ChartRow) : null
@@ -304,8 +304,16 @@ function MonthTick({
     <g transform={`translate(${x},${y})`} textAnchor="middle" fontSize={14}>
       {label.feast && (
         <>
-          <rect x={-pill / 2} y={0} width={pill} height={20} rx={3} fill="var(--notice)" />
-          <text y={15} fontWeight={700} fill="var(--notice-foreground)">
+          <rect
+            x={-pill / 2}
+            y={0}
+            width={pill}
+            height={20}
+            rx={3}
+            fill="var(--background)"
+            stroke="var(--foreground)"
+          />
+          <text y={15} fontWeight={700} fill="var(--foreground)">
             {label.feast}
           </text>
         </>
@@ -314,7 +322,7 @@ function MonthTick({
         y={38}
         className={cn(label.minor && "max-sm:hidden")}
         fontWeight={label.now ? 700 : 400}
-        fill={label.now ? "#111111" : "var(--muted-foreground)"}
+        fill={label.now ? "var(--foreground)" : "var(--muted-foreground)"}
       >
         {label.text}
       </text>
