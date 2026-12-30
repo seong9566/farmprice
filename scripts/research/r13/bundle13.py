@@ -57,7 +57,7 @@ for r in rd("results/final13.csv").itertuples():
     z = z[z.ape_r13.notna() & z.ape_r12.notna()]
     for m in ("r13", "r12", "now"):
         check(f"가격 {r.target} {r.item} {m}", z[f"ape_{m}"].mean(), getattr(r, m))
-l = rd("predictions/learning_errors.csv.gz")
+l = pd.concat([pd.read_csv(f) for f in sorted((T / "predictions").glob("learning_errors_*.csv.gz"))])
 for r in rd("results/learn13.csv").itertuples():
     if r.period == "B":
         z = l[(l.model == r.model) & (l.target == r.target) & (l.six | (r.group == "63개 줄"))]
@@ -110,7 +110,6 @@ def predictions(out: Path) -> None:
         z.loc[hide, [c for c in z if c.startswith("won_")]] = np.nan
         P.append(z)
     pd.concat(P).to_csv(out / "price.csv.gz", index=False)
-    L = []
     for f in sorted(OUT.glob("learn_*_*.parquet")):
         d = pd.read_parquet(f)
         t = f.stem.split("_")[2]
@@ -120,8 +119,7 @@ def predictions(out: Path) -> None:
             d["날마다 + 실패 되먹임"] = feedback(d, "날마다")
         d = d[d.y.notna() & d.goal.between(*B)]
         pol = [c for c in d if any(k in c for k in ("마다", "최근", "반감기", "멈춤"))]
-        L.append(pd.DataFrame({"model": f.stem.split("_")[1], "target": t, "key": d.key, "six": d.key.isin(SIX), "date": pd.to_datetime(d.date).dt.date} | {c: ape(d[c], d.y) for c in pol}))
-    pd.concat(L).to_csv(out / "learning_errors.csv.gz", index=False)
+        pd.DataFrame({"model": f.stem.split("_")[1], "target": t, "key": d.key, "six": d.key.isin(SIX), "date": pd.to_datetime(d.date).dt.date} | {c: ape(d[c], d.y) for c in pol}).to_csv(out / f"learning_errors_{t}_{f.stem.split('_')[1]}.csv.gz", index=False)
     k = pd.concat([pd.read_parquet(OUT / f"spike_{h}.parquet") for h in (7, 14, 30)])
     k = k[k.date >= "2021-11-01"]
     k = k[["h", "key", "date", *(f"{a}{e}" for e in ("in_up", "in_dn") for a in ("", "p_", "sea_", "a50_", "a70_"))]].assign(six=k.key.isin(SIX), date=pd.to_datetime(k.date).dt.date)
@@ -159,6 +157,7 @@ def pack(z: Path, base: Path, files: list[Path]) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reports", type=Path, required=True)
+    ap.add_argument("--parts", type=Path)
     a = ap.parse_args()
     pack(a.reports / "FARMPRICE_R13_CHARTS.zip", a.reports, sorted((a.reports / "charts").glob("*")))
     with tempfile.TemporaryDirectory() as td:
@@ -210,7 +209,15 @@ def main() -> None:
 """, encoding="utf8")
         files = sorted(f for f in top.rglob("*") if f.is_file())
         (top / "SHA256SUMS.txt").write_text("\n".join(f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.relative_to(top)}" for f in files) + "\n", encoding="utf8")
-        pack(a.reports / f"{NAME}.zip", Path(td), [*files, top / "SHA256SUMS.txt"])
+        files.append(top / "SHA256SUMS.txt")
+        pack(a.reports / f"{NAME}.zip", Path(td), files)
+        if a.parts:                                                                       # 드라이브 커넥터의 파일 크기 한도 때문에 저마다 열리는 ZIP으로 나눈다
+            bins = []
+            for f in sorted(files, key=lambda f: -f.stat().st_size):
+                b = next((b for b in bins if sum(q.stat().st_size for q in b) + f.stat().st_size < 7e6), None)
+                bins.append([f]) if b is None else b.append(f)
+            for i, b in enumerate(bins, 1):
+                pack(a.parts / f"{NAME}_part{i}of{len(bins)}.zip", Path(td), sorted(b))
 
 
 if __name__ == "__main__":
