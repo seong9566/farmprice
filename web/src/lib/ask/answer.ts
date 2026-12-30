@@ -286,10 +286,10 @@ function answerCrop(ask: Ask, item: CropItem, market: Market, inputs: Inputs): A
   if (!view.ready || !months) return plain({ heard, head: view.head, apply });
 
   const last = months.rows[months.rows.length - 1].name;
-  const latest = latestOf(market);
+  const [thisMonth] = market.future;
   const priceLine = input.price
     ? ""
-    : `받는 값을 몰라서 ${grow ? "그 달의 도매가 예측값으로" : `${monthOf(latest.month)}월 도매가 ${won(latest.wholesale)}으로`} 계산했어요. 농가가 받는 값은 이보다 낮을 수 있어요. "양파 5톤 kg당 900원"처럼 적으면 더 맞아요.`;
+    : `받는 값을 몰라서 ${grow ? "그 달의 도매가 예측값으로" : `${monthOf(thisMonth.month)}월 도매가 ${won(thisMonth.wholesale.mid)}으로`} 계산했어요. 농가가 받는 값은 이보다 낮을 수 있어요. "양파 5톤 kg당 900원"처럼 적으면 더 맞아요.`;
   const missing = asked && !row ? `${asked}월은 비교할 수 있는 달이 아니에요.` : "";
   const guessed =
     ask.edits.qty && !ask.edits.mode
@@ -344,7 +344,10 @@ function answerLive(ask: Ask, item: LiveItem, markets: Markets, inputs: Inputs):
     heard: [name, choice.t, ...told.map((f) => `${f.label} ${valueOf(f.k)}`)].join(" · "),
     head: view.head,
     lines: view.ready
-      ? ["말씀하지 않은 칸은 계산기에 적힌 값이나 전국 평균으로 계산했어요. 내 값으로 바꾸면 결과가 달라질 수 있어요."]
+      ? [
+          ...(choice.id === "ship" ? [`${view.label}.`] : []),
+          "말씀하지 않은 칸은 계산기에 적힌 값이나 전국 평균으로 계산했어요. 내 값으로 바꾸면 결과가 달라질 수 있어요.",
+        ]
       : ["계산기에서 빈칸을 채우면 바로 계산해 드려요."],
     rows: view.ready ? [...view.rows, [view.last.name, view.last.value]].map(([n, value]) => ({ name: n, value })) : [],
     note: view.ready ? view.note : "",

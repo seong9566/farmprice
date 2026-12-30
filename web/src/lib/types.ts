@@ -46,6 +46,8 @@ export type Market = {
   item: Item;
   past: PastPoint[];
   future: FuturePoint[];
+  /** 오늘("2026-12-30"). 몇 달 뒤가 어느 달인지 셀 때 쓰고, 없으면 예측 첫 달 안이라고 본다. */
+  today?: string;
   /** 큰 가축 질병 등으로 예측을 멈춘 상태 */
   hold: boolean;
   reasons: Reason[];
@@ -57,4 +59,17 @@ export type Market = {
 
 export const yearOf = (month: string) => Number(month.slice(0, 4));
 export const monthOf = (month: string) => Number(month.slice(5, 7));
+const monthNumber = (month: string) => yearOf(month) * 12 + monthOf(month);
+/** 오늘부터 months달이나 weeks주 뒤의 예측 순서 */
+export function futureIndex(market: Market, { months = 0, weeks }: { months?: number; weeks?: number }) {
+  const first = market.future[0].month;
+  const last = market.future.length - 1;
+  let at = months;
+  if (weeks !== undefined && !market.today) at = weeks < 2 ? 0 : weeks < 6 ? 1 : 2;
+  else if (market.today) {
+    const day = new Date(Date.parse(market.today) + (weeks ?? 0) * 7 * 86_400_000).toISOString();
+    at += monthNumber(day) - monthNumber(first);
+  }
+  return Math.max(0, Math.min(last, at));
+}
 export const latestOf = (market: Market) => market.past[market.past.length - 1];

@@ -120,7 +120,7 @@ describe("양파 계산기", () => {
     const { view, months } = cropView("onion", onion, { ...input, harvest: "7", sel: 9 });
     // 7월 1,000kg × 1,500원. 9월은 810kg × 1,500원 − 10원 × 1,000kg × 2달
     expect(view.rows[0]).toEqual(["7월 수확 때 팔면", "150만 원"]);
-    expect(view.last).toEqual({ name: "9월에 팔면 (-31만 원)", value: "120만 원", negative: true });
+    expect(view.last).toMatchObject({ name: "9월에 팔면 (-31만 원)", value: "120만 원", negative: true });
     expect(months?.rows.map((r) => r.name)).toEqual(["7월", "8월", "9월", "10월", "11월", "12월"]);
   });
 
@@ -148,10 +148,18 @@ describe("양파 계산기", () => {
   it("예시 값인지, 도매가로 계산했는지 알린다", () => {
     const first = cropView("onion", onion, CROP_START.onion).view;
     expect(first.example).toContain("1,000평");
-    expect(first.caution).toContain("도매가로 계산");
+    expect(first.head).toContain("도매가로 쳐서");
     expect(first.range).toMatch(/낮으면 .+, 높으면 .+/);
     const mine = cropView("onion", onion, { ...CROP_START.onion, area: "500", price: "900" }).view;
-    expect([mine.example, mine.caution]).toEqual([undefined, undefined]);
+    expect(mine.example).toBeUndefined();
+    expect(mine.head).not.toContain("도매가로");
+  });
+
+  it("지금 값은 지난달 평균이 아니라 이번 달 값으로 계산한다", () => {
+    const [first, ...rest] = onion.future;
+    const market = { ...onion, future: [{ ...first, wholesale: { mid: 1100, lo: 900, hi: 1300 } }, ...rest] };
+    const { view } = cropView("onion", market, { ...input, mode: "stored", qty: "1,000", sel: 0 });
+    expect(view.last.value).toBe("110만 원");
   });
 
   it("넓이가 비면 계산하지 않는다", () => {
@@ -171,6 +179,72 @@ describe("한우·돼지와 정육점 계산기", () => {
     const { view } = answer(live("beef", 20000), "farm", "ship", { n: "1", m: "1", w: "400", g: "10", c: "150,000" });
     // 10kg × 20,000원 − 150,000원
     expect(view.last).toEqual({ name: "더 키웠을 때 차이", value: "+5만 원", negative: false });
+  });
+
+  describe("출하 시기 견주기", () => {
+    /** 앞으로의 값을 달마다 정한 시세. 나머지 달은 마지막 값과 같다. */
+    const priced = (item: LiveItem, now: number, mids: number[], spread = 0.01): Market => {
+      const market = live(item, now);
+      const future = market.future.map((f, i) => {
+        const mid = mids[Math.min(i, mids.length - 1)];
+        return { ...f, wholesale: { mid, lo: mid * (1 - spread), hi: mid * (1 + spread) } };
+      });
+      return { ...market, future };
+    };
+    const beef = { n: "1", w: "400", g: "0", c: "0" };
+
+    it("고른 때와 상관없이 가장 나은 때를 말하고, 모두 견준 목록을 보여 준다", () => {
+      // 12월, 1월, 2월, 3월부터
+      const market = priced("beef", 20000, [20000, 20500, 24000, 21000]);
+      const { view, months } = answer(market, "farm", "ship", { ...beef, m: "1" });
+      expect(view.head).toBe("2월 출하가 가장 나아요");
+      expect(months?.rows.map((r) => r.name)).toEqual(["지금", "1월", "2월", "3월", "4월", "5월"].concat("6월"));
+      expect(months?.rows.find((r) => r.on)?.name).toBe("1월");
+      expect(months?.rows[2].diff).toBe("+160만 원");
+    });
+
+    it("차이가 작고 범위 안에서 갈리면 비슷하다고 말한다", () => {
+      const { view } = answer(priced("beef", 20000, [20100], 0.05), "farm", "ship", beef);
+      expect(view.head).toBe("지금과 1월 출하가 비슷해요");
+    });
+
+    it("돼지는 1+등급 무게를 넘는 때를 추천하지 않는다", () => {
+      // 값이 크게 올라도 2주 뒤부터는 도체가 93kg을 넘는다.
+      const market = priced("pork", 5000, [5000, 9000]);
+      const { view, months } = answer(market, "farm", "ship", {});
+      expect(view.head).toMatch(/지금|1주 뒤/);
+      expect(months?.rows.filter((r) => r.spread === "등급 하락 위험").map((r) => r.name)).toEqual([
+        "2주 뒤",
+        "3주 뒤",
+        "4주 뒤",
+        "6주 뒤",
+        "8주 뒤",
+      ]);
+    });
+
+    it("팔 때 값은 지금 값과 같은 비율로 따라가다가, 직접 적으면 그 값을 쓴다", () => {
+      const market = priced("beef", 20000, [22000]);
+      const field = (edits: Record<string, string>) =>
+        answer(market, "farm", "ship", edits).view.fields.find((f) => f.key === "f")!.value;
+      expect(field({ s: "10,000" })).toBe("11,000");
+      expect(field({ s: "10,000", f: "12,000" })).toBe("12,000");
+      // 더 키울 기간을 바꾸면 그달의 예측으로 돌아간다.
+      expect(field({ f: "12,000", m: "3" })).toBe("22,000");
+      expect(answer(market, "farm", "ship", { ...beef, f: "21,000" }).view.last.value).toBe("+40만 원");
+    });
+
+    it("범위가 손해에서 이득까지 걸치면 부호를 그대로 둔다", () => {
+      const { view } = answer(priced("beef", 20000, [20100], 0.05), "farm", "ship", beef);
+      expect(view.rows.find(([name]) => name === "값이 낮거나 높을 때")?.[1]).toMatch(/^-.+ ~ \+.+만 원$/);
+    });
+
+    it("오늘 날짜를 알면 몇 주 뒤가 어느 달인지 맞게 센다", () => {
+      const label = (today?: string) =>
+        answer({ ...priced("pork", 5000, [5000]), today }, "farm", "ship", {}).view.fields.find((f) => f.key === "m")!
+          .options![0][1];
+      expect(label("2026-12-10")).toBe("1주 더 (12월 출하)");
+      expect(label("2026-12-30")).toBe("1주 더 (1월 출하)");
+    });
   });
 
   it("자료가 없는 필수 칸이 비면 계산하지 않는다", () => {

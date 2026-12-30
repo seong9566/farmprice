@@ -1,25 +1,30 @@
 @import "tailwindcss";
 
-/* 색은 Juice 디자인을 반영한 시안에서 가져왔다. 화면 코드는 색 값 대신 이 이름을 쓴다. */
+/* 색은 디자인 최종안(2026-12-30)에서 가져왔다. 화면 코드는 색 값 대신 이 이름을 쓴다. */
 :root {
   --background: #ffffff;
-  --foreground: #222222;
+  --foreground: #16181a;
   --card: #ffffff;
-  --primary: #3b7d24;
-  --primary-hover: #2f6a1b;
+  --mid: #3a3f43;
+  --primary: #17633a;
+  --primary-hover: #0f4a2a;
   --primary-foreground: #ffffff;
-  --muted: #f7f7f7;
-  --muted-foreground: #6b6b6b;
-  --accent: #eef7eb;
-  --accent-foreground: #3b7d24;
-  --border: #ededed;
-  --ring: #3b7d24;
-  --brand: #54a835;
-  --notice: #ffdf57;
-  --notice-foreground: #5c4d12;
-  --up: #c93a2e;
-  --down: #2f6fc4;
-  --loss: #b93226;
+  --action: #b9e36a;
+  --action-hover: #a9d758;
+  --action-active: #9acb45;
+  --muted: #f5f6f8;
+  --muted-foreground: #5b6166;
+  --accent: #e8ebef;
+  --accent-foreground: #16181a;
+  --border: #e1e4e8;
+  --line: #c8cdd3;
+  --ring: #16181a;
+  --brand: #17633a;
+  --weak: #8a5a00;
+  --alert: #fdf1ef;
+  --up: #c2362b;
+  --down: #1f5fbf;
+  --loss: #c2362b;
 }
 
 @theme inline {
@@ -36,13 +41,17 @@
   --color-border: var(--border);
   --color-ring: var(--ring);
   --color-brand: var(--brand);
-  --color-notice: var(--notice);
-  --color-notice-foreground: var(--notice-foreground);
+  --color-mid: var(--mid);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-action-active: var(--action-active);
+  --color-line: var(--line);
+  --color-weak: var(--weak);
+  --color-alert: var(--alert);
   --color-up: var(--up);
   --color-down: var(--down);
   --color-loss: var(--loss);
-  --font-sans: var(--font-noto), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --shadow-card: 0 3px 10px #eeeeee, 0 0 0 1px #f4f4f4;
+  --font-sans: var(--font-plex), "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
 @layer base {

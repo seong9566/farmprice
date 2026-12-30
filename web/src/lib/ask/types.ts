@@ -90,7 +90,8 @@ export function toAsk(raw: unknown, markets: Markets): Ask | null {
 export function applyToCrop(base: CropInput, edits: Record<string, string>): CropInput {
   const { sel, qty, ...rest } = edits;
   let input: CropInput = { ...base, sel: null };
-  const mode = rest.mode ?? (rest.area || rest.harvest ? "grow" : qty ? "stored" : input.mode);
+  const mode =
+    rest.mode ?? (rest.area || rest.harvest ? "grow" : qty ? "stored" : input.mode === "offer" ? "grow" : input.mode);
   input = editCrop(input, "mode", mode);
   // 새 넓이나 양을 말했으면 전에 적은 수확량은 맞지 않는다.
   if (rest.area) input = { ...input, yield: "", seed: "" };

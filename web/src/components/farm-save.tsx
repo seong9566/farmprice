@@ -50,7 +50,7 @@ export function FarmSave({ scope, role }: { scope: Scope; role: Role }) {
           <div className="flex gap-2">
             <Button
               variant="outline"
-              className="flex-1 font-semibold"
+              className="flex-1"
               disabled={busy}
               onClick={() => act(() => saveFarm(scope), "저장했어요.")}
             >
@@ -66,7 +66,7 @@ export function FarmSave({ scope, role }: { scope: Scope; role: Role }) {
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted px-4 py-3">
               <span className="mr-auto font-semibold">계정에 저장한 값을 지울까요?</span>
               <Button
-                className="bg-loss hover:bg-loss/90"
+                variant="danger"
                 disabled={busy}
                 onClick={async () => {
                   await act(() => deleteFarm(scope), "저장한 값을 지웠어요. 위에 적힌 값은 그대로예요.");
@@ -82,7 +82,7 @@ export function FarmSave({ scope, role }: { scope: Scope; role: Role }) {
           )}
         </>
       )}
-      <p role="status" className="text-[15px] text-[#444444] empty:hidden">
+      <p role="status" className="text-[15px] text-mid empty:hidden">
         {message}
       </p>
     </div>

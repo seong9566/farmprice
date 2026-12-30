@@ -13,7 +13,7 @@ export function OutbreakCard({ item }: { item: LiveItem }) {
     <Card>
       <CardTitle className="mb-3">전염병이 돌 때 가격은</CardTitle>
       {active && (
-        <div className="mb-4 rounded-lg bg-[#fbeceb] px-4 py-3.5">
+        <div className="mb-4 rounded-lg bg-alert px-4 py-3.5">
           <a
             href={active.url}
             target="_blank"
@@ -45,7 +45,7 @@ export function OutbreakCard({ item }: { item: LiveItem }) {
               ) : (
                 <strong className="text-base leading-6 font-semibold">{c.what}</strong>
               )}
-              <span className="text-[15px] leading-6 text-[#444444]">{c.moved}</span>
+              <span className="text-[15px] leading-6 text-mid">{c.moved}</span>
             </span>
           </li>
         ))}

@@ -1,6 +1,6 @@
-import { CUTS, FEASTS } from "../content";
+import { CUTS, feastMeat } from "../content";
 import { fmt, man, sign, won } from "../format";
-import { latestOf, monthOf, yearOf, type LiveItem, type Market } from "../types";
+import { futureIndex, latestOf, monthOf, yearOf, type LiveItem, type Market } from "../types";
 import { F, S, range, type Choice, type RawInput } from "./choice";
 import { NONE, OWN_VALUE } from "./sources";
 
@@ -33,11 +33,12 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
     "0",
     cuts.map((c, i) => [String(i), c[0]]),
   );
-  const at = (m: number) => monthOf(market.future[m].month);
+  const pointAt = (m: number) => market.future[futureIndex(market, { months: m })];
+  const at = (m: number) => monthOf(pointAt(m).month);
   const monthLabel = (m: number) => {
-    const { month } = market.future[m];
-    const feast = FEASTS.find((f) => f.month === month);
-    return `${yearOf(month)}년 ${at(m)}월${feast ? ` (${feast.name})` : ""}`;
+    const { month } = pointAt(m);
+    const feast = feastMeat(month);
+    return `${yearOf(month)}년 ${at(m)}월${feast ? ` (${feast})` : ""}`;
   };
   return [
     {
@@ -107,19 +108,21 @@ export function shopChoices(item: LiveItem, market: Market): Choice[] {
         F("c", "한 달 보관비", "원/kg", "", NONE, "보관비"),
       ],
       calc: (v) => {
-        const p = market.future[v.m].wholesale,
+        const p = pointAt(v.m).wholesale,
+          // 부위별 시험은 마지막 실제 가격에서 2~4달 뒤만 했다. 그보다 먼 달은 4달 뒤 값을 쓴다.
+          lead = Math.min(futureIndex(market, { months: v.m }), 3) - 1,
           l = Math.min(v.l, 95) / 100,
           a = v.q * (v.p / (1 - l) + v.c * v.m),
           cut = item === "pork" ? PORK_CUTS[v.i] : null,
-          follow = cut?.follow[v.m - 1] ?? 1,
+          follow = cut?.follow[Math.max(lead, 0)] ?? 1,
           mid = v.q * v.p * (p.mid / now) ** follow,
           [lo, hi] = cut
-            ? [-1, 1].map((side) => mid * Math.exp(side * cut.spread[v.m - 1]))
+            ? [-1, 1].map((side) => mid * Math.exp(side * cut.spread[Math.max(lead, 0)]))
             : [p.lo, p.hi].map((x) => (v.q * v.p * x) / now),
           d = mid - a,
           r = a ? d / a : 0;
         return {
-          label: "경매 낙찰가 예측 " + won(now) + "에서 " + won(p.mid) + "으로",
+          label: `경매 낙찰가 ${monthOf(latestOf(market).month)}월 평균 ${won(now)}, ${at(v.m)}월 예측 ${won(p.mid)}`,
           head: !v.p
             ? "매입가를 적어 주세요"
             : Math.abs(r) < 0.02
