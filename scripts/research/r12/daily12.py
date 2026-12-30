@@ -71,7 +71,7 @@ def setup() -> None:
 
 # ---------------------------------------------------------------- 보관(컴퓨터가 새로 만들어져도 이어서 돌 수 있게)
 SKIP = ("w/raw", "w/r4", "w/r5", "w/r6", "w/r7", "w/r8", "w/r9/before_audit", "w/r9/pred9*", "w/r9/experts9*", "w/r9/frame9*", "w/r11/parity*", "w/r11/pre_audit", "w/r11/audit", "w/r11/newdata", "w/r12/before_fix", "w/r10x/results", "raw/mafra_settlement", "raw/seoul_auction", "raw/at_auction", "raw/kamis_wholesale_all", "raw/isd", "raw/gsod", "raw/agri_weather*", "raw/r1*_newdata", "raw/krei_*", "raw/intl6", "raw/ekape_parts", "raw/livestock_farms", "raw/garak_volume", "raw/market_volume")
-DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "scores13", "log", "raw/ekape_auction_recent")
+DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "w/r13/live", "scores13", "log", "raw/ekape_auction_recent")
 
 
 def save(base: bool) -> None:
@@ -279,6 +279,9 @@ def report(day: str | None) -> dict:
     rd = lambda p: [json.loads(x) for x in p.open(encoding="utf8")] if p.exists() else []
     ten, tw = rd(W / "r10x/home/ledger/forecasts.jsonl"), rd(W / "r12/live/forecasts.jsonl")
     sc = list({r["key"]: r for r in rd(LIVE / "scores13/scores13.jsonl")}.values())
+    for r in sc:                                                                 # 13차 경보: 발행일 당일이 기간에 들어 있으면 일부 관측으로 본다(원장은 고치지 않고 셀 때만)
+        if r["target"].startswith("alarm") and r["status"] == "순수 미래" and r["target_start"] <= r["issued"][:10]:
+            r["status"] = "일부 관측"
     a, b = [r for r in ten if r["issued_at"][:10] == day], [r for r in tw if r["issued_at"][:10] == day]
     good = [r for r in sc if r["state"] == "공식" and r["primary"] and r["status"] == "순수 미래"]
     out = {"day": day, "R10 새 기록": len(a), "R12 새 기록": pd.Series([r["kind"] for r in b], dtype=object).value_counts().to_dict(), "R12 기준일": pd.Series([r["observed_at"] for r in b], dtype=object).value_counts().to_dict(), "오늘 새 채점": sum(r["scored_on"] == day for r in sc), "채점 상태": pd.Series([f"{r['state']}/{r['status']}" for r in sc], dtype=object).value_counts().to_dict(), "성적으로 세는 줄": len(good), "성적의 목표 끝날 가짓수": len({r["target_end"] for r in good})}

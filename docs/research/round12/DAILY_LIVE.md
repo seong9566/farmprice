@@ -25,7 +25,7 @@
 
 ## 성적으로 세는 것
 
-채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `c6a2af5`)를 씁니다. `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
+채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `a9d91fe`)를 씁니다. 13차 원장(`w/r13/live/forecasts.jsonl`, 132줄)도 읽습니다. 13차 경보 가운데 발행일 당일이 기간에 든 것은 원장에 순수 미래로 적혀 있어도 `report`가 일부 관측으로 세고, 경보 성적은 날 기준으로 적습니다. 13차의 새 예측 기록(매월 23일)은 현성님이 승인하기 전에는 넣지 않습니다. `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
 
 `live12.py score`는 더 쓰지 않습니다. 4차의 7일·30일 평균 등을 하루 가격으로 채점했고, 행동과 위험을 채점하지 않았습니다. 그때 적은 `scores.jsonl` 58줄은 지우지 않고 남겨 두었습니다.
 
@@ -38,7 +38,7 @@
 ## 컴퓨터가 새로 만들어졌을 때
 
 1. 파이썬 3.13 가상환경 `/home/user/venv`, `/home/user/pfn`을 `live-daily/env/{venv,pfn}.txt`의 버전으로 만듭니다(farmprice는 이 저장소를 `-e`로). TabPFN 가중치는 처음 돌 때 huggingface.co에서 받습니다.
-2. `git worktree add --detach /home/user/r13wt c6a2af5`
+2. `git worktree add --detach /home/user/r13wt a9d91fe`
 3. `python scripts/research/r12/daily12.py restore`
 
 ## 알려진 한계
