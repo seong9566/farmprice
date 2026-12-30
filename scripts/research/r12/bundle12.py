@@ -88,12 +88,12 @@ def predictions(out: Path) -> None:
     for c in ("now", "base", "A", "path12", "tab12", "liv12", "liv12_plain", "r2", "C11", "mix12", "mix12_nob", "r12"):
         if c in ("A", "r12"):
             z[f"won_{c}"] = np.exp(d[c]).round(1)
-        z[f"ape_{c}"] = (np.abs(np.expm1(d[c] - d.actual)) * 100).round(4)
+        z[f"ape_{c}"] = (np.abs(np.expm1(d[c] - d.actual)) * 100).round(3)
     day = pd.to_datetime(d.date)
     hide = (d["item"] == "pork") & ((day.between("2019-07-01", "2021-10-31")) | d.goal.between("2019-07", "2021-10"))
     z.loc[hide, [c for c in z if c.startswith("won_") or c == "actual_won"]] = np.nan
     z.to_csv(out / "price.csv.gz", index=False)
-    k = pd.concat([pd.read_parquet(OUT / f"risk_{h}_{s}.parquet")[["key", "date", "h", "side", "hit", "p10", "p12", "alarm"]] for h in (7, 14, 30) for s in ("up", "dn")])
+    k = pd.concat([pd.read_parquet(OUT / f"risk_{h}_{s}.parquet").reindex(columns=["key", "date", "h", "side", "hit", "p10", "p12", "alarm", "goal"]).dropna(subset=["hit", "p12"]).query("goal >= '2022-01' and goal <= '2026-11'").drop(columns="goal") for h in (7, 14, 30) for s in ("up", "dn")])
     k.assign(date=pd.to_datetime(k.date).dt.date, hit=k.hit.astype(int), alarm=k.alarm.astype(int), p10=k.p10.round(4), p12=k.p12.round(5)).to_csv(out / "risk.csv.gz", index=False)
     b = pd.read_parquet(OUT / "behav_ship.parquet")
     b = b[pd.to_datetime(b.date) >= "2022-01-01"]
@@ -106,7 +106,13 @@ def predictions(out: Path) -> None:
     for c in ("oper", "pool", "last", "normal", "last_year", "avg4"):
         q[f"ape_{c}"] = (np.abs(np.expm1(a[c] - a.actual)) * 100).round(3)
     q.to_csv(out / "annual_errors.csv.gz", index=False)
-    shutil.copy(OUT / "expand12_pred.parquet", out / "expand12_pred.parquet")
+    e = pd.read_parquet(OUT / "expand12_pred.parquet")
+    e = e[pd.to_datetime(e.date) >= "2022-01-01"]
+    q = e[["key", "date", "target"]].copy()
+    q["actual_won"] = np.exp(e.y).round(0)
+    for c in ("now", "season", "lgb"):
+        q[f"ape_{c}"] = (np.abs(np.expm1(e[c] - e.y)) * 100).round(2)
+    q.assign(date=pd.to_datetime(q.date).dt.date).to_csv(out / "new_series.csv.gz", index=False)
 
 
 def pack(z: Path, base: Path, files: list[Path]) -> None:

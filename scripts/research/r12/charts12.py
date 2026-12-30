@@ -96,7 +96,7 @@ def main() -> None:
         f, a = plt.subplots(figsize=(9.5, 6)); a.barh(y, z.auc_half - .5, left=.5, color=[R if t else B for t in llm], height=.68)
         for i, t in zip(y, z.auc_half):
             a.text(max(t, .5) + .005, i, f"{t:.2f}", va="center", fontsize=9)
-        a.set_yticks(y, z.model); a.axvline(.5, color="#888", lw=1); a.set_xlabel("질문 종류별 AUC의 평균(모두 답한 질문 88~89개). 0.5 = 찍기. 주황은 언어 모델, 파랑은 규칙·머신러닝"); a.set_title("행동 질문에 답한 AI 비교", loc="left"); save(f, out, "08_ai_benchmark")
+        a.set_yticks(y, z.model); a.axvline(.5, color="#888", lw=1); a.set_xlabel("질문 종류별 AUC의 평균(모두 답한 질문 88개). 0.5 = 찍기. 주황은 언어 모델, 파랑은 규칙·머신러닝"); a.set_title("행동 질문에 답한 AI 비교", loc="left"); save(f, out, "08_ai_benchmark")
 
     x = pd.read_csv(OUT / "expand12_score.csv"); x = x[x.kind != "전체"]
     f, ax = plt.subplots(1, 3, figsize=(13, 4.6), sharey=True)
