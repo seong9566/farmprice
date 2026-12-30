@@ -15,7 +15,7 @@ from functools import lru_cache
 import market12 as K
 import numpy as np
 import pandas as pd
-from calib12 import BASE, feats
+from calib12 import BASE
 from common12 import HERE, OUT, W, ape, judge
 
 PARAMS = {k: replace(BASE[k], **v["params"]) for k, v in json.load(open(HERE / "params12.json")).items()} if (HERE / "params12.json").exists() else BASE

@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from common12 import HERE, OUT, RAW, SIX, W, ape
+from common12 import HERE, OUT, RAW, SIX, W
 
 REPO = HERE.parents[2]
 DOCS = REPO / "docs/research"

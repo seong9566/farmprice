@@ -13,14 +13,12 @@ p10  = 10차 확률(7·30일만 있음)     base = 배우는 기간의 발생률
 from __future__ import annotations
 
 import argparse
-import sys
 import warnings
-from pathlib import Path
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from common12 import HEAD, HERE, OUT, W, holm
+from common12 import HEAD, OUT, W, holm
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 
@@ -199,7 +197,7 @@ def score() -> None:
                 for c in ("p12", "tree", "logi", "p10", "season", "base"):
                     if c in g:
                         r |= {f"{c}_{k}": x for k, x in stats(g, c).items()}
-                r["p12_auc20"] = stats(g.assign(**{"hit": g.hit20}), "p12").get("auc")
+                r["p12_auc20"] = stats(g.assign(hit=g.hit20), "p12").get("auc")
                 a = g[g.alarm == 1]
                 r |= {"alarms": len(a), "precision": a.hit.mean() if len(a) else np.nan, "recall": a.hit.sum() / max(1, g.hit.sum()), "false_alarm_rate": (1 - a.hit).sum() / max(1, (g.hit == 0).sum())}
                 ref = "p10" if "p10" in g else "season"

@@ -17,8 +17,10 @@ import common12 as C
 @pytest.fixture(scope="module")
 def K():
     pytest.importorskip("numba")
+    import calib12
     import market12
 
+    market12.BASE = calib12.BASE
     return market12
 
 
@@ -60,7 +62,7 @@ def test_ledger_append_only(tmp_path):
     pytest.importorskip("lightgbm")
     try:
         import live12 as L
-    except Exception as e:  # 앞 차수의 자료를 읽는 모듈이 없을 때
+    except ImportError as e:  # 앞 차수의 자료를 읽는 모듈이 없을 때
         pytest.skip(str(e))
     p = tmp_path / "f.jsonl"
     assert L.append(p, [{"id": "a", "v": 1}, {"id": "b", "v": 2}], "id") == 2

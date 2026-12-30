@@ -60,8 +60,8 @@ def kamis() -> tuple[dict, list]:
 
 
 def meat() -> tuple[dict, list]:
-    from live12_model import GR, wide
     import livestock_r3 as L3
+    from live12_model import GR, wide
 
     out, meta = {}, []
     for i, ko in (("beef", "한우 거세"), ("pork", "돼지 탕박")):

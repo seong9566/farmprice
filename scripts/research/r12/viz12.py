@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 from common12 import HERE, OUT, W
 from marketuse12 import PARAMS, start
-from scenario12 import N, W0, shocks
+from scenario12 import W0, N, shocks
 
 SHOW = ["price", "volume", "ask_unfilled", "bid_unfilled", "retail_unfilled", "consumer_short", "eaten", "retail_price", "import_order", "import_arrive", "farm_stock", "store_stock", "trade_stock", "waste", "expect", "gov_sold", "deal_failed"]
 RUNS = 3

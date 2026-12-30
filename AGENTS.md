@@ -28,7 +28,9 @@
     기준과 가설은 [RESEARCH_PLAN_R10.md](docs/research/round10/RESEARCH_PLAN_R10.md)에 채점 전에 적습니다.
 12. 11차 연구: [docs/research/round11/RESEARCH_STATE.md](docs/research/round11/RESEARCH_STATE.md)에서 시작하고 결과도 round11에 적습니다.
     기준과 가설은 [RESEARCH_PLAN_R11.md](docs/research/round11/RESEARCH_PLAN_R11.md)에 채점 전에 적습니다.
-13. [docs/](docs/)의 기존 시험 기록. 이미 떨어진 시험을 같은 조건으로 되풀이하지 않습니다.
+13. 12차 연구: [docs/research/round12/RESEARCH_STATE.md](docs/research/round12/RESEARCH_STATE.md)에서 시작하고 결과도 round12에 적습니다.
+    기준과 가설은 [RESEARCH_PLAN_R12.md](docs/research/round12/RESEARCH_PLAN_R12.md)에 채점 전에 적습니다.
+14. [docs/](docs/)의 기존 시험 기록. 이미 떨어진 시험을 같은 조건으로 되풀이하지 않습니다.
 
 RESEARCH_MISSION.md에 적힌 수치는 작성 당시의 요약입니다. 코드나 최근 시험 기록과 다르면 코드와 기록을 확인해 RESEARCH_STATE.md에 적습니다.
 

@@ -16,7 +16,7 @@ import re
 
 import numpy as np
 import pandas as pd
-from common12 import HEAD, KO, OUT, RAW, W, judge, view22
+from common12 import HEAD, KO, OUT, RAW, judge, view22
 from scipy.stats import spearmanr
 from sklearn.linear_model import Ridge
 
