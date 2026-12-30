@@ -19,13 +19,32 @@
    python scripts/research/r12/daily12.py save
    ```
 
-4. **보고**. 새 기록 수와 기준일, 새 채점, 성적, 실패한 단계를 알립니다.
+4. **달 기록 확인(매월 24일부터 말일까지)**. `log/month_YYYYMM.json`에 "13차 기록"이 없으면 아래 "매월 23일"의 순서로 적습니다.
+5. **보고**. 새 기록 수와 기준일, 새 채점, 성적, 실패한 단계를 알립니다.
 
 전체 계산은 12~15분입니다. 새 가격이 없는 날은 예측 번호가 같아 새 줄이 생기지 않습니다.
 
+## 매월 23일: 13차 예측 기록
+
+2026-12-31 현성님이 승인했습니다. 한국 시간 매월 23일 오후 1시 17분에 돌고 첫 실행은 2027-01-23입니다. 규칙은 13차 [RESEARCH_STATE.md](https://github.com/seong9566/farmprice/blob/claude/project-thread-1ri41e/docs/research/round13/RESEARCH_STATE.md)의 "매월 기록"을 따릅니다.
+
+1. 그날의 `run`이 끝났는지 봅니다. `month`는 오늘의 12차 기록이 없으면 멈춥니다.
+2. 옛 전문가 표 `w/r7/mon7_pred.parquet`에 새 목표 달을 채웁니다. **이 과정은 13차 스레드가 만들고 있고 아직 없습니다.** 없으면 건너뜁니다. 빈 전문가가 절반을 넘으면 `record13`이 12차 값을 적고 `final`에 "R12(전문가 부족)"이라고 남기며, 보고에서도 그렇게 밝힙니다.
+3. 기록하고 보관합니다.
+
+   ```bash
+   python scripts/research/r12/daily12.py month --limit 60    # 끝 코드 3이면 다시. 모두 약 28분이고 한 단계가 7분까지 걸리므로 뒤에서 돌린다
+   python scripts/research/r12/daily12.py save
+   ```
+
+- Mac이 꺼져 23일에 새 값을 못 받으면 다음 날마다의 실행이 성공한 날 `month`를 돌립니다. 25일까지 안 되면 `month --stale`로 마지막 12차 기록에 맞춰 적고, 자료 날짜를 보고에 밝힙니다. 한 달에 한 번만 적습니다.
+- 2026-12-31에 시험 폴더에서 처음부터 끝까지 돌렸습니다(약 28분). 12월 29일 자료로 낸 여섯 품목의 다음 달 값은 13차가 12월에 적은 것과 0.3% 안에서 같았고, 경보 확률의 차이는 가장 큰 것이 0.017이었습니다(그 뒤에 들어온 가격으로 다시 배웠기 때문으로 봅니다). 시험 결과는 실제 원장에 넣지 않았습니다.
+- 오늘 날짜의 값은 넣지 않습니다. 오전에 받은 당일 경락가는 다 차지 않은 값입니다.
+- 13차 원장과 그날의 전문가 값(`w/r13/live/experts.jsonl`)은 덧붙이기만 하고 해시 사슬로 검사하며, `r13_forecasts.jsonl`, `r13_experts.jsonl`로도 보관합니다.
+
 ## 성적으로 세는 것
 
-채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `a9d91fe`)를 씁니다. 13차 원장(`w/r13/live/forecasts.jsonl`, 132줄)도 읽습니다. 13차 경보 가운데 발행일 당일이 기간에 든 것은 원장에 순수 미래로 적혀 있어도 `report`가 일부 관측으로 세고, 경보 성적은 날 기준으로 적습니다. 13차의 새 예측 기록(매월 23일)은 현성님이 승인하기 전에는 넣지 않습니다. `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
+채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `9d5c5ac`)를 씁니다. 13차 원장(`w/r13/live/forecasts.jsonl`, 132줄)도 읽습니다. 13차 경보 가운데 발행일 당일이 기간에 든 것은 원장에 순수 미래로 적혀 있어도 `report`가 일부 관측으로 세고, 경보 성적은 날 기준으로 적습니다. 13차의 새 예측은 매월 23일에 적습니다(아래). `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
 
 `live12.py score`는 더 쓰지 않습니다. 4차의 7일·30일 평균 등을 하루 가격으로 채점했고, 행동과 위험을 채점하지 않았습니다. 그때 적은 `scores.jsonl` 58줄은 지우지 않고 남겨 두었습니다.
 
@@ -38,7 +57,7 @@
 ## 컴퓨터가 새로 만들어졌을 때
 
 1. 파이썬 3.13 가상환경 `/home/user/venv`, `/home/user/pfn`을 `live-daily/env/{venv,pfn}.txt`의 버전으로 만듭니다(farmprice는 이 저장소를 `-e`로). TabPFN 가중치는 처음 돌 때 huggingface.co에서 받습니다.
-2. `git worktree add --detach /home/user/r13wt a9d91fe`
+2. `git worktree add --detach /home/user/r13wt 9d5c5ac`
 3. `python scripts/research/r12/daily12.py restore`
 
 ## 알려진 한계

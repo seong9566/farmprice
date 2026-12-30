@@ -3,6 +3,7 @@
     python scripts/research/r12/daily12.py setup                          # 처음 한 번: 연구 폴더(W)를 건드리지 않는 실전 전용 폴더를 만든다
     python scripts/research/r12/daily12.py run --input live_input_YYYYMMDD.json   # 하루 전체
     python scripts/research/r12/daily12.py report                          # 오늘 새로 적은 예측·채점 요약(report_<날>.json)
+    python scripts/research/r12/daily12.py month [--stale]                 # 매월 23일: 그날의 run이 끝난 뒤 13차 재료를 새로 만들고 13차 예측을 적는다
     python scripts/research/r12/daily12.py save [--base]                   # 원장과 상태를 프로젝트 파일에 보관(--base는 처음 한 번)
     python scripts/research/r12/daily12.py restore                         # 컴퓨터가 새로 만들어졌을 때 보관본으로 되살림
 
@@ -71,7 +72,7 @@ def setup() -> None:
 
 # ---------------------------------------------------------------- 보관(컴퓨터가 새로 만들어져도 이어서 돌 수 있게)
 SKIP = ("w/raw", "w/r4", "w/r5", "w/r6", "w/r7", "w/r8", "w/r9/before_audit", "w/r9/pred9*", "w/r9/experts9*", "w/r9/frame9*", "w/r11/parity*", "w/r11/pre_audit", "w/r11/audit", "w/r11/newdata", "w/r12/before_fix", "w/r10x/results", "raw/mafra_settlement", "raw/seoul_auction", "raw/at_auction", "raw/kamis_wholesale_all", "raw/isd", "raw/gsod", "raw/agri_weather*", "raw/r1*_newdata", "raw/krei_*", "raw/intl6", "raw/ekape_parts", "raw/livestock_farms", "raw/garak_volume", "raw/market_volume")
-DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "w/r13/live", "scores13", "log", "raw/ekape_auction_recent")
+DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "w/r13/live", "w/r7/mon7_pred.parquet", "w/r7/day7_pred.parquet", "w/r12/main12_final.parquet", "scores13", "log", "raw/ekape_auction_recent")
 
 
 def save(base: bool) -> None:
@@ -89,7 +90,9 @@ def save(base: bool) -> None:
     for old in STORE.glob(f"{name}.tar.gz.*"):
         if int(old.suffix[1:]) >= n:
             old.unlink()
-    for a, n in ((W / "r10x/home/ledger/forecasts.jsonl", "r10_forecasts.jsonl"), (W / "r12/live/forecasts.jsonl", "r12_forecasts.jsonl"), (LIVE / "scores13/scores13.jsonl", "scores13.jsonl")):
+    for a, n in ((W / "r10x/home/ledger/forecasts.jsonl", "r10_forecasts.jsonl"), (W / "r12/live/forecasts.jsonl", "r12_forecasts.jsonl"), (LIVE / "scores13/scores13.jsonl", "scores13.jsonl"), (W / "r13/live/forecasts.jsonl", "r13_forecasts.jsonl"), (W / "r13/live/experts.jsonl", "r13_experts.jsonl")):
+        if not a.exists():
+            continue
         b = STORE / n
         if b.exists() and not a.read_bytes().startswith(b.read_bytes()):
             raise SystemExit(f"{n}: 보관한 원장이 지금 원장의 앞부분이 아니다. 덮어쓰지 않고 멈춘다")
@@ -247,14 +250,19 @@ def run(path: Path, only: list[str] | None, limit: float) -> int:
         "채점(1~12차)": lambda: sh(py, str(SCORER), "score", "--today", str(now.date()), "--out", str(LIVE / "scores13"), **env13),
         "채점 원장 검사": lambda: sh(py, str(SCORER), "verify", "--out", str(LIVE / "scores13"), **env13),
     }
+    return go(parts, log, f, "12차 기록", only, limit)
+
+
+def go(parts: dict, log: dict, f: Path, gate: str, only: list[str] | None = None, limit: float = 0) -> int:
+    """단계를 차례로 돌리고 날마다의 결과 파일에 남긴다. gate(기록) 단계는 앞 단계가 모두 끝났을 때만 한다."""
     ready = lambda n: log["steps"].get(n, {}).get("ok")
-    before = list(parts)[: list(parts).index("12차 기록")]
+    before = list(parts)[: list(parts).index(gate)]
     start, code = time.time(), 0
     for n, fn in parts.items():
-        if (only and n not in only) or (ready(n) and not n.startswith(("채점", "12차 원장"))):  # 끊겼다가 다시 돌리면 끝난 단계는 건너뛴다
+        if (only and n not in only) or (ready(n) and not n.startswith(("채점", "12차 원장", "13차 원장"))):  # 끊겼다가 다시 돌리면 끝난 단계는 건너뛴다
             continue
         t = time.time()
-        if n == "12차 기록" and not all(map(ready, before)):
+        if n == gate and not all(map(ready, before)):
             log["steps"][n], code = {"ok": False, "skipped": f"끝나지 않은 앞 단계: {[x for x in before if not ready(x)]}"}, 2
             print(n, log["steps"][n], flush=True)
             continue
@@ -269,6 +277,88 @@ def run(path: Path, only: list[str] | None, limit: float) -> int:
         print(n, log["steps"][n], flush=True)
         f.write_text(json.dumps(log, ensure_ascii=False, indent=1, default=str), encoding="utf8")
     return code
+
+
+def chain(p: Path) -> str:
+    """덧붙인 원장의 해시 사슬 검사(13차 원장과 전문가 값)."""
+    sys.path.insert(0, str(HERE))
+    os.environ["FARMPRICE_W"], os.environ["FARMPRICE_RAW"] = str(W), str(RAW)
+    import live12
+
+    rows = live12.read(p)
+    live12.check(rows)
+    return f"{p.name} {len(rows)}줄 정상"
+
+
+def base13() -> None:
+    """base13을 그대로 부르되 오늘 날짜의 값은 뺀다. 오전에 받은 오늘 경락가는 아직 다 차지 않은 값이고, 10차·12차도 당일 값을 쓰지 않는다."""
+    sys.path.insert(0, str(SCORER.parent))
+    import base13 as B
+    import pandas as pd
+
+    today, All = pd.Timestamp(datetime.now(KST).date()), B.Truth
+
+    def cut() -> object:
+        t = All(asof=today - pd.Timedelta(days=1))
+        t.__dict__["kamis"] = t.kamis[t.kamis.date < today].reset_index(drop=True)
+        return t
+
+    B.Truth = cut
+    B.main()
+
+
+def own7() -> None:
+    """13차 기록이 읽는 앞 회차 표를 실전 폴더에 따로 둔다. 그래야 save에 담긴다."""
+    if (W / "r7").is_symlink():                                                  # 7차 표는 달마다 새 줄이 생기므로 연구 폴더의 것을 고치지 않게 따로 둔다
+        src = (W / "r7").resolve()
+        (W / "r7").unlink()
+        (W / "r7").mkdir()
+        for p in src.iterdir():
+            shutil.copy(p, W / "r7" / p.name) if p.name in ("mon7_pred.parquet", "day7_pred.parquet") else link(p, W / "r7" / p.name)
+    if not (W / "r12/main12_final.parquet").exists():
+        shutil.copy(SRC_W / "r12/main12_final.parquet", W / "r12/main12_final.parquet")
+
+
+def month(limit: float, stale: bool) -> int:
+    """매월 23일의 13차 기록. 순서와 규칙은 13차 RESEARCH_STATE의 '매월 기록'을 따른다. 코드와 얼린 설정은 13차 것을 부르기만 한다."""
+    now = datetime.now(KST)
+    r13, py = SCORER.parent, sys.executable
+    f = LIVE / "log" / f"month_{now:%Y%m}.json"
+    log = json.loads(f.read_text(encoding="utf8")) if f.exists() else {"run_at": now.isoformat(timespec="seconds"), "steps": {}}
+    if log["steps"].get("13차 기록", {}).get("ok"):
+        print("이번 달은 이미 적었다", f)
+        return 0
+    if not stale:                                                                # 12차 값이 오늘 자료로 적힌 뒤에만 한다
+        d = LIVE / "log" / f"day_live_input_{now:%Y%m%d}.json"
+        if not d.exists() or not json.loads(d.read_text(encoding="utf8"))["steps"].get("12차 기록", {}).get("ok"):
+            raise SystemExit("오늘의 12차 기록이 끝나지 않았다. run을 먼저 끝낸다")
+    own7()
+    env = {"FARMPRICE_HOME": str(W / "r10x/home"), "FARMPRICE_R12_LEDGER": str(W / "r12/live/forecasts.jsonl"), "FARMPRICE_R13_SCORES": str(LIVE / "scores13/scores13.jsonl"), "OMP_NUM_THREADS": "4"}
+    do = lambda n, *a, **e: sh(py, str(r13 / f"{n}.py"), *a, **{**env, **e})
+
+    def base() -> str:
+        made = [W / "r13/series13.parquet", W / "r13/frame13.parquet"]
+        for p in made:
+            p.unlink(missing_ok=True)
+        try:
+            return sh(py, __file__, "_base", **env)
+        except RuntimeError as e:                                                # 표를 다 만든 뒤 11차 표와 견주는 줄은 보관본에 그 표가 없으면 멈춘다. 만드는 일과는 상관없다
+            if "parity_live" in str(e) and all(p.exists() for p in made):
+                return "표는 만듦. 11차 표와의 견줌은 건너뜀"
+            raise
+
+    parts = {
+        "바탕 표(base13)": base,
+        "릿지(learn13)": lambda: do("learn13", "ridge", "--t", "m1"),
+        "나무(learn13)": lambda: do("learn13", "tree", "--t", "m1"),
+        "시장 기억(memory13)": lambda: do("memory13", "--t", "m1") + do("memory13", "--t", "m1", "--keys", "apple_rep", "pear_rep", "--tag", "_rep"),
+        **{f"경보 {h}일(spike13)": lambda h=h: do("spike13", "fit", "--h", h) for h in ("7", "14", "30")},
+        "13차 기록": lambda: do("record13", "--issued", datetime.now(KST).isoformat(timespec="seconds")),
+        "13차 원장 검사": lambda: [chain(W / "r13/live" / n) for n in ("forecasts.jsonl", "experts.jsonl")],
+        "채점(1~13차)": lambda: sh(py, str(SCORER), "score", "--today", str(now.date()), "--out", str(LIVE / "scores13"), **env),
+        "채점 원장 검사": lambda: sh(py, str(SCORER), "verify", "--out", str(LIVE / "scores13"), **env),
+    }
+    return go(parts, log, f, "13차 기록", None, limit)
 
 
 def report(day: str | None) -> dict:
@@ -295,12 +385,13 @@ def report(day: str | None) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("setup", "run", "report", "save", "restore", "_engine", "_tables", "_risk"))
+    ap.add_argument("cmd", choices=("setup", "run", "month", "report", "save", "restore", "_engine", "_tables", "_risk", "_base"))
     ap.add_argument("--input", type=Path)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--limit", type=float, default=0, help="이 초를 넘기면 다음 단계를 시작하지 않고 끝 코드 3으로 멈춘다")
     ap.add_argument("--day")
     ap.add_argument("--base", action="store_true")
+    ap.add_argument("--stale", action="store_true", help="오늘의 run이 없어도 마지막 12차 기록으로 적는다")
     ap.add_argument("--h")
     ap.add_argument("--side")
     a = ap.parse_args()
@@ -308,12 +399,16 @@ if __name__ == "__main__":
         setup()
     elif a.cmd == "run":
         raise SystemExit(run(a.input, a.only, a.limit))
+    elif a.cmd == "month":
+        raise SystemExit(month(a.limit, a.stale))
     elif a.cmd == "save":
         save(a.base)
     elif a.cmd == "restore":
         restore()
     elif a.cmd == "report":
         report(a.day)
+    elif a.cmd == "_base":
+        base13()
     elif a.cmd == "_risk":
         risk(a.h, a.side)
     else:

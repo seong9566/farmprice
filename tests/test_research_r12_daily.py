@@ -22,3 +22,21 @@ def test_ingest(tmp_path, monkeypatch):
     assert all(v["new_rows"] == 0 for v in D.ingest(d).values())
     assert len((tmp_path / "ekape_auction_recent/beef/live.jsonl").read_text().splitlines()) == 1
     assert all(json.loads(x) for x in (tmp_path / "ekape_auction_recent/pork/live.jsonl").open())
+
+
+def test_go_gate_and_resume(tmp_path):
+    """앞 단계가 실패하면 기록 단계를 건너뛰고, 다시 돌리면 끝난 단계는 되풀이하지 않는다."""
+    calls, broken = [], [True]
+
+    def second():
+        calls.append("b")
+        if broken[0]:
+            raise ValueError("멈춤")
+
+    parts = {"a": lambda: calls.append("a"), "b": second, "기록": lambda: calls.append("기록")}
+    log, f = {"steps": {}}, tmp_path / "log.json"
+    assert D.go(parts, log, f, "기록") == 2
+    assert calls == ["a", "b"] and "skipped" in log["steps"]["기록"]
+    broken[0] = False
+    assert D.go(parts, log, f, "기록") == 0
+    assert calls == ["a", "b", "b", "기록"]
