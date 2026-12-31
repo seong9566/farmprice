@@ -56,12 +56,12 @@ export function AccountPanel() {
       <Card className="flex flex-col items-start gap-3">
         <CardTitle>회원 탈퇴</CardTitle>
         <CardDescription>
-          계정과 저장한 농장·가게 정보를 바로 지워요. 지운 정보는 되돌릴 수 없어요. 이 브라우저에 담아 둔 계산 결과도
+          계정과 저장한 농장·가게 정보를 바로 지워요. 지운 정보는 되돌릴 수 없어요. 이 브라우저에 저장한 계산 결과도
           함께 지워요.
         </CardDescription>
         {asking ? (
           <div className="flex items-center gap-2">
-            <Button className="bg-loss hover:bg-loss/90" disabled={busy} onClick={remove}>
+            <Button variant="danger" disabled={busy} onClick={remove}>
               {busy ? "지우는 중이에요" : "모두 지우고 탈퇴"}
             </Button>
             <Button variant="outline" disabled={busy} onClick={() => setAsking(false)}>

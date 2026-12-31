@@ -1,10 +1,11 @@
 import { clamp, cleanNumber, fmt, man, num, sign, won } from "../format";
-import { latestOf, monthOf, yearOf, type CropItem, type FuturePoint, type Market, type Range } from "../types";
+import { monthOf, yearOf, type CropItem, type FuturePoint, type Market, type Range } from "../types";
 import type { CalcView, FieldView } from "./view";
 
 /** 양파·마늘 계산기에 적힌 글자. sel은 고른 판매 달(null이면 처음 값) */
 export type CropInput = {
-  mode: "grow" | "stored";
+  /** 키우는 중, 보관 중, 밭떼기 제안을 받음 */
+  mode: "grow" | "stored" | "offer";
   area: string;
   seed: string;
   unit: "plant" | "seed";
@@ -79,6 +80,8 @@ const SEED_PER_10A = {
 export type MonthRow = {
   key: number;
   name: string;
+  /** 견주는 기준일 뿐 고를 수 없는 줄 */
+  fixed?: boolean;
   on: boolean;
   value: string;
   diff: string;
@@ -87,7 +90,19 @@ export type MonthRow = {
   /** 막대 길이 0~100 */
   width: number;
 };
-export type CropView = { view: CalcView; months: { title: string; note: string; rows: MonthRow[] } | null };
+export type MonthList = { title: string; note: string; rows: MonthRow[] };
+export type CropView = { view: CalcView; months: MonthList | null };
+
+/** 계산기 맨 위에서 고르는 상황. 수확할 달의 예측이 없으면 보관 중인 것만 계산한다. */
+export function cropModes(mode: CropInput["mode"], canGrow: boolean) {
+  const list: [CropInput["mode"], string][] = [
+    ...((canGrow ? [["grow", "심어서 키우는 중"]] : []) as [CropInput["mode"], string][]),
+    ["stored", "수확해서 보관 중"],
+    ...((canGrow ? [["offer", "밭떼기 제안을 받음"]] : []) as [CropInput["mode"], string][]),
+  ];
+  return list.map(([id, t]) => ({ id: id as string, t, on: id === mode }));
+}
+export const CROP_QUESTION = "지금 어떤 상황이세요?";
 
 type Step = { n: number; key: number; name: string; price: Range };
 
@@ -122,15 +137,15 @@ function storedSteps(future: FuturePoint[], now: number): Step[] {
 export function cropView(item: CropItem, market: Market, input: CropInput): CropView {
   const onion = item === "onion";
   const facts = FACTS[item];
-  const latest = latestOf(market);
-  const now = latest.wholesale;
+  // 지금 값은 지난달 평균이 아니라 이번 달 값이다.
+  const now = market.future[0].wholesale.mid;
   const harvestYear = yearOf((market.future.findLast((p) => p.season !== "next") ?? market.future[0]).month);
   const harvests = facts.harvestMonths.flatMap((m) => {
     const point = market.future.find((p) => yearOf(p.month) === harvestYear && monthOf(p.month) === m);
     return point ? [{ m, point }] : [];
   });
   // 올해 수확이 끝나면 다음 해 예측이 나올 때까지 보관 중인 것만 계산한다.
-  const grow = input.mode === "grow" && harvests.length > 0;
+  const grow = input.mode !== "stored" && harvests.length > 0;
   const harvest = harvests.find(({ m }) => String(m) === input.harvest) ?? harvests[harvests.length - 1];
 
   // 심은 양과 수확량
@@ -146,6 +161,8 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
 
   // 파는 달마다 받는 돈. 받는 값은 도매가가 움직이는 비율만큼 움직인다고 본다.
   const mine = num(input.price);
+  /** 받는 값을 몰라 도매가 그대로 계산하는 때 */
+  const bare = onion && !mine;
   const ratio = mine ? mine / now : 1;
   const needPrice = !onion && !mine;
   const { steps, early } =
@@ -180,8 +197,9 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
   let head: string;
   if (needPrice) head = "요즘 받는 값을 적어 주세요";
   else if (!quantity) head = grow ? "땅 넓이를 적어 주세요" : "보관 중인 양을 적어 주세요";
-  else if (grow) head = `${isBase ? baseName : `${current.name}에`} 팔면 ${man(current.net)} 예상이에요`;
-  else if (isBase) head = `지금 팔면 ${man(base.net)} 받아요`;
+  else if (grow)
+    head = `${isBase ? baseName : `${current.name}에`} 팔면 ${bare ? "도매가로 쳐서 " : ""}${man(current.net)} 예상이에요`;
+  else if (isBase) head = bare ? `지금 팔면 도매가로 쳐서 ${man(base.net)}이에요` : `지금 팔면 ${man(base.net)} 받아요`;
   else head = `${current.name}에 kg당 ${won(breakEven(current))} 넘어야 이득이에요`;
 
   // 입력칸
@@ -190,9 +208,9 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     label: onion ? "요즘 내가 받는 값" : "요즘 내가 받는 통마늘 값",
     unit: "원/kg",
     value: input.price,
-    placeholder: onion ? fmt(now) : undefined,
+    placeholder: onion ? "비우면 도매가" : undefined,
     hint: onion
-      ? "비워 두면 도매가로 계산해요. 실제로 받는 값은 더 낮을 수 있어요."
+      ? "도매가는 중도매인이 파는 값이라, 농가가 받는 값은 더 낮을 수 있어요. 받는 값을 적으면 더 정확해요."
       : "처음 값은 2026년산이 창고에 들어간 평균 값이에요.",
     wide: true,
   };
@@ -236,10 +254,10 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
   const stepText = (c: (typeof all)[number]) =>
     c === base ? (grow ? `${c.name} (바로)` : "지금") : `${c.name} (${c.n}개월 보관)`;
   const fields: FieldView[] = [
+    priceField,
     ...(grow
       ? growFields
       : [{ key: "qty", label: "보관 중인 양", unit: "kg", value: input.qty, wide: true } satisfies FieldView]),
-    priceField,
     {
       key: "sel",
       label: "언제 팔까",
@@ -310,19 +328,16 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     ? ""
     : `${grow ? `${base.key}월 값은 그대로이고 ${current.name} 값만 ` : "값이 "}낮게 나오면 ${sign(current.low - base.net)}, 높게 나오면 ${sign(current.high - base.net)}이에요.`;
   const adviceNote = grow
-    ? "수확 전 미리 보기라 언제 팔지는 권하지 않아요."
+    ? "수확 전 미리 보기라 언제 팔지는 권하지 않아요. 수확한 뒤 그때 가격으로 다시 계산해 보세요."
     : market.future[0].season === "old"
       ? `${all[all.length - 1].name}까지는 어느 달에 오를지 예측하기 어려워 판매 시점을 권하지 않아요.`
       : "언제 팔지는 아직 권하지 않아요.";
   const ready = !needPrice && quantity > 0;
 
   const view: CalcView = {
-    title: "출하 · 보관 수익 계산기",
-    question: "지금 어떤 상황이세요?",
-    choices: [
-      ...(harvests.length ? [{ id: "grow", t: "심어서 키우는 중", on: grow }] : []),
-      { id: "stored", t: "수확해서 보관 중", on: !grow },
-    ],
+    title: "출하와 보관 수익 계산기",
+    question: CROP_QUESTION,
+    choices: cropModes(grow ? "grow" : "stored", harvests.length > 0),
     choiceName: grow ? "심어서 키우는 중" : "수확해서 보관 중",
     label: quantity
       ? `${grow ? "예상 수확량" : "보관 중인 양"} ${fmt(quantity)}kg 기준${grow ? ", 수확 전 미리 보기" : ""}${noCost ? ", 창고비 미포함" : ""}`
@@ -334,10 +349,6 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
     ready,
     example,
     range: grow && ready ? `값이 낮으면 ${man(current.low)}, 높으면 ${man(current.high)}이에요.` : undefined,
-    caution:
-      onion && ready && !mine
-        ? "도매가로 계산해서 실제보다 많을 수 있어요. 아래에 내가 받는 값을 적으면 더 맞아요."
-        : undefined,
     rows: isBase
       ? [
           ["kg당 가격", won(base.unitPrice)],
@@ -350,9 +361,12 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
           ["이 값을 넘어야 이득", `${won(breakEven(current))}/kg`],
         ],
     last: {
-      name: isBase ? `${baseName} 팔아 받는 돈` : `${current.name}에 팔면 (${sign(diff)})`,
+      name: isBase
+        ? `${baseName} ${bare ? "도매가로 친 금액" : "팔아 받는 돈"}`
+        : `${current.name}에 팔면 (${sign(diff)})`,
       value: man(current.net),
       negative: diff < 0,
+      sub: "운임, 수수료, 포장비를 빼기 전 금액이에요",
     },
     note: [
       spreadNote,
@@ -370,7 +384,7 @@ export function cropView(item: CropItem, market: Market, input: CropInput): Crop
   return {
     view,
     months: {
-      title: grow ? "파는 달마다 예상 금액 (미리 보기)" : "보관이 이득이 되는 kg당 가격",
+      title: grow ? `파는 달마다 ${bare ? "도매가로 친" : "예상"} 금액 (미리 보기)` : "보관이 이득이 되는 kg당 가격",
       note: grow
         ? "창고비와 줄어드는 양을 뺀 금액이에요. 맨 오른쪽은 값이 낮거나 높을 때의 폭이에요. 달을 누르면 계산기가 바뀌어요."
         : "그 달의 실제 값이 이보다 비싸면 보관한 쪽이 이득이에요.",
@@ -408,7 +422,7 @@ export function editCrop(input: CropInput, key: string, text: string): CropInput
   if ((NUMBER_KEYS as readonly string[]).includes(key)) return { ...input, [key]: cleanNumber(text) };
   switch (key) {
     case "mode":
-      return text === "grow" || text === "stored" ? { ...input, mode: text, sel: null } : input;
+      return text === "grow" || text === "stored" || text === "offer" ? { ...input, mode: text, sel: null } : input;
     case "harvest":
       return { ...input, harvest: text, sel: null };
     case "unit":

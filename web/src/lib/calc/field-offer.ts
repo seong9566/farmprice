@@ -1,7 +1,7 @@
 import { fmt, man, num, won } from "../format";
-import { latestOf, monthOf, yearOf, type CropItem, type Market } from "../types";
-import { FACTS, PYEONG_PER_10A, type CropInput } from "./crop";
-import type { FieldView } from "./view";
+import { monthOf, yearOf, type CropItem, type Market } from "../types";
+import { CROP_QUESTION, cropModes, FACTS, PYEONG_PER_10A, type CropInput } from "./crop";
+import type { CalcView, FieldView } from "./view";
 
 export type OfferView = {
   label: string;
@@ -29,7 +29,7 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
   const cost = num(input.offerCost);
   const mine = num(input.price);
   // 받는 값은 도매가가 움직이는 비율만큼 움직인다고 본다(수익 계산기와 같다).
-  const ratio = mine ? mine / latestOf(market).wholesale : 1;
+  const ratio = mine ? mine / market.future[0].wholesale.mid : 1;
   const price = {
     mid: harvest.wholesale.mid * ratio,
     lo: harvest.wholesale.lo * ratio,
@@ -91,7 +91,7 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
   const total = offer * area;
   const offerPerKg = total / quantity;
   const rows: OfferView["rows"] = [
-    ["밭떼기로 받는 돈", `${man(total)} (kg당 ${won(offerPerKg)})`],
+    ["밭떼기로 받는 돈", man(total)],
     [`${month} 예상 ${mine ? "받는 값" : "도매가"}`, `kg당 ${won(price.mid)} (${fmt(price.lo)}~${won(price.hi)})`],
   ];
   const label = `부른 값은 kg당 ${won(offerPerKg)}이에요`;
@@ -126,4 +126,27 @@ export function offerView(item: CropItem, market: Market, input: CropInput): Off
     ["값이 낮거나 높을 때", `${man(net(price.lo))} ~ ${man(net(price.hi))}`],
   );
   return { label, head, fields, rows, note };
+}
+
+/** 계산기 카드에 그리는 모양. 견줄 수확 달이 없으면 null */
+export function offerCalc(item: CropItem, market: Market, input: CropInput): CalcView | null {
+  const offer = offerView(item, market, input);
+  if (!offer) return null;
+  const [received, ...rows] = offer.rows;
+  const byWholesale = item === "onion" && !num(input.price);
+  return {
+    title: "밭떼기로 부른 값, 괜찮을까?",
+    question: CROP_QUESTION,
+    choices: cropModes("offer", true),
+    choiceName: "밭떼기 제안을 받음",
+    label: offer.label,
+    head: received && byWholesale ? `도매가로 치면, ${offer.head}` : offer.head,
+    fields: offer.fields,
+    moreFields: [],
+    moreLabel: "",
+    ready: Boolean(received),
+    rows,
+    last: { name: received?.[0] ?? "", value: received?.[1] ?? "", negative: false },
+    note: offer.note,
+  };
 }

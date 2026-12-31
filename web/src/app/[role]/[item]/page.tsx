@@ -4,7 +4,7 @@ import { FruitScreen } from "@/components/fruit-screen";
 import { PriceScreen } from "@/components/price-screen";
 import { INFO } from "@/lib/content";
 import { FRUIT_NAME, FRUITS, isFruit, type Fruit } from "@/lib/fruit";
-import { getFruitMarket, getMarkets } from "@/lib/market";
+import { getFruitMarket, getMarkets, getSummaries } from "@/lib/market";
 import { AI } from "@/lib/site";
 import { itemsFor, type Item, type Role } from "@/lib/types";
 
@@ -34,6 +34,6 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function Page({ params }: Params) {
   const { role, item } = await parse(params);
-  if (isFruit(item)) return <FruitScreen market={getFruitMarket(item)} />;
-  return <PriceScreen item={item} role={role} markets={getMarkets()} ai={AI.enabled} />;
+  if (isFruit(item)) return <FruitScreen market={getFruitMarket(item)} summaries={getSummaries()} />;
+  return <PriceScreen item={item} role={role} markets={getMarkets()} summaries={getSummaries()} ai={AI.enabled} />;
 }

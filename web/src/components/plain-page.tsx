@@ -5,7 +5,7 @@ export function PlainPage({ title, children }: { title: string; children: React.
   return (
     <div className="min-h-screen">
       <header className="flex h-[74px] items-center border-b px-4 sm:px-8">
-        <div className="mx-auto w-full max-w-[1280px]">
+        <div className="mx-auto w-full max-w-[1376px]">
           <Link href="/" className="text-2xl leading-7 font-bold tracking-[-0.6px] text-brand">
             팜프라이스
           </Link>

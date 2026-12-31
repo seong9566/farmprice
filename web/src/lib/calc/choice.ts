@@ -1,3 +1,5 @@
+import type { MonthList } from "./crop";
+
 /** 계산기에 적힌 글자 그대로. 칸 이름(k)으로 찾는다. */
 export type RawInput = Record<string, string>;
 
@@ -20,6 +22,8 @@ export type Outcome = {
   rows: [name: string, value: string][];
   last: [name: string, value: string];
   note: string;
+  /** 고를 수 있는 때를 모두 견준 목록. key가 0이면 지금이다. */
+  months?: MonthList;
 };
 
 export type Choice = {

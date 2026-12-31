@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>팜프라이스 14차 예측 분석</title><style>/*CSS*/</style></head>
+<body><main>
+<h1>AI 가격 예측 분석</h1>
+<p class="sub">매월 23일 오전 9시까지의 자료로 낸 다음 달 평균 가격 예측과 실제 값입니다. 2026년 11월까지는 모두 과거 자료로 한 시험(백테스트)이고, 실전 기록은 아래에 따로 있습니다. 투자·매입 조언이 아닙니다.</p>
+<div class="bar"><label>품목 <select id="it"></select></label><label>목표 달 <select id="mo"></select></label><button id="pv">◀ 앞 달</button><button id="nx">다음 달 ▶</button></div>
+<div class="tiles" id="tl"></div>
+<div class="grid">
+<section class="card wide"><h2 id="t1"></h2><div class="legend" id="l1"></div><div class="chart" id="c1"></div><p class="sub" id="n1"></p></section>
+<section class="card"><h2 id="t2"></h2><p class="sub">그 달에 실제로 쓰인 전문가 모델들입니다. "제외"는 예상 오차가 큰 절반을 뺐을 때 빠지는 모델입니다. 이 방법은 시험에서 오차를 1% 남짓만 줄여 채택하지 않았습니다.</p><div class="scroll"><table id="ex"></table></div></section>
+<section class="card"><h2>지금과 닮은 과거 시장</h2><div class="scroll left"><table id="nr"></table></div><p class="sub">한국과 해외에서 최근 움직임이 가장 닮은 세 때와 그 뒤 한 달의 값 변화입니다. 닮은 과거를 예측에 직접 더하는 방법은 도움이 되지 않았습니다.</p><h2 style="margin-top:14px">이 달의 오르내림 확률</h2><div id="pb"></div></section>
+<section class="card"><h2>같은 달을 앞에서부터 다시 예측하면</h2><div class="legend" id="l2"></div><div class="chart" id="c2"></div><p class="sub">12달 전부터 한 달 전까지, 달마다 새 자료로 다시 낸 장기 모델의 예측입니다.</p></section>
+<section class="card"><h2>1차부터 14차까지 다음 달 오차</h2><div id="rd"></div><p class="sub" id="rn"></p></section>
+<section class="card wide"><h2>30일 뒤 하루 가격: 예측 범위와 실제</h2><div class="legend" id="l3"></div><div class="chart" id="c3"></div><p class="sub" id="n3"></p></section>
+<section class="card wide"><h2 id="t4"></h2><div class="legend" id="l4"></div><div class="chart" id="c4"></div><p class="sub" id="n4"></p></section>
+<section class="card"><h2>경보가 울렸을 때 실제로 일어난 몫</h2><div class="scroll"><table id="al"></table></div><p class="sub">품목별 문턱, 30일 안, 63개 가격. 같은 횟수만큼 울리는 단순 규칙과 견줬습니다. "남은 폭"은 문턱까지 얼마 남았는지만 보는 규칙입니다.</p></section>
+<section class="card"><h2>하루 잡음을 걷어 내면</h2><div class="scroll"><table id="ns"></table></div><p class="sub">한우와 돼지는 하루 경락가의 흔들림이 문턱(5%)과 비슷해, 아무 날에나 울려도 잘 맞는 것처럼 보입니다. 7일 평균 가격으로 사건을 다시 세면 아무 날과 차이가 거의 없습니다. 채점 뒤에 한 확인입니다.</p></section>
+<section class="card"><h2>경보 단계마다 실제로 일어난 몫 (30일)</h2><div class="scroll"><table id="st"></table></div></section>
+<section class="card"><h2>80% 범위가 실제를 담은 몫</h2><div class="scroll"><table id="cv"></table></div><p class="sub">75~85%면 목표 안입니다. 한우 3·6개월은 아직 못 미칩니다.</p></section>
+<section class="card"><h2>한국의 사건과 가격</h2><ul class="evs" id="ev"></ul></section>
+<section class="card"><h2>실전 예측과 백테스트</h2><div class="scroll"><table id="lv"></table></div><p class="sub" id="ln"></p></section>
+<section class="card wide"><h2>모든 목표의 성적</h2><div class="scroll"><table id="sc"></table></div></section>
+</div></main>
+<script>/*LIB*/
+const D=/*DATA*/null,S1="var(--s1)",S2="var(--s2)",S3="var(--s3)",G="var(--gray)",TN={D1:"1일 뒤",D3:"3일 뒤",D7:"7일 뒤",D14:"14일 뒤",D30:"30일 뒤",A7:"7일 평균",A30:"30일 평균",NM:"다음 달",M3:"3개월 뒤 달",M6:"6개월 뒤 달"},CN={onion:"onion",clove:"garlic",apple:"apple",pear:"pear",beef:"beef",pork:"pork"},PN={onion:"양파",garlic:"마늘",clove:"깐마늘",bulb_daeseo:"통마늘(대서)",apple:"사과",apple_rep:"사과",pear:"배",pear_rep:"배",beef:"소고기",pork:"돼지고기"};
+const err=(p,a)=>p==null||a==null?null:Math.abs(p/a-1)*100,avg=v=>{v=v.filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b)/v.length:null};
+const LN={IN:"인도",MX:"멕시코",LK:"스리랑카",US:"미국",KR:"한국",ES:"스페인",IT:"이탈리아",FR:"프랑스",NL:"네덜란드",PL:"폴란드",RO:"루마니아",BE:"벨기에",PT:"포르투갈",EL:"그리스",DE:"독일",HU:"헝가리",AT:"오스트리아",BG:"불가리아",CZ:"체코",HR:"크로아티아",DK:"덴마크",IE:"아일랜드",CY:"키프로스",SI:"슬로베니아",SK:"슬로바키아",LT:"리투아니아",LV:"라트비아"};
+let R;const cur=()=>R[+$("mo").value];
+function item(){const i=$("it").value,was=R&&$("mo").value!==""?cur().월:"2024-09";R=D.달[i];let k=R.findIndex(r=>r.월===was);if(k<0)k=R.length-1;opts("mo",R.map((r,j)=>[j,r.월]),k);$("mo").value=k;
+const v=R.filter(r=>r.월>="2022-01"),e=c=>avg(v.map(r=>err(r[c],r.실제))),m=D.성적.find(z=>z.item===i&&z.target==="NM");
+tiles("tl",[["14차가 고른 모델",m["고른 것"],m.판정==="12차 유지"?"12차를 그대로 씀":"판정 "+m.판정],["다음 달 오차 (14차)",pct(m.r14,2),`12차 ${pct(m.r12,2)}, 13차 ${pct(m.r13,2)}`],["오르내림 방향을 맞힌 몫",pct(m.방향,0),"2022년부터, 목표 75%"],["80% 범위가 담은 몫",pct(D.포함.find(z=>z.item===i&&z.target==="NM")["포함 80%"],0),"목표 75~85%"]]);
+const r=D.차수[i];bars("rd",Object.entries(r).filter(z=>z[0]!=="n").map(z=>[z[0],z[1],z[0]==="14차"?S1:"var(--mute)"]),v=>v.toFixed(2)+"%");$("rn").textContent=`모든 차수의 값이 있는 같은 ${r.n}개 달만 골라 견줬습니다. 그래서 위 칸의 오차와 조금 다를 수 있습니다. 다음 달 모델이 없던 차수는 뺐습니다.`;
+const q=D.날[i];legend("l3",[["실제","var(--ink)"],["14차 예측",S1],["80% 범위","var(--band2)","box"]]);chart("c3",[{n:"80% 범위",area:1,p:q.날.map((d,j)=>[day(d),q.lo[j],q.hi[j]])},{n:"14차 예측",c:S1,p:q.날.map((d,j)=>[day(d),q["14차"][j]])},{n:"실제",c:"var(--ink)",w:1.6,p:q.날.map((d,j)=>[day(d),q.실제[j]])}],{fy:v=>Math.round(v).toLocaleString("ko-KR"),fx:v=>iso(v),ft:won,label:"30일 뒤 예측과 실제"});
+const inb=q.날.map((d,j)=>q.lo[j]==null||q.실제[j]==null?null:q.실제[j]>=q.lo[j]&&q.실제[j]<=q.hi[j]?100:0);$("n3").textContent=`화면에 놓은 날 가운데 실제 값이 범위 안에 든 몫은 ${pct(avg(inb),0)}입니다.`;
+const k2=D.위험[i],al=k2.경보;$("t4").textContent=`30일 안에 새로 ${k2.문턱}% 넘게 오르거나 내릴 확률과 경보`;legend("l4",[["오를 확률",S1],["내릴 확률",S2,"dash"],["맞은 경보","var(--good)","box"],["틀린 경보","var(--bad)","box"]]);
+const mk=(d,h)=>al.filter(a=>a[1]===d&&a[2]===h).map(a=>[day(a[0]),d>0?1.04:-.04,(d>0?"오름":"내림")+(h?`, ${a[3]}일 뒤 일어남`:", 일어나지 않음")]);
+chart("c4",[{n:"오를 확률",c:S1,p:k2.날.map((d,j)=>[day(d),k2.오름[j]])},{n:"내릴 확률",c:S2,dash:1,p:k2.날.map((d,j)=>[day(d),k2.내림[j]])},{n:"맞은 경보",c:"var(--good)",only:1,p:[...mk(1,1),...mk(-1,1)].sort((a,b)=>a[0]-b[0])},{n:"틀린 경보",c:"var(--bad)",only:1,hollow:1,p:[...mk(1,0),...mk(-1,0)].sort((a,b)=>a[0]-b[0])}],{h:260,L:48,zero:1,fy:v=>Math.round(v*100)+"%",fx:v=>iso(v),ft:v=>v>1||v<0?"":Math.round(v*100)+"%",label:"급등락 확률"});
+$("n4").textContent=`위쪽 점은 오름 경보, 아래쪽 점은 내림 경보입니다. 한 번 울리면 일이 나거나 30일이 지날 때까지 다시 울리지 않습니다. 2022년부터 ${al.length}번 울려 ${al.filter(a=>a[2]).length}번 맞았습니다.`+(i==="beef"||i==="pork"?" 다만 이 품목은 하루 잡음 때문에 부풀려진 숫자입니다(아래 표).":"");
+table("ns",["기간","가격","방향","사건","맞은 몫","아무 날이나"],D.잡음.filter(z=>z.item===i&&z.h!==14).map(z=>[z.h+"일",z.가격,z.방향,z.사건,pct(z["맞은 몫(%)"],0),pct(z["아무 날이나 울렸을 때(%)"],0)]));
+table("cv",["목표","50%","80%","95%","80% 폭","13차 80%"],D.포함.filter(z=>z.item===i).map(z=>[TN[z.target],pct(z["포함 50%"],0),pct(z["포함 80%"],0),pct(z["포함 95%"],0),pct(z["폭 80%"],0),pct(z["13차 포함 80%"],0)]));
+const es=D.사건.filter(z=>z.코드.includes(CN[i])||z.코드.includes("all")).sort((a,b)=>b.공개.localeCompare(a.공개));$("ev").replaceChildren(...(es.length?es:[{공개:"",종류:"확인한 사건이 없습니다.",설명:"",반응3:{},믿음:""}]).map(z=>{const li=h("li"),r3=z.반응3[CN[i]];li.append(h("b",null,`${z.공개} ${z.종류}`),h("div",null,z.설명));if(r3!=null)li.append(h("div","sub",`뒤 석 달 값의 움직임(계절 뺀 것) ${sg(r3)}. 같은 때 일어났다는 뜻이고 원인으로 확정한 것은 아닙니다.`));return li}));month()}
+function month(){const k=+$("mo").value,r=R[k],S=R.filter(z=>z.월>="2018-01"),P=c=>S.map(z=>[mi(z.월),z[c]]);$("t1").textContent=`${D.ko[$("it").value]} 다음 달 평균 가격, 실제와 예측`;legend("l1",[["실제","var(--ink)"],["14차",S1],["12차",S2,"dash"],["80% 범위","var(--band2)","box"]]);
+chart("c1",[{n:"80% 범위",area:1,p:S.map(z=>[mi(z.월),z.범위?z.범위[1]:null,z.범위?z.범위[4]:null])},{n:"12차",c:S2,dash:1,p:P("12차")},{n:"14차",c:S1,p:P("14차")},{n:"실제",c:"var(--ink)",p:P("실제")}],{fy:v=>Math.round(v).toLocaleString("ko-KR"),fx:im,ft:won,marks:[[mi("2022-01"),"여기부터 채점"],[mi(r.월),r.월]],label:"다음 달 예측과 실제"});
+$("n1").textContent=`${r.월}: ${r.본날}까지의 자료로 낸 14차 예측 ${won(r["14차"])}, 실제 ${won(r.실제)}, 오차 ${pct(err(r["14차"],r.실제))}. 12차 오차 ${pct(err(r["12차"],r.실제))}, 13차 오차 ${pct(err(r["13차"],r.실제))}, 해외 경험 모델 오차 ${pct(err(r.해외,r.실제))}.`;
+$("t2").textContent=`${r.월} 전문가마다의 예측`;table("ex",["전문가","예측","오차","크게 틀릴 확률","미리 고름"],[...r.전문가].sort((a,b)=>a[2]-b[2]).map(z=>[z[0],won(z[1]),pct(z[2]),z[3]==null?"-":Math.round(z[3]*100)+"%",z[4]?"남김":"제외"]),"이 달의 전문가 기록이 없습니다.");
+table("nr",["나라","품목","때","뒤 한 달"],r.닮음.map(z=>[LN[z[0]]||z[0],PN[z[1]]||z[1],z[2],sg(z[3])]),"2022년부터 보여 줍니다.");const p=r.확률;bars("pb",p?[["오를 확률",p[0]*100],["5% 넘게 오름",p[1]*100],["5% 넘게 내림",p[2]*100,S2],["10% 넘게 오름",p[3]*100],["10% 넘게 내림",p[4]*100,S2]]:[],v=>v.toFixed(0)+"%","이 달은 확률이 없습니다.");
+const g=D.길[$("it").value]?.[r.월];legend("l2",[["예측",S1],["평년 계절",S2,"dash"],["실제","var(--ink)"]]);chart("c2",g?[{n:"예측",c:S1,dot:1,p:g.h.map((h,j)=>[-h,g.예측[j]])},{n:"평년 계절",c:S2,dash:1,p:g.h.map((h,j)=>[-h,g.계절[j]])},{n:"실제",c:"var(--ink)",p:g.h.map(h=>[-h,g.실제])}]:[],{h:250,fy:v=>Math.round(v).toLocaleString("ko-KR"),fx:v=>`${-v}달 전`,ft:won,none:"2022년부터 보여 줍니다.",label:"갱신한 예측"});$("pv").disabled=k<=0;$("nx").disabled=k>=R.length-1}
+opts("it",Object.entries(D.ko),"onion");$("it").onchange=item;$("mo").onchange=month;$("pv").onclick=()=>{$("mo").value=+$("mo").value-1;month()};$("nx").onclick=()=>{$("mo").value=+$("mo").value+1;month()};
+table("al",["목표 정밀도","규칙","방향","경보","맞은 몫","잡은 사건","앞선 날"],D.경보.filter(z=>z.h===30).map(z=>[z["목표 정밀도"]*100+"%",z.규칙,z.방향,z.경보,pct(z.정밀도,0),pct(z.탐지율,0),z["앞선 날(중앙)"]==null?"-":z["앞선 날(중앙)"]+"일"]));
+table("st",["방향","단계","날","예상","실제"],D.단계.filter(z=>z.h===30).map(z=>[z.방향,z.단계,z.날.toLocaleString("ko-KR"),pct(z.예상*100,0),pct(z.실제*100,0)]));
+table("lv",["품목","목표","지금","12차","13차","14차가 고른 값","80% 범위","전문가"],D.실전.map(z=>[z.품목,z.기간,won(z.지금),won(z["12차"]),won(z["13차"]),z["고른 것"],z["80%"].map(won).join(" ~ "),z.전문가]));$("ln").textContent=`${D.실전[0].발행.slice(0,16).replace("T"," ")}에 적은 예측입니다. 실전에서 성적으로 셀 수 있는 채점은 아직 0건입니다(잠정 ${D.채점["잠정(순수 미래)"]}건). 그래서 실전과 백테스트의 오차 차이는 아직 말할 수 없습니다. 1월 평균의 첫 공식 채점은 2027년 2월 4일 뒤입니다.`;
+table("sc",["목표","품목","고른 모델","14차","12차","13차","지금 값 그대로","12차 대비","p","방향","판정"],D.성적.map(z=>[TN[z.target],D.ko[z.item],z["고른 것"],pct(z.r14,2),pct(z.r12,2),pct(z.r13,2),pct(z.now,2),sg(z.gain_pct),z.p??"-",pct(z.방향,0),z.판정]));
+item();onResize(item);
+</script></body></html>

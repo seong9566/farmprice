@@ -1,6 +1,7 @@
 import { cleanNumber, num } from "../format";
 import type { LiveItem, Market, Role } from "../types";
 import type { Choice, Outcome, RawInput } from "./choice";
+import type { MonthList } from "./crop";
 import { farmChoices } from "./livestock-farm";
 import { shopChoices } from "./shop";
 import { SOURCES, type Source } from "./sources";
@@ -38,10 +39,8 @@ export type CalcView = {
   example?: string;
   /** 결과가 오르내릴 수 있는 폭 */
   range?: string;
-  /** 결과를 그대로 믿으면 안 되는 이유 */
-  caution?: string;
   rows: [string, string][];
-  last: { name: string; value: string; negative: boolean };
+  last: { name: string; value: string; negative: boolean; sub?: string };
   note: string;
 };
 
@@ -52,7 +51,7 @@ export type LiveInput = { pick: string; vals: Record<string, RawInput> };
 export const EMPTY_LIVE: LiveInput = { pick: "", vals: {} };
 
 /** 0이면 계산할 수 없는 칸. 나머지(사육비, 증체 등)는 0을 적어도 된다. */
-const MUST_BE_POSITIVE = ["n", "w", "s", "p", "q"];
+const MUST_BE_POSITIVE = ["n", "w", "s", "f", "p", "q"];
 /** 앞으로의 가격이 있어야 답할 수 있는 질문 */
 const NEEDS_FORECAST = ["ship", "buy", "calf", "wait"];
 
@@ -73,7 +72,7 @@ function readInput(choice: Choice, box: RawInput = {}) {
 }
 
 /** "-134만 원"을 "134만 원 손해"로 바꾼다. 색으로만 손해를 알리지 않는다. */
-const asLoss = (text: string) => (text.startsWith("-") ? `${text.slice(1)} 손해` : text);
+const asLoss = (text: string) => (text.startsWith("-") && !text.includes("~") ? `${text.slice(1)} 손해` : text);
 
 type Result = Outcome & { ready: boolean; missing: string[] };
 
@@ -154,7 +153,7 @@ export function liveView(item: LiveItem, role: Role, market: Market, input: Live
   });
 
   const view: CalcView = {
-    title: role === "shop" ? "매입 · 판매가 계산기" : "농장 선택 계산기",
+    title: role === "shop" ? "매입가와 판매가 계산기" : "농장 선택 계산기",
     question: "무엇을 정하려고 하세요?",
     choices: choices.map((c) => ({ id: c.id, t: c.t, on: c === current })),
     choiceName: current.t,
@@ -178,7 +177,8 @@ export function liveView(item: LiveItem, role: Role, market: Market, input: Live
           const r = c === current ? result : run(c, input.vals[c.id], market.hold);
           return { id: c.id, t: c.t, head: r.head, label: r.label, on: c === current, ready: r.ready };
         });
-  return { view, overview };
+  const months: MonthList | null = result.ready && result.months ? result.months : null;
+  return { view, overview, months };
 }
 
 /** 칸 하나를 고친다. 부위나 늘리기·줄이기를 바꾸면 거기에 딸린 값은 처음 값으로 돌린다. */
@@ -188,5 +188,6 @@ export function editLive(input: LiveInput, choice: Choice, key: string, text: st
   const next = { ...input.vals[choice.id], [key]: field.options ? text : cleanNumber(text) };
   if (key === "i") delete next.p;
   if (key === "z") delete next.b;
+  if (key === "m" && choice.id === "ship") delete next.f;
   return { ...input, vals: { ...input.vals, [choice.id]: next } };
 }

@@ -24,7 +24,7 @@ export function FeedbackCard({ screen }: { screen: Feedback["screen"] }) {
   if (!on) return null;
   if (state === "sent")
     return (
-      <Card role="status" className="mt-6">
+      <Card role="status" className="mt-6 xl:ml-[272px]">
         <CardTitle>의견을 받았어요. 고마워요.</CardTitle>
       </Card>
     );
@@ -46,7 +46,7 @@ export function FeedbackCard({ screen }: { screen: Feedback["screen"] }) {
   };
 
   return (
-    <Card className="mt-6">
+    <Card className="mt-6 xl:ml-[272px]">
       <CardTitle>이 화면, 실제로 쓸 만한가요?</CardTitle>
       <CardDescription className="mt-1">무엇을 고치고 더할지 정하는 데 써요. 두 가지만 골라도 돼요.</CardDescription>
       <form
@@ -59,7 +59,7 @@ export function FeedbackCard({ screen }: { screen: Feedback["screen"] }) {
         <Choices title="팔거나 살 때를 정하는 데 쓸 것 같나요?" list={PLAN} value={plan} onPick={setPlan} />
         <Choices title="어떤 일을 하세요?" list={WHO} value={who} onPick={setWho} />
         <div className="flex flex-col gap-2">
-          <label htmlFor={id} className="text-base font-semibold text-[#444444]">
+          <label htmlFor={id} className="text-base font-semibold text-mid">
             그렇게 고른 이유나 더 있었으면 하는 것 (안 적어도 돼요)
           </label>
           <textarea
@@ -69,7 +69,7 @@ export function FeedbackCard({ screen }: { screen: Feedback["screen"] }) {
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             aria-describedby={`${id}-note`}
-            className="rounded bg-muted px-3.5 py-3 text-base outline-none focus:bg-background focus:ring-2 focus:ring-ring"
+            className="rounded-md border border-line bg-background px-3.5 py-3 text-base outline-none focus:ring-2 focus:ring-ring"
           />
           <CardDescription id={`${id}-note`}>
             누가 보냈는지는 저장하지 않아요. 이름이나 전화번호는 적지 마세요.{" "}
@@ -101,7 +101,7 @@ type ChoicesProps<T extends string> = {
 function Choices<T extends string>({ title, list, value, onPick }: ChoicesProps<T>) {
   return (
     <div role="group" aria-label={title} className="flex flex-col gap-2">
-      <span className="text-base font-semibold text-[#444444]">{title}</span>
+      <span className="text-base font-semibold text-mid">{title}</span>
       <div className="flex flex-wrap gap-2">
         {list.map(([id, text]) => (
           <Button key={id} type="button" variant="choice" aria-pressed={value === id} onClick={() => onPick(id)}>

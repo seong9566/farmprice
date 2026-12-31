@@ -1,6 +1,7 @@
-import { fmt, man, sign, won } from "../format";
-import { latestOf, monthOf, type LiveItem, type Market } from "../types";
-import { F, S, range, type Choice } from "./choice";
+import { clamp, fmt, man, num, sign, won } from "../format";
+import { futureIndex, latestOf, monthOf, type LiveItem, type Market, type Range } from "../types";
+import { F, S, range, type Choice, type FieldSpec } from "./choice";
+import type { MonthList } from "./crop";
 import { NONE, OWN_VALUE } from "./sources";
 
 const PIGC = "30kg부터 드는 비용 자료를 못 찾았어요. 참고: 2025년 통계 302,469원(시작 무게를 몰라 넣지 않았어요).";
@@ -23,18 +24,84 @@ const raise = (v: Record<string, number>, unit: number) => {
     low: v.n * (revenue * 0.9 - out - price),
   };
 };
-/** 돼지는 2주 미만이면 이번 달, 6주 미만이면 다음 달, 그 뒤는 다다음 달 가격을 쓴다. */
-const porkIndex = (weeks: number) => (weeks < 2 ? 0 : weeks < 6 ? 1 : 2);
+/** 1+등급 도체 무게는 93kg 미만이다. 넘으면 등급이 떨어지는데 깎이는 값은 몰라서 추천에서 뺀다. */
+const PORK_MAX = 93;
+
+type Sale = { weight: number; cost: number; net: (price: number) => number };
+type ShipCase = { key: number; name: string; price: Range; sale: Sale; heavy: boolean };
+
+/** 팔 때 예상 낙찰가. 처음에는 우리 예측을, 지금 낙찰가를 고쳤으면 그 비율만큼 옮긴 값을 보여 준다. */
+const saleField = (now: number, priceAt: (m: number) => Range): FieldSpec =>
+  F(
+    "f",
+    "팔 때 예상 경매 낙찰가",
+    "원/kg",
+    (q) => fmt((priceAt(Number(q.m)).mid * num(q.s)) / now),
+    "팜프라이스 예측이에요. 지금 낙찰가를 바꾸면 같은 비율로 따라가요.",
+  );
+
+/** 출하할 수 있는 때를 모두 견준다. price는 예측 그대로이고, 적은 낙찰가(f)에 맞춰 함께 옮긴다. */
+function compareShip(cases: ShipCase[], picked: number, f: number, base: number) {
+  const chosen = cases.find((c) => c.key === picked)!;
+  const scale = f / chosen.price.mid;
+  const all = cases.map((c) => {
+    const diff = (price: number) => c.sale.net(price * scale) - base;
+    return { ...c, mid: c.price.mid * scale, diff: diff(c.price.mid), lo: diff(c.price.lo), hi: diff(c.price.hi) };
+  });
+  const fit = all.filter((c) => !c.heavy);
+  const best = fit.length ? fit.reduce((a, b) => (b.diff > a.diff ? b : a)) : null;
+  // 예측 범위 안에서 이득과 손해가 갈리면 단정하지 않는다.
+  const unsure = best && best.lo < 0 && best.hi > 0;
+  const winner = best && best.diff > 0 ? best.name : "지금";
+  const head = !best
+    ? "더 키우면 1+등급 무게를 넘어요"
+    : unsure && Math.abs(best.diff) < base * 0.02
+      ? `지금과 ${best.name} 출하가 비슷해요`
+      : `${winner} 출하가 ${unsure ? "나을 수 있어요" : "가장 나아요"}`;
+  const top = Math.max(1, base, ...all.map((c) => base + c.diff));
+  const width = (net: number) => clamp((net / top) * 100, 0, 100);
+  const months: MonthList = {
+    title: "출하 시기별로 견줘 보기",
+    note: "사육비를 뺀 금액과 지금 출하할 때와의 차이예요. 맨 오른쪽은 값이 낮거나 높을 때의 차이예요. 누르면 계산기가 바뀌어요.",
+    rows: [
+      {
+        key: 0,
+        name: "지금",
+        fixed: true,
+        on: false,
+        value: exact(base),
+        diff: "기준",
+        tone: "base",
+        spread: "",
+        width: width(base),
+      },
+      ...all.map((c): MonthList["rows"][number] => ({
+        key: c.key,
+        name: c.name,
+        on: c === all.find((x) => x.key === picked),
+        value: exact(base + c.diff),
+        diff: sign(c.diff),
+        tone: c.diff >= 0 ? "up" : "down",
+        spread: c.heavy ? "등급 하락 위험" : `${fmt(c.lo / 1e4)} ~ ${fmt(c.hi / 1e4)}만`,
+        width: width(base + c.diff),
+      })),
+    ],
+  };
+  return { current: all.find((c) => c.key === picked)!, head, months };
+}
+/** 때마다의 차이가 보이도록 억으로 줄이지 않는다. */
+const exact = (n: number) => `${fmt(n / 1e4)}만 원`;
+const moreOrLess = (d: number) => `지금보다 ${man(Math.abs(d))} ${d < 0 ? "덜" : "더"} 남아요`;
 
 export function farmChoices(item: LiveItem, market: Market): Choice[] {
   const now = latestOf(market).wholesale;
-  const fut = market.future.map((point) => point.wholesale);
-  return item === "beef" ? beefChoices(market, now, fut) : porkChoices(market, now, fut);
+  return item === "beef" ? beefChoices(market, now) : porkChoices(market, now);
 }
 
-type Prices = Market["future"][number]["wholesale"][];
-
-function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
+function beefChoices(market: Market, now: number): Choice[] {
+  const pointAt = (m: number) => market.future[futureIndex(market, { months: m })];
+  const monthAt = (m: number) => `${monthOf(pointAt(m).month)}월`;
+  const priceAt = (m: number) => pointAt(m).wholesale;
   return [
     {
       id: "ship",
@@ -45,41 +112,44 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
         S(
           "m",
           "더 키울 기간",
-          "3",
-          range(1, 6).map((m) => [String(m), `${m}개월 더 (${monthOf(market.future[m].month)}월 출하)`]),
+          "1",
+          range(1, 6).map((m) => [String(m), `${m}개월 (${monthAt(m)} 출하)`]),
         ),
         F("w", "지금 도체(잡은 뒤) 무게", "kg", "486", "cw"),
         F("g", "한 달에 느는 무게", "kg", "4.6", "cg"),
         cowCost,
         F("s", "지금 경매 낙찰가", "원/kg", fmt(now), "an"),
+        saleField(now, priceAt),
       ],
       calc: (v) => {
-        const k = v.s / now,
-          p = fut[v.m],
-          w2 = v.w + v.g * v.m,
-          a = v.n * v.w * v.s,
-          cost = v.n * v.c * v.m,
-          at = (x: number) => v.n * w2 * x * k - cost - a,
-          d = at(p.mid);
+        const base = v.n * v.w * v.s;
+        const { current, head, months } = compareShip(
+          range(1, 6).map((m) => {
+            const weight = v.w + v.g * m;
+            const cost = v.n * v.c * m;
+            const sale = { weight, cost, net: (price: number) => v.n * weight * price - cost };
+            return { key: m, name: monthAt(m), price: priceAt(m), sale, heavy: false };
+          }),
+          v.m,
+          v.f,
+          base,
+        );
+        const { weight, cost } = current.sale;
+        const d = current.diff;
         return {
-          label: fmt(v.n) + "마리, " + v.m + "개월 더 키울 때",
-          head: d >= 0 ? v.m + "개월 더 키우면 " + man(d) + " 더 남아요" : "지금 출하가 " + man(-d) + " 더 남아요",
+          label: `${fmt(v.n)}마리, ${v.m}개월 더 키우면 ${moreOrLess(d)}`,
+          head,
+          months,
           rows: [
-            ["지금 출하하면", man(a)],
-            [monthOf(market.future[v.m].month) + "월에 출하하면", man(v.n * w2 * p.mid * k)],
+            ["지금 출하하면", exact(base)],
+            [`${monthAt(v.m)}에 출하하면`, exact(v.n * weight * current.mid)],
             ["더 키우는 비용", man(cost)],
-            ["이 낙찰가를 넘어야 이득", won((a + cost) / (v.n * w2)) + "/kg"],
+            ["이 낙찰가를 넘어야 이득", `${won((base + cost) / (v.n * weight))}/kg`],
+            ["값이 낮거나 높을 때", `${sign(current.lo)} ~ ${sign(current.hi)}`],
             ["자기 노동비·자본비까지 넣으면", sign(d - v.n * v.m * OWN.fat)],
           ],
           last: ["더 키웠을 때 차이", sign(d)],
-          note:
-            "예측 범위에서는 " +
-            sign(at(p.lo)) +
-            "에서 " +
-            sign(at(p.hi)) +
-            " 사이예요. 출하 때 나이는 " +
-            (v.a + v.m) +
-            "개월이고, 등급이 오르내리는 것은 넣지 않았어요.",
+          note: `출하 때 나이는 ${v.a + v.m}개월이에요. 등급이 오르내리는 것과 수수료, 도축비, 운송비는 넣지 않았어요.`,
         };
       },
     },
@@ -249,7 +319,10 @@ function beefChoices(market: Market, now: number, fut: Prices): Choice[] {
   ];
 }
 
-function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
+function porkChoices(market: Market, now: number): Choice[] {
+  const pointAt = (weeks: number) => market.future[futureIndex(market, { weeks })];
+  const priceAt = (weeks: number) => pointAt(weeks).wholesale;
+  const WEEKS = [1, 2, 3, 4, 6, 8];
   return [
     {
       id: "ship",
@@ -259,49 +332,49 @@ function porkChoices(market: Market, now: number, fut: Prices): Choice[] {
         S(
           "m",
           "더 키울 기간",
-          "2",
-          [1, 2, 3, 4, 6, 8].map((w) => [
-            String(w),
-            w + "주 더 (" + monthOf(market.future[porkIndex(w)].month) + "월 출하)",
-          ]),
+          "1",
+          WEEKS.map((w) => [String(w), `${w}주 더 (${monthOf(pointAt(w).month)}월 출하)`]),
         ),
         F("w", "지금 살아 있는 무게", "kg", "115", "pw"),
         F("g", "하루에 느는 무게", "kg", "0.81", "pg"),
         F("y", "잡은 뒤 남는 무게", "%", "76.3", "py"),
         F("c", "한 마리 하루 사육비", "원", "2,480", "pc"),
         F("s", "지금 경매 낙찰가", "원/kg", fmt(now), "an"),
+        saleField(now, priceAt),
       ],
       calc: (v) => {
-        const k = v.s / now,
-          p = fut[porkIndex(v.m)],
-          y = v.y / 100,
-          w1 = v.w * y,
-          w2 = (v.w + v.g * 7 * v.m) * y,
-          a = v.n * w1 * v.s,
-          cost = v.n * v.c * 7 * v.m,
-          at = (x: number) => v.n * w2 * x * k - cost - a,
-          d = at(p.mid);
+        const share = v.y / 100;
+        const base = v.n * v.w * share * v.s;
+        const { current, head, months } = compareShip(
+          WEEKS.map((w) => {
+            const weight = (v.w + v.g * 7 * w) * share;
+            const cost = v.n * v.c * 7 * w;
+            const sale = { weight, cost, net: (price: number) => v.n * weight * price - cost };
+            return { key: w, name: `${w}주 뒤`, price: priceAt(w), sale, heavy: weight >= PORK_MAX };
+          }),
+          v.m,
+          v.f,
+          base,
+        );
+        const { weight, cost } = current.sale;
+        const d = current.diff;
         return {
-          label: fmt(v.n) + "마리, " + v.m + "주 더 키울 때",
-          head: d >= 0 ? v.m + "주 더 키우면 " + man(d) + " 더 남아요" : "지금 출하가 " + man(-d) + " 더 남아요",
+          label: `${fmt(v.n)}마리, ${v.m}주 더 키우면 ${moreOrLess(d)}`,
+          head,
+          months,
           rows: [
-            ["지금 출하하면", man(a)],
-            [v.m + "주 뒤 판매 금액", man(v.n * w2 * p.mid * k)],
+            ["지금 출하하면", exact(base)],
+            [`${v.m}주 뒤 판매 금액`, exact(v.n * weight * current.mid)],
             ["더 키우는 비용", man(cost)],
-            ["이 낙찰가를 넘어야 이득", won((a + cost) / (v.n * w2)) + "/kg"],
+            ["이 낙찰가를 넘어야 이득", `${won((base + cost) / (v.n * weight))}/kg`],
+            ["값이 낮거나 높을 때", `${sign(current.lo)} ~ ${sign(current.hi)}`],
           ],
           last: ["더 키웠을 때 차이", sign(d)],
           note:
-            "예측 범위에서는 " +
-            sign(at(p.lo)) +
-            "에서 " +
-            sign(at(p.hi)) +
-            " 사이예요. 잡은 뒤 무게(도체)는 약 " +
-            fmt(w2) +
-            "kg이에요. " +
-            (w2 >= 93
-              ? "1+등급 기준(83kg 이상 93kg 미만)을 넘어 등급이 떨어질 수 있어요."
-              : "1+등급 무게 기준은 83kg 이상 93kg 미만이에요."),
+            `잡은 뒤 무게(도체)는 약 ${weight.toFixed(1)}kg이에요. ` +
+            (current.heavy
+              ? "1+등급 기준(83kg 이상 93kg 미만)을 넘어 등급이 떨어질 수 있어요. 깎이는 값은 넣지 않아서, 무게가 넘는 때는 추천에서 뺐어요."
+              : "1+등급 무게 기준은 83kg 이상 93kg 미만이에요. 무게가 넘는 때는 추천에서 뺐어요."),
         };
       },
     },
