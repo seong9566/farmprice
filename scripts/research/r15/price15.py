@@ -162,9 +162,9 @@ def refs(i: str) -> pd.DataFrame:
         d = pd.read_parquet(W / f"r14/final14_{n}.parquet")
         d = d[d["item"].astype(str) == i]
         z.append(pd.DataFrame({"h": h, "g": pd.PeriodIndex(d.goal.astype(str), freq="M"), "r12": d.r12.to_numpy(), "r14": d.r14.to_numpy(), "T14": d.T14.to_numpy()}))
-    for h in (2, 9, 12):
+    for h in (2, 9, 12):                                                          # 장기 표의 사과·배는 대표 줄(정답과 같은 줄)을 읽는다
         d = pd.read_parquet(W / f"r14/long_{h}.parquet")
-        d = d[d["item"].astype(str) == i]
+        d = d[d["item"].astype(str) == {"apple": "apple_rep", "pear": "pear_rep"}.get(i, i)]
         g = pd.PeriodIndex.from_ordinals(d.t.to_numpy() // 4 - 1970 * 12, freq="M") + h
         z.append(pd.DataFrame({"h": h, "g": g, "r12": d.p.to_numpy() + d["tree|함께"].to_numpy(), "r14": d.p.to_numpy() + d["tree|한국만"].to_numpy(), "T14": d.p.to_numpy() + d["tree|함께"].to_numpy()}))
     return pd.concat(z).drop_duplicates(["h", "g"])

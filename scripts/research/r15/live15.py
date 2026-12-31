@@ -282,6 +282,26 @@ def rows_now(issued: str) -> tuple[list[dict], dict]:
     return out, missing
 
 
+CORR = "정정1"
+
+
+def correct(issued: str, slots: list[str], why: str) -> None:
+    """이미 적은 줄의 값이 틀렸을 때, 옛 줄은 그대로 두고 고친 줄을 덧붙인다. 목표 기간이 시작된 줄은 고칠 수 없다. 채점은 둘 다 하고 요약에서는 고친 줄만 센다."""
+    if abs((pd.Timestamp(issued) - pd.Timestamp.now(tz="Asia/Seoul")).total_seconds()) > 3600 and not os.environ.get("FARMPRICE_R15_TEST"):
+        raise SystemExit("발행 시각이 지금 시각과 한 시간 넘게 다릅니다.")
+    old = {r["slot"]: r for r in read(LIVE / "forecasts.jsonl")}
+    new = {r["slot"]: r for r in rows_now(issued)[0]}
+    out = []
+    for k in slots:
+        a, b = old[k], new[k]
+        if issued[:10] >= a["target_start"] or b["forecast_id"] != a["forecast_id"]:
+            raise SystemExit(f"{k}: 목표 기간이 시작됐거나 기준 달이 달라 고칠 수 없습니다.")
+        out.append({**b, "slot": f"{k}:{CORR}", "forecast_id": f"{a['forecast_id']}:{CORR}", "corrects": a["forecast_id"], "corrects_hash": a["row_hash"], "correction_reason": why, "missing": []})
+    print("덧붙인 줄", append(LIVE / "forecasts.jsonl", out, "forecast_id"))
+    for r in out:
+        print(r["slot"], old[r["corrects"].split(":", 2)[2]]["prediction"], "->", r["prediction"], r["interval80"])
+
+
 def record(issued: str, allow: bool = False) -> None:
     out, missing = rows_now(issued)
     lack = sorted(expect() - {r["slot"] for r in out})
@@ -343,9 +363,10 @@ def score(today: str, series: Path | None = None, ledgers: dict | None = None) -
         L = read(p)
         check(L, f"{rnd} 원장")
         tail_check(Path(p), L)
+        fixed = {r["corrects"] for r in L if r.get("corrects")}
         for r in L:
             for z in judge_row(r, s, sup, t):
-                state.append({"round": rnd, "kind": r["kind"], "series": r["series"], "target": r["target_name"], "slot": r.get("slot", ""), "scoreable_from": r["scoreable_from"], "status": r["future_status"], **z})
+                state.append({"round": rnd, "kind": r["kind"], "series": r["series"], "target": r["target_name"], "slot": r.get("slot", ""), "scoreable_from": r["scoreable_from"], "status": "정정됨" if r["forecast_id"] in fixed else r["future_status"], **z})
                 if z["state"] == "대기":
                     continue
                 key = f"{rnd}|{r['forecast_id']}|{z['model']}|{z['measure']}"
@@ -387,15 +408,19 @@ def fresh(today: str, series: Path | None = None) -> list[str]:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=("inspect", "record", "score", "verify", "fresh"))
+    ap.add_argument("cmd", choices=("inspect", "record", "correct", "score", "verify", "fresh"))
     ap.add_argument("--issued", default=str(pd.Timestamp.now(tz="Asia/Seoul").floor("s").isoformat()))
     ap.add_argument("--today", default="")
+    ap.add_argument("--slots", nargs="*", default=[])
+    ap.add_argument("--why", default="")
     ap.add_argument("--series", type=Path)
     a = ap.parse_args()
     if a.cmd == "inspect":
         inspect()
     elif a.cmd == "record":
         record(a.issued)
+    elif a.cmd == "correct":
+        correct(a.issued, a.slots, a.why)
     elif a.cmd == "score":
         score(a.today, a.series)
     elif a.cmd == "fresh":

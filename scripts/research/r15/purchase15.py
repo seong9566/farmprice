@@ -91,6 +91,22 @@ def assess(name, px, tr, F, a, m=1.0, dv=DV):
     return rows
 
 
+def compare(W):
+    """15차 예측이 계절·12차보다 정말 나은가(달마다의 절감을 짝지어 견줌, 여섯 달 덩어리). -> purchase15_pair.csv"""
+    out = []
+    for n, (px, tr, F, a) in W.items():
+        base, s = tr[HEAD[0] : HEAD[1]], {}
+        for m, f in F.items():
+            cut = min(CUTS, key=lambda c: run(px, tr[DV[0] : DV[1]], f, a, c, 1.0)[0].mean())
+            s[m] = (base - run(px, base, f, a, cut, 1.0)[0]).to_numpy() / base.mean() * 100
+        for m in ("평년 계절", "12차 예측"):
+            d = s["15차 예측"] - s[m]
+            lo, hi, p = boot(np.arange(len(d)) // 6, d) if (d != 0).any() else (0.0, 0.0, 1.0)
+            out.append({"품목": n, "견준 방법": m, "15차가 더 아낀 몫(%p)": d.mean(), "90% 아래": lo, "90% 위": hi, "p": p})
+    pd.DataFrame(out).to_csv(OUT / "purchase15_pair.csv", index=False)
+    print(pd.DataFrame(out).round(3).to_string())
+
+
 def parts():
     """돼지 부위 도매가(축산물품질평가원 월별)와 경락가의 움직임. 경락가 예측 → 부위 예측."""
     d = pd.read_csv(RAW / "ekape_part_price/pork_part_price_month.csv")
@@ -156,6 +172,7 @@ def today():
     """15차 원장의 마지막 기준 달로 본 '지금 살까'. 예측 범위 안에서 결론이 바뀌면 '확실하지 않음'으로 적는다."""
     from live15 import LIVE, read
     L = [r for r in read(LIVE / "forecasts.jsonl") if r["kind"] == "price" and not r["slot"].endswith("H4")]
+    L = [r for r in L if r["forecast_id"] not in {x.get("corrects") for x in L}]        # 정정된 옛 줄은 쓰지 않는다
     o, pk = P(max(r["origin_month"] for r in L)), pd.read_csv(OUT / "purchase15.csv").set_index(["품목", "방법"])
     rows = []
     for i in SIX:
@@ -198,6 +215,7 @@ def main():
     pd.DataFrame(s).to_csv(OUT / "purchase15_sens.csv", index=False)
     print(pd.DataFrame(s).pivot_table(index=["품목", "방법"], columns="비용 배수", values="절감(%)").round(2).to_string())
     farm()
+    compare(W)
 
 
 if __name__ == "__main__":

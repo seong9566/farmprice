@@ -154,3 +154,12 @@ def test_one_row_per_slot_and_no_backdating(live, monkeypatch):
     monkeypatch.setattr(live, "rows_now", lambda issued: ([{"slot": s, "kind": "supply", "forecast_id": s} for s in live.expect()], {}))
     with pytest.raises(SystemExit, match="발행 시각"):
         live.record("2020-01-01T10:00:00+09:00")
+
+
+def test_corrected_line_is_scored_but_marked(live):
+    a = row(forecast_id="r15:x")
+    led = put(live, [a, row(forecast_id="r15:x:정정1", prediction=5000.0, corrects="r15:x")])
+    live.load_series = lambda p=None: {"pork": daily("2026-01-01", "2027-02-10")}
+    d = live.score("2027-02-10", ledgers=led)
+    d = d[d.model == "최종"]
+    assert list(d.status) == ["정정됨", "순수 미래"] and d.error.iloc[0] > d.error.iloc[1]

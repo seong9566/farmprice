@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import io
+import json
 import shutil
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from common15 import HEAD, HERE, OUT, ape
 from live15 import LIVE
 
 ROOT, NAME = HERE.parents[2], "FARMPRICE_R15_20_FULL_BUNDLE"
-SKIP = {"onionprod15_rows.csv", "herd15_krei.csv"}                              # 농업관측 월보에서 옮긴 숫자는 싣지 않는다
+SKIP = {"onionprod15_rows.csv", "herd15_krei.csv", "season15_rows.csv"}                              # 농업관측 월보에서 옮긴 숫자는 싣지 않는다
 CHECK = '''"""묶음 안의 파일만으로 주요 숫자를 다시 계산해 결과 표와 맞춘다.  python reproduction/recompute.py  (pandas만 필요)"""
 import hashlib
 import json
@@ -79,7 +80,7 @@ def predictions(out: Path) -> None:
     z.to_csv(out / "price.csv.gz", index=False)
     d = pd.read_parquet(OUT / "herd15_pred.parquet").assign(g=lambda x: x.g.astype(str), item=lambda x: x["item"].astype(str))
     d = d[d.g.between(*HEAD) & d.y.notna()].dropna(subset=["m", "naive_ly"])
-    pd.DataFrame({"item": d["item"], "h": d.h, "goal": d.g, "actual": np.exp(d.y).round(), "pred_15": np.exp(d.m).round(), "last_year": np.exp(d.naive_ly).round(), "ape_15": ape(d.m, d.y).round(4), "ape_last_year": ape(d.naive_ly, d.y).round(4)}).to_csv(out / "slaughter.csv.gz", index=False)
+    pd.DataFrame({"item": d["item"], "h": d.h, "goal": d.g, "ape_15": ape(d.m, d.y).round(4), "ape_last_year": ape(d.naive_ly, d.y).round(4)}).to_csv(out / "slaughter.csv.gz", index=False)
     from price15 import truth
     y, R = truth("pork"), []
     for h in (1, 3, 6, 9, 12):
@@ -90,6 +91,12 @@ def predictions(out: Path) -> None:
         q = pd.DataFrame({"h": h, "goal": o.goal, "ape_overseas": ape(m("gl"), a).round(4), "ape_domestic": ape(m("kr"), a).round(4)})
         R.append(q[np.isfinite(a)])
     pd.concat(R).to_csv(out / "pork_transfer.csv.gz", index=False)
+
+
+def public_ledger(p: Path) -> None:
+    """공개해도 되는 원장 사본. 견줌 값에서 작년 물량 원값을 되돌려 셀 수 있어 공급 줄의 compare를 뺀다. 해시는 원본의 것을 그대로 둔다."""
+    r = [json.loads(x) for x in (LIVE / "forecasts.jsonl").read_text(encoding="utf8").splitlines()]
+    p.write_text("".join(json.dumps({k: v for k, v in x.items() if k != "compare" or x["kind"] != "supply"}, ensure_ascii=False) + "\n" for x in r), encoding="utf8")
 
 
 def pack(z: Path, base: Path, files: list[Path]) -> None:
@@ -115,7 +122,7 @@ def main() -> None:
             if f.name not in SKIP and "_part" not in f.name:
                 shutil.copy(f, top / "results" / f.name)
         shutil.copy(HERE / "frozen15.json", top / "results")
-        shutil.copy(LIVE / "forecasts.jsonl", top / "live/r15_forecasts.jsonl")
+        public_ledger(top / "live/r15_forecasts.jsonl")
         shutil.copy(LIVE / "live15_state.csv", top / "live")
         shutil.copy("/mnt/project-files/data/processed/research-r14/live/r14_forecasts.jsonl", top / "live")
         predictions(top / "predictions")
@@ -131,6 +138,8 @@ def main() -> None:
 | 자료 | 까닭 | 얻는 곳 |
 |---|---|---|
 | 도매가·도축·수입 원자료, 1~14차 모델의 예측 | 크기. 드라이브의 원자료 폴더와 앞 차수 묶음에 있음 | 공공데이터포털, 관세청, 통계청 |
+| 돼지 도축 마릿수의 실제값 | 협회 자료의 재배포 조건을 확인하지 못함. 오차만 실음 | 협회 누리집, 축산물품질평가원 |
+| 실전 원장 공급 줄의 견줌 값(`compare`) | 작년 물량 원값을 되돌려 셀 수 있어 사본에서 뺌. 줄의 해시는 원본의 것이라 앞뒤 사슬은 이어지지만, 공급 줄의 내용 해시는 사본만으로 다시 셀 수 없음 | 프로젝트 파일의 원본 원장 |
 | 농업관측 월보의 전망 숫자 | 재배포 조건을 확인하지 못함. 오차만 실음 | 한국농촌경제연구원 농업관측센터 누리집 |
 | 가락시장 반입 원값 | 정산 자료의 재배포 조건 때문에 오차만 실음 | 공공데이터포털(농림축산식품부) |
 | 2021년 10월까지의 돼지 가격 | 협회 값에서 온 구간 | 협회 누리집 |

@@ -69,9 +69,11 @@ def main() -> None:
     for ax, i in zip(axs, ("pork", "beef")):
         q = v[(v["item"] == i) & (v.h == 6)].sort_values("g")
         x = pd.PeriodIndex(q.g, freq="M").to_timestamp()
-        ax.plot(x, np.exp(q.y) / 1e4, color=K, lw=2, label="실제")
-        ax.plot(x, np.exp(q.m) / 1e4, color=B, lw=2, label="여섯 달 앞 예측")
-        ax.set_title(f"{KO[i]} 월 도축 마릿수(만 마리)")
+        # 협회 자료의 재배포 조건을 확인하지 못해 마릿수 대신 작년 같은 달과 견준 변화율만 그린다
+        ax.axhline(0, color=L, lw=1)
+        ax.plot(x, (np.exp(q.y - q.naive_ly) - 1) * 100, color=K, lw=2, label="실제")
+        ax.plot(x, (np.exp(q.m - q.naive_ly) - 1) * 100, color=B, lw=2, label="여섯 달 앞 예측")
+        ax.set_title(f"{KO[i]} 월 도축 마릿수, 작년 같은 달과 견준 변화(%)")
         ax.legend(frameon=False, ncol=2, loc="upper left")
     save(f, "03_slaughter_actual_vs_6m")
 

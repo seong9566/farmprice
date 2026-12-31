@@ -21,7 +21,6 @@ from common15 import (
     state,
     without_top2,
 )
-from price15 import now as nowf
 from price15 import refs, truth
 
 HP = (1, 2, 3, 6, 9, 12)
@@ -34,20 +33,12 @@ def build() -> pd.DataFrame:
     a15 = pd.read_csv(OUT / "anchor15.csv")
     apick = a15[a15["고른 것"] & (a15.기간 == "평가")].set_index("h").무게.to_dict()
     for i in SIX:
-        rp = {"apple": "apple_rep", "pear": "pear_rep"}.get(i, i)
         d = refs(i)
-        for h in (2, 9, 12):                                                      # 장기 모델 표의 사과·배는 대표 줄 이름이 다르다
-            if not (d.h == h).any():
-                L = pd.read_parquet(W / f"r14/long_{h}.parquet")
-                L = L[L["item"].astype(str) == rp]
-                v = L.p.to_numpy() + L["tree|함께"].to_numpy()
-                d = pd.concat([d, pd.DataFrame({"h": h, "g": pd.PeriodIndex.from_ordinals(L.t.to_numpy() // 4 - 1970 * 12, freq="M") + h, "r12": v, "r14": v, "T14": v})])
         else_ = d.h.isin([2, 9, 12])
         d.loc[else_, "r14"] = d.T14[else_]                                        # 14차가 실전 원장에 적은 장기 값은 '해외 함께'
         d["y"], d["goal"], d["item"] = truth(i).reindex(d.g).to_numpy(), d.g.astype(str), i
         r13 = pd.concat([pd.read_parquet(W / f"r14/final14_{n}.parquet").pipe(lambda x: x[x["item"].astype(str) == i]).assign(h=h)[["h", "goal", "r13", "now"]] for h, n in ((1, "NM"), (3, "M3"), (6, "M6"))])
         d = d.merge(r13.astype({"goal": str}), on=["h", "goal"], how="left", validate="one_to_one")
-        n = nowf(i).last if i in ("pork", "beef", "onion", "clove") else None
         d["R15"], d["고른 것"] = d.r14, "14차 그대로"
         if i in ("pork", "beef"):
             q = pr[pr["item"] == i].set_index(["h", "goal"])
