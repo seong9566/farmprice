@@ -14,9 +14,26 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import D, DEV, DEV1, DEV2, HEAD, OUT, RAW, P, ape, calendar, holm, judge, log, origin, state, without_top2
+from common15 import (
+    DEV,
+    DEV1,
+    DEV2,
+    HEAD,
+    OUT,
+    RAW,
+    D,
+    P,
+    ape,
+    calendar,
+    holm,
+    judge,
+    log,
+    origin,
+    state,
+    without_top2,
+)
 
-HS = range(0, 13)
+HS = range(13)
 CAL = ["lwd", "sat", "pre_seol", "post_seol", "pre_chus", "post_chus"]
 
 

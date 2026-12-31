@@ -18,7 +18,7 @@ R = HERE.parent
 os.environ.setdefault("FARMPRICE_W", "/home/user/w")
 os.environ.setdefault("FARMPRICE_RAW", "/home/user/w/pdata/raw")
 sys.path[:0] = [str(HERE), str(R / "r12")]
-from common12 import KO, RAW, SIX, W, ape, boot, full, holm, judge  # noqa: E402, F401
+from common12 import KO, RAW, SIX, W, ape, boot, full, holm, judge  # noqa: F401
 
 OUT = Path(os.environ.get("FARMPRICE_OUT15", W / "r15"))
 OUT.mkdir(parents=True, exist_ok=True)
@@ -37,7 +37,7 @@ _KR = holidays.country_holidays("KR", years=range(2003, 2029))
 OFF = {pd.Timestamp(d) for d in _KR}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def calendar(m: pd.Period, asof: pd.Timestamp | None = None) -> dict:
     """그 달의 평일(쉬는 날 뺌), 토요일, 명절 앞 28일에 든 영업일, 명절 뒤 14일에 든 영업일, 말복까지 등. asof까지 발표된 쉬는 날만."""
     days = pd.date_range(m.start_time, m.end_time.normalize())

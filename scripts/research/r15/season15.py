@@ -6,7 +6,7 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import HEAD, KO, OUT, R, W, P, ape, log, origin
+from common15 import HEAD, OUT, P, R, W, ape, log, origin
 
 sys.path.insert(1, str(R / "r11"))
 

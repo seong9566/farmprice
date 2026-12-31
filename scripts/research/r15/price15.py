@@ -18,7 +18,25 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import D, DEV, DEV1, DEV2, HEAD, HERE, OUT, RAW, W, P, ape, holm, judge, log, origin, state, without_top2
+from common15 import (
+    DEV,
+    DEV1,
+    DEV2,
+    HEAD,
+    HERE,
+    OUT,
+    RAW,
+    D,
+    P,
+    W,
+    ape,
+    holm,
+    judge,
+    log,
+    origin,
+    state,
+    without_top2,
+)
 from herd15 import CFG, HALF, PICK, calx, slaughter
 from herd15 import run as herd_run
 

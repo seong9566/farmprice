@@ -12,7 +12,7 @@ import argparse
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-from common15 import OUT, W, boot, log
+from common15 import OUT, log
 from numba import njit
 from turn15 import SIXK, series
 
@@ -128,8 +128,7 @@ def events(item, day, x, th, h, sg):
         if armed:
             b = v
             for j in range(start, t):
-                if sg * x[j] < b:
-                    b = sg * x[j]
+                b = min(b, sg * x[j])
             if v - b >= th:
                 out.append(np.int64(t))
                 armed, ext = False, v

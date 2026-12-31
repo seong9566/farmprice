@@ -9,7 +9,7 @@ import json
 
 import numpy as np
 import pandas as pd
-from common15 import KO, OUT, RAW, W, P, ape, holm, judge, log
+from common15 import OUT, RAW, W
 from twin15 import factor, price
 
 K = 6

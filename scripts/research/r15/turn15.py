@@ -7,7 +7,17 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import CHUSS, DEV, HEAD, KO, OUT, SEOLS, W, P, ape, boot, holm, judge, log, state, without_top2
+from common15 import (
+    CHUSS,
+    OUT,
+    SEOLS,
+    W,
+    ape,
+    boot,
+    holm,
+    judge,
+    log,
+)
 
 SIXK = {"onion": "양파", "clove": "깐마늘", "apple_rep": "사과", "pear_rep": "배", "beef": "한우", "pork": "돼지"}
 D = pd.Timedelta(days=1)

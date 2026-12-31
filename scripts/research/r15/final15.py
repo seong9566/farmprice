@@ -7,7 +7,20 @@ import json
 
 import numpy as np
 import pandas as pd
-from common15 import HEAD, HERE, KO, OUT, P, SIX, W, ape, holm, judge, log, state, without_top2
+from common15 import (
+    HEAD,
+    HERE,
+    KO,
+    OUT,
+    SIX,
+    W,
+    ape,
+    holm,
+    judge,
+    log,
+    state,
+    without_top2,
+)
 from price15 import now as nowf
 from price15 import refs, truth
 

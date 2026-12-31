@@ -9,7 +9,21 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import D, HEAD, OUT, RAW, W, P, ape, calendar, holm, judge, log, origin, state, without_top2
+from common15 import (
+    HEAD,
+    OUT,
+    RAW,
+    P,
+    W,
+    ape,
+    calendar,
+    holm,
+    judge,
+    log,
+    origin,
+    state,
+    without_top2,
+)
 
 SIXV = {"onion": "onion", "clove": "clove", "apple": "apple_rep", "pear": "pear_rep"}
 DEVC = ("2020-06", "2021-12")
@@ -68,7 +82,7 @@ def table() -> pd.DataFrame:
             day, l = origin(o), o - 1
             yy = x - x.shift(12)
             py = price - price.shift(12)
-            for h in range(0, 13):
+            for h in range(13):
                 g = o + h
                 b = g - 12 if g - 12 <= l else None
                 if b is None or not np.isfinite(s.get(b, np.nan)):

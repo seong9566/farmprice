@@ -9,7 +9,7 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import HEAD, KO, OUT, RAW, P, SIX, boot, holm, log
+from common15 import HEAD, KO, OUT, RAW, SIX, P, boot, holm, log
 from price15 import now, truth
 
 rng = np.random.default_rng(15)

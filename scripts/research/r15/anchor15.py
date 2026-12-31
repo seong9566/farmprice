@@ -9,11 +9,27 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import DEV, DEV1, DEV2, HEAD, OUT, R, W, P, ape, holm, judge, log, origin, state, without_top2
+from common15 import (
+    DEV,
+    DEV1,
+    DEV2,
+    HEAD,
+    OUT,
+    P,
+    R,
+    W,
+    ape,
+    holm,
+    judge,
+    log,
+    origin,
+    state,
+    without_top2,
+)
 
 sys.path.insert(1, str(R / "r11"))
-import onionfc11 as F  # noqa: E402
-from price15 import refs, truth  # noqa: E402
+import onionfc11 as F
+from price15 import refs, truth
 
 
 def anchor(o, c, x):

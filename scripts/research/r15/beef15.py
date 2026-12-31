@@ -9,7 +9,16 @@
 
 import numpy as np
 import pandas as pd
-from common15 import D, HEAD, OUT, RAW, P, ape, holm, judge, log, origin, state, without_top2
+from common15 import (
+    HEAD,
+    OUT,
+    RAW,
+    D,
+    P,
+    ape,
+    log,
+    origin,
+)
 from herd15 import PRI, calx, ridge
 
 N = RAW / "r15_newdata"
@@ -81,7 +90,7 @@ def run(start="2018-01", use_birth=True) -> pd.DataFrame:
         res = y - mu - m1[:, :-1] @ b[:-1]
         lev = np.average(res[-6:], weights=[1, 1, 1, 2, 2, 3])
         mon = pd.Series(res - pd.Series(res).rolling(12, min_periods=6).mean().to_numpy()).groupby(u.month).mean() * 0.5   # 달마다의 버릇(반만)
-        for h in range(0, 25):
+        for h in range(25):
             g = o + h
             qq = Q(g)
             if not np.isfinite(qq):

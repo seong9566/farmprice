@@ -25,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from common15 import HERE, KO, OUT, R, SIX, W, P
+from common15 import HERE, KO, OUT, SIX, P, R, W
 
 LIVE = Path(os.environ.get("FARMPRICE_R15_LIVE", OUT / "live"))
 R14L = Path(os.environ.get("FARMPRICE_R14_LEDGER", "/mnt/project-files/data/processed/research-r14/live/r14_forecasts.jsonl"))
@@ -173,7 +173,7 @@ def inspect() -> pd.DataFrame:
 # ───────────────────── 기록 ─────────────────────
 def expect() -> set[str]:
     e = {f"{i}:m{h}" for i in SIX for h in (1, 2, 3, 6, 9, 12)} | {"pork:m6:H4"}
-    return e | {f"{i}_slaughter:s{h}" for i in ("pork", "beef") for h in range(0, 13)}
+    return e | {f"{i}_slaughter:s{h}" for i in ("pork", "beef") for h in range(13)}
 
 
 def versions() -> dict:

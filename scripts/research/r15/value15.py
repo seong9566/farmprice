@@ -4,9 +4,11 @@
 물량 칸 둘: 목표 달 물량의 전년비, 그리고 그 전년비가 지금(최근 석 달) 전년비에서 얼마나 바뀌나. 기울기는 앞 해들로만, 품목 기울기는 전체 기울기 쪽으로 줄여 맞춘다.
 """
 
+import sys
+
 import numpy as np
 import pandas as pd
-from common15 import D, HEAD, KO, OUT, W, P, ape, holm, judge, log, state, without_top2
+from common15 import HEAD, OUT, P, W, ape, holm, judge, state, without_top2
 
 SER = {"apple": "apple_rep", "pear": "pear_rep"}
 GR = {"양파": ["onion"], "깐마늘": ["clove"], "사과": ["apple"], "배": ["pear"], "한우": ["beef"], "돼지": ["pork"], "과채류": ["aehobak", "cucumber_chwi", "cucumber_dadagi", "tomato", "cherry", "pepper_cheongyang", "pepper_green", "pepper_oimat", "eggplant", "paprika", "strawberry", "watermelon", "chamoe"], "엽근채소": ["baechu", "radish", "daepa", "jjokpa", "spinach", "lettuce_red", "yangbaechu", "carrot", "potato", "sweetpotato"], "과일": ["apple", "pear", "grape", "peach", "citrus", "persimmon"]}
@@ -79,5 +81,14 @@ def main() -> None:
     print(t["실제 이득(%)"].unstack().round(1).sort_values(1, ascending=False).to_string())
 
 
+def why() -> None:
+    """예측한 물량이 왜 가격에 도움이 안 되나: 작년과 달라진 폭 가운데 맞힌 몫, 못 맞힌 몫과 가격의 남은 오차의 상관. -> valuewhy15.csv"""
+    v = pd.read_parquet(OUT / "value15_pred.parquet").dropna(subset=["p1", "t1", "actual", "b"])
+    v["못 맞힌 물량"], v["가격 남은 오차"] = v.t1 - v.p1, v.actual - v.b
+    out = [{"몇 달 뒤": h, "맞힌 몫(%)": (1 - (q["못 맞힌 물량"] ** 2).sum() / (q.t1**2).sum()) * 100, "못 맞힌 물량과 가격 오차의 상관": np.nanmean([z["못 맞힌 물량"].corr(z["가격 남은 오차"]) for _, z in q.groupby("item")])} for h, q in v.groupby("h")]
+    pd.DataFrame(out).to_csv(OUT / "valuewhy15.csv", index=False)
+    print(pd.DataFrame(out).round(2))
+
+
 if __name__ == "__main__":
-    main()
+    why() if sys.argv[1:] == ["why"] else main()

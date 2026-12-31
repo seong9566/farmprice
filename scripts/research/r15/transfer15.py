@@ -7,16 +7,26 @@
 
 import argparse
 import json
-import os
 import sys
 
 import numpy as np
 import pandas as pd
-from common15 import DEV1, DEV2, HEAD, KO, OUT, R, ape, boot, full, judge, log, without_top2
+from common15 import (
+    DEV1,
+    DEV2,
+    HEAD,
+    KO,
+    OUT,
+    R,
+    ape,
+    boot,
+    judge,
+    without_top2,
+)
 
 sys.path.insert(0, str(R / "r14"))
-import transfer14 as X  # noqa: E402
-from common14 import month_of  # noqa: E402
+import transfer14 as X
+from common14 import month_of
 
 X.H = {h: 4 * h - 2 for h in range(1, 14)}
 X.TABLE = "table14L.parquet"
@@ -188,7 +198,7 @@ def score():
     cs = []
     for h in (1, 3):
         z = pd.read_parquet(TR / f"cold_{h}.parquet")
-        z = z[z.y.notna()]
+        z = z[z.y.notna() & z.s.notna()]
         for per, (a, b) in {"개발": (DEV1[0], DEV2[1]), "평가": HEAD}.items():
             v = z[z.goal.between(a, b)]
             nv = ape(v.p, v.p + v.y)

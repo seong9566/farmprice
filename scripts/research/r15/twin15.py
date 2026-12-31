@@ -18,7 +18,22 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import DEV, HEAD, OUT, RAW, W, P, R, ape, holm, judge, log, origin, state, without_top2
+from common15 import (
+    DEV,
+    HEAD,
+    OUT,
+    RAW,
+    P,
+    R,
+    W,
+    ape,
+    holm,
+    judge,
+    log,
+    origin,
+    state,
+    without_top2,
+)
 
 sys.path.insert(1, str(R / "r11"))
 HZ = 13
@@ -139,7 +154,7 @@ def onion_mod():
 HAZ = {4: 1.0, 5: 1.0, 6: 1.0, 7: 1.0}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def onion_state(o: pd.Period) -> dict:
     """기준일에 아는 연산별 생산(평년 대비)과 저장 재고(평년 대비), 평년 출고 계획."""
     D, F = onion_mod()
@@ -231,7 +246,7 @@ def simulate(i: str, o: pd.Period, p0, s0, dom, imp0, par: dict, H=HZ, shock: di
 
 
 # ───────────────────────────── 과거 시험 ─────────────────────────────
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def start(i: str, o: pd.Period) -> dict | None:
     """기준일에 알던 것만으로 시작 상태를 만든다."""
     x, day = price(i), origin(o)
@@ -265,7 +280,7 @@ def start(i: str, o: pd.Period) -> dict | None:
     return {"p0": wk - nrm[0], "dom": np.zeros(HZ + 1), "imp0": float(np.clip(imp0, -1, 1)), "nrm": nrm, "now": wk, "kw": {"stock": q["stock"], "nextq": q["q"][c_ + 1][0], "haz": q["haz"]}, "s_now": q["stock"] if o.month in (8, 9, 10, 11, 12, 1, 2, 3) else q["q"][o.year][0] if o.month in (4, 5, 6) else q["q"][c_][0]}
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def behave(i: str, yr: int) -> dict:
     return {"imp": importer(i, P(f"{yr}-01")), "sow": sow_response(yr) if i == "pork" else 0.0, "wd": share(i)[0], "wi": share(i)[1]}
 
