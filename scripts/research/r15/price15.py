@@ -18,7 +18,7 @@ import sys
 
 import numpy as np
 import pandas as pd
-from common15 import D, DEV, DEV1, DEV2, HEAD, OUT, RAW, W, P, ape, holm, judge, log, origin, state, without_top2
+from common15 import D, DEV, DEV1, DEV2, HEAD, HERE, OUT, RAW, W, P, ape, holm, judge, log, origin, state, without_top2
 from herd15 import CFG, HALF, PICK, calx, slaughter
 from herd15 import run as herd_run
 
@@ -183,3 +183,44 @@ if __name__ == "__main__":
                 for (i, h), x in r.iterrows():
                     for c in COLS:
                         log("H2 가격", f"{i} h{h} {c} lam{lam}", n, "MAPE", x[c])
+    LAM = 10.0
+    CAND = [c for c in COLS if c not in ("p0", "r12", "r14") and "실제" not in c]
+    FZ = HERE / "frozen15.json"
+    if sys.argv[1] == "freeze":                                          # 계획의 규칙: 두 절반 모두 12차보다 나쁘지 않고 전체 2% 넘게 나은 것 가운데 가장 나은 것
+        T = pd.concat(Parallel(2)(delayed(build)(i, LAM) for i in ("pork", "beef")))
+        a, b, z = tab(T, DEV1), tab(T, DEV2), tab(T, DEV)
+        pick = {}
+        for k in z.index:
+            ok = [c for c in CAND if a.loc[k, c] <= a.loc[k, "r12"] and b.loc[k, c] <= b.loc[k, "r12"] and z.loc[k, c] < 0.98 * z.loc[k, "r12"]]
+            pick[f"{k[0]}|{k[1]}"] = min(ok, key=lambda c: z.loc[k, c]) if ok else "r12"
+        fr = json.loads(FZ.read_text())
+        fr["price"] = {"lam": LAM, "pick": pick}
+        FZ.write_text(json.dumps(fr, ensure_ascii=False, indent=1))
+        print(pick)
+    if sys.argv[1] == "head":
+        pick = json.loads(FZ.read_text())["price"]["pick"]
+        T = pd.concat(Parallel(2)(delayed(build)(i, LAM) for i in ("pork", "beef"))).reset_index(drop=True)
+        T["고른 것"] = np.nan
+        for k, c in pick.items():
+            i, h = k.split("|")
+            q = (T["item"] == i) & (T.h == int(h))
+            T.loc[q, "고른 것"] = T.loc[q, c]
+        T.drop(columns=["o", "g"]).to_parquet(OUT / "price15_pred.parquet")
+        v = T[T.goal.between(*HEAD) & T.y.notna()].dropna(subset=["r12", "예측 물량", "T14"])
+        rows = []
+        for (i, h), q in v.groupby(["item", "h"]):
+            B = 6 if h >= 3 else 1
+            for kind, c, r in [("물량 효과", "예측 물량", "달력"), ("정보의 값", "실제 물량", "달력"), ("달력 효과", "달력", "없음"), ("12차와 비교", "예측 물량", "r12"), ("12차와 비교", "고른 것", "r12")]:
+                rows.append({"item": i, "h": h, "비교": kind, "모델": c, "고른 식": pick[f"{i}|{h}"], **judge(q[c], q[r], q.y, q.goal, B), "drop2": without_top2(q[c], q[r], q.y, q.goal)})
+        r = pd.DataFrame(rows)
+        for kd in ("물량 효과", "12차와 비교"):
+            m = r["비교"] == kd
+            r.loc[m, "p_holm"] = holm(r.p[m])
+        r["state"] = [state(x, x["p_holm"], x["drop2"]) if x["p_holm"] == x["p_holm"] else "참고" for x in r.to_dict("records")]
+        r.to_csv(OUT / "price15.csv", index=False)
+        print(r[["item", "h", "비교", "모델", "고른 식", "n", "ref", "cand", "gain_pct", "p", "p_holm", "drop2", "state"]].round(3).to_string())
+        x = tab(T, HEAD)
+        print(x.round(2).to_string())
+        for (i, h), y in x.iterrows():
+            for c in COLS:
+                log("H2 가격", f"{i} h{h} {c} lam{LAM}", "평가", "MAPE", y[c])
