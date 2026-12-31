@@ -33,7 +33,7 @@ def live_row(item: str, obs: pd.Timestamp, goal: str, r12: dict) -> dict:
     """그날 아는 전문가 예측 한 줄(로그)."""
     d = {"item": item, "name": "NM", "date": obs, "goal": goal, "actual": np.nan, "known": pd.Timestamp("2100-01-01"), "now": float(np.log(r12["current_price"]))}
     d |= {IN12[k]: float(np.log(v)) for k, v in r12["prices"].items() if k in IN12}
-    a = pd.read_parquet(W / "r7/mon7_pred.parquet", columns=["item", "origin", "k", "goal", *E.MON7, "last"])
+    a = pd.concat([pd.read_parquet(f, columns=["item", "origin", "k", "goal", *E.MON7, "last"]) for f in (W / "r7/mon7_pred.parquet", OUT / "mon7_live.parquet") if f.exists()])   # 뒤의 것은 old13이 만든 새 기준일
     a = a[(a["item"].astype(str) == item) & (a.k == 1) & (a.goal == goal) & (a.origin <= obs)].sort_values("origin")
     if len(a):
         z = a.iloc[-1]
