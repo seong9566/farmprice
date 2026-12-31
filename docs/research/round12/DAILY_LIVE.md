@@ -4,7 +4,7 @@
 
 ## 순서
 
-1. **수집(회사 Mac)**. 클라우드에는 공공데이터포털 키가 없고 접속도 자주 끊겨서 Mac에서 받습니다. 원격 세션(폴더 `/Users/stecdev/orca/workspaces/farmprice/Remote-Session`)에 이렇게 시킵니다.
+1. **수집(회사 Mac)**. 클라우드에는 공공데이터포털 키가 없고 접속도 자주 끊겨서 Mac에서 받습니다. 원격 세션(폴더 `/Users/stecdev/Desktop/workspace/personal_project/farmprice`)에 이렇게 시킵니다.
 
    > `cd /Users/stecdev/Desktop/workspace/personal_project/farmprice` 에서
    > `uv run --no-project --python .venv/bin/python --with numpy --with pandas --with requests python data/live_code/scripts/research/r12/collect12.py --out data/live_input --days 10` 을 돌립니다. ok가 false인 원천이 있으면 2분 뒤 한 번만 다시 돌립니다. 키는 찍지 않습니다. 나온 `live_input_YYYYMMDD.json`을 드라이브 `팜프라이스 수집 데이터/live_input/`에 복사하고 크기와 상태를 알립니다. 체크아웃·커밋·다른 파일은 건드리지 않습니다.
