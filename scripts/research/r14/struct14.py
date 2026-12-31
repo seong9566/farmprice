@@ -22,7 +22,9 @@ def cats() -> pd.Series:
     return f.set_index(f.key.astype(str)).cat.astype(str)
 
 
-def parts() -> None:
+def parts(again: bool = False) -> None:
+    if again:                                                                # 저장한 예측으로 표만 다시
+        return grade(pd.read_parquet(OUT / "struct14.parquet"))
     f, X, _ = data(1)
     k = (f.country == "KR").to_numpy()
     f, X = f[k].reset_index(drop=True), X[k]
@@ -61,8 +63,13 @@ def parts() -> None:
     o = pd.concat(res, ignore_index=True)
     o = gapfix(truth(o, 1), [c for c in o if c.startswith("st|")])
     o.to_parquet(OUT / "struct14.parquet")
+    grade(o)
+
+
+def grade(o: pd.DataFrame) -> None:
     r = table(o, C, 1)
     v = o[o.goal.between(*C) & o.actual.notna()]
+    v = v.dropna(subset=[f"P|{m}" for m in r.model if f"P|{m}" in v])          # 예측이 빈 4줄은 모두 같이 뺌
     js = {m: judge(v[f"P|{m}"], v["P|st|직접"], v.actual, v.goal) for m in r.model if m not in ("now", "st|직접")}
     r["준 몫(%)"] = r.model.map({m: j["gain_pct"] for m, j in js.items()})
     r["p"] = r.model.map({m: j["p"] for m, j in js.items()})
@@ -208,4 +215,4 @@ def passthru() -> None:
 
 
 if __name__ == "__main__":
-    {"parts": parts, "share": share, "flex": flex, "passthru": passthru}[sys.argv[1]]()
+    {"parts": parts, "grade": lambda: parts(True), "share": share, "flex": flex, "passthru": passthru}[sys.argv[1]]()

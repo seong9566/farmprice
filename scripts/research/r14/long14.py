@@ -61,13 +61,14 @@ def score() -> None:
     a = pd.read_parquet(W / "r13/annual13_pred.parquet")
     q = L[(pd.PeriodIndex(month_of(L.t)).month == 11) & L["item"].isin(REP.values())].copy()
     q["item"] = q["item"].replace({v: k for k, v in REP.items()})
-    q["month"] = q.goal
+    q["month"], q["yr0"] = q.goal, pd.PeriodIndex(month_of(q.t)).year + 1         # 전년 11월에 낸 것만(그해 11월의 한 달 앞 예측과 섞지 않음)
+    q = q[q.goal.str[:4].astype(int) == q.yr0]
     for c in KINDS:
         q[c] = q.p + q[f"tree|{c}"]
-    m = a.merge(q[["item", "month", *KINDS]], on=["item", "month"], how="left")
+    m = a.merge(q[["item", "month", *KINDS]], on=["item", "month"], how="left", validate="one_to_one")
     m["반반"] = (m["함께"] + m.oper) / 2
     out = []
-    for per, lo in (("2017~2026", 2017), ("2022~2026", 2022)):
+    for per, lo in (("2020~2026", 2020), ("2022~2026", 2022)):
         for i, g in m[(m.yr >= lo) & m.actual.notna()].groupby("item"):
             for kind in ("월별", "연평균"):
                 z = g if kind == "월별" else g.groupby("yr")[["oper", "last", "normal", "last_year", "r13", "actual", *KINDS, "반반"]].agg(lambda s: np.log(np.exp(s).mean()) if s.notna().any() else np.nan).reset_index()

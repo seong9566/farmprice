@@ -47,7 +47,7 @@ def scen(seeds: int = 12) -> None:
             D = np.array([np.log(path(K, p, st, ws, s, **kw)[:, 0] / b[s][:, 0]) for s, (st, ws) in enumerate(warm)])
             V = np.array([path(K, p, st, ws, s, **kw)[t0:t0 + 26, 1].mean() / b[s][t0:t0 + 26, 1].mean() - 1 for s, (st, ws) in enumerate(warm)])
             e = pd.DataFrame([shape(d, t0) for d in D])
-            rows.append({"품목": ko, "충격": nm, **e.mean().to_dict(), "낮음(뒤 반년)": e["뒤 반년 평균(%)"].quantile(0.1), "높음(뒤 반년)": e["뒤 반년 평균(%)"].quantile(0.9), "거래량 변화(%)": V.mean() * 100})
+            rows.append({"품목": ko, "충격": nm, **e.mean().to_dict(), "절반으로 돌아오기까지(주)": e["절반으로 돌아오기까지(주)"].fillna(61).median(), "60주 안에 못 돌아온 몫(%)": e["절반으로 돌아오기까지(주)"].isna().mean() * 100, "낮음(뒤 반년)": e["뒤 반년 평균(%)"].quantile(0.1), "높음(뒤 반년)": e["뒤 반년 평균(%)"].quantile(0.9), "거래량 변화(%)": V.mean() * 100})
             paths.append(pd.DataFrame({"품목": ko, "충격": nm, "주": np.arange(NW) - t0, "변화(%)": np.expm1(D.mean(0)) * 100}))
     r = pd.DataFrame(rows)
     r.to_csv(OUT / "world14_scen.csv", index=False)
