@@ -94,7 +94,7 @@ def run(i: str, use_cal=True, use_coh=True, lam=0.01, lam2=0.3, start="2013-01",
     B = births() if i == "beef" else None
     Bk = pd.Series([(m + 1).start_time + 19 * D for m in B.index], B.index) if i == "beef" else None
     rows = []
-    for o in pd.period_range(P(start) - 36, s.index[-1], freq="M"):
+    for o in pd.period_range(P(start) - 36, s.index[-1] + 1, freq="M"):
         day = origin(o)
         ok = s[kn <= day]
         if len(ok) < 26:
@@ -171,6 +171,10 @@ def head() -> None:
     k = T["item"].isin(HALF)
     T["m_alone"] = T.m
     T.loc[k, "m"] = (T.m + T.naive_cal)[k] / 2
+    zero = T[T.h == 0].set_index(["item", "o"])                              # 열두 달 뒤: 바탕이 될 기준 달의 도축이 아직 안 나왔으므로 그달 전망을 바탕으로
+    for c in ("m", "naive_ly", "naive_cal"):
+        q = T.h == 12
+        T.loc[q, c] = [zero[c].get((r.item, r.o), np.nan) - (zero.cal.get((r.item, r.o), np.nan) if c != "naive_ly" else 0) + (r.cal if c != "naive_ly" else 0) for r in T[q].itertuples()]
     T["o"], T["g"] = T.o.astype(str), T.g.astype(str)
     T.drop(columns="gk").to_parquet(OUT / "herd15_pred.parquet")
     T["goal"] = T.g

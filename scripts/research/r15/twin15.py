@@ -313,13 +313,14 @@ def choose(t: pd.DataFrame) -> pd.DataFrame:
 
 
 def back() -> None:
-    from price15 import refs
+    from price15 import refs, truth
 
     rows, picks, keep = [], [], []
     for i in ("pork", "onion"):
         z = choose(pd.read_parquet(OUT / f"twin15_paths_{i}.parquet"))
         picks.append(z.groupby([z.o.dt.year, "band"]).pick.first().rename("φ/ρ/새 연산에 남는 몫").reset_index().assign(item=i))
         z = z.merge(refs(i)[["h", "g", "r12"]], on=["h", "g"], how="left")
+        z["y"] = truth(i).reindex(z.g).to_numpy()                                 # 정답은 앞 차수와 같은 줄로
         z["mix"] = (z.m + z.r12) / 2
         z["goal"] = z.g.astype(str)
         keep.append(z.assign(item=i).drop(columns=["o", "g"]))

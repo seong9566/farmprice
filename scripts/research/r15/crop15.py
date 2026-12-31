@@ -64,7 +64,7 @@ def table() -> pd.DataFrame:
         s = V[i]
         price = M[i] if i in M else pd.Series(dtype=float)
         x = s - np.array([c(m)[0] for m in s.index])
-        for o in pd.period_range("2019-04", s.index[-1], freq="M"):
+        for o in pd.period_range("2019-04", s.index[-1] + 1, freq="M"):
             day, l = origin(o), o - 1
             yy = x - x.shift(12)
             py = price - price.shift(12)
