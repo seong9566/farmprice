@@ -161,10 +161,16 @@ def table(t: pd.DataFrame, per, cols) -> pd.DataFrame:
 
 
 PICK = {"pork": "달력", "beef": "달력+사육"}                                 # 개발 기간(2016~2021) 1~12달 평균으로 고름
+HALF = ("pork",)                                                         # 돼지는 '작년×영업일'과 반반이 개발에서 가장 나음(3.90 대 4.35, 4.18)
 
 
 def head() -> None:
-    T = pd.concat([run(i, **CFG[n]) for i, n in PICK.items()])
+    from joblib import Parallel, delayed
+
+    T = pd.concat(Parallel(2)(delayed(run)(i, **CFG[n]) for i, n in PICK.items()), ignore_index=True)
+    k = T["item"].isin(HALF)
+    T["m_alone"] = T.m
+    T.loc[k, "m"] = (T.m + T.naive_cal)[k] / 2
     T["o"], T["g"] = T.o.astype(str), T.g.astype(str)
     T.drop(columns="gk").to_parquet(OUT / "herd15_pred.parquet")
     T["goal"] = T.g
