@@ -13,8 +13,12 @@ HARV = {"onion": 6, "clove": 7, "apple_rep": 11, "pear_rep": 10}
 NAME = {"apple_rep": "사과", "pear_rep": "배", "potato": "감자", "sweetpotato": "고구마", **KO}
 
 
+KEPT = {}
+
+
 def add(rows, who, what, item, rule, gain, block, base="바로 팔기(또는 늘 하던 대로)"):
     g = pd.Series(np.asarray(gain, float))
+    KEPT[(who, what, item, rule)] = (g, np.asarray(block))
     if len(g) < 4:
         return
     lo, hi, p = boot(block, g) if g.abs().sum() > 0 else (0, 0, 1)
@@ -22,7 +26,7 @@ def add(rows, who, what, item, rule, gain, block, base="바로 팔기(또는 늘
 
 
 def main() -> None:
-    L = pd.concat([pd.read_parquet(OUT / f"long_{h}.parquet") for h in range(1, 14)], ignore_index=True)
+    L = pd.concat([pd.read_parquet(OUT / f"long_{h}.parquet") for h in range(1, 14)], ignore_index=True).dropna(subset=["tree|함께", "tree|한국만"]).reset_index(drop=True)
     L["m"], L["yr"] = L.t % 48 // 4 + 1, L.t // 48
     rows, acts = [], []
     # 1. 농가: 수확한 달에 바로 팔까, 몇 달 뒤에 팔까(최대 여덟 달). 달마다 한 번 정하고 바꾸지 않는다
@@ -79,6 +83,21 @@ def main() -> None:
     r.to_csv(OUT / "biz14.csv", index=False)
     pd.concat(acts).to_csv(OUT / "biz14_acts.csv", index=False)
     print(r.round(2).to_string())
+    # AI가 단순 규칙(평년 계절, 늘 석 달 뒤, 늘 계약)보다 나은가: 같은 결정끼리 짝지은 차이
+    v = []
+    for (who, what, item, rule), (g, b) in KEPT.items():
+        if rule not in ("AI(해외 함께)", "14차 예측"):
+            continue
+        for other in ("AI(한국만)", "평년 계절", "늘 석 달 뒤", "늘 계약", "늘 미루기"):
+            z = KEPT.get((who, what, item, other))
+            if z is None or len(z[0]) != len(g) or not (g - z[0]).abs().sum():
+                continue
+            lo, hi, p = boot(b, g - z[0])
+            v.append({"누가": who, "무엇": what, "품목": item, "AI": g.mean(), "단순 규칙": other, "그 이득": z[0].mean(), "차이(%p)": (g - z[0]).mean(), "낮음": lo, "높음": hi, "p": p})
+    v = pd.DataFrame(v)
+    v["p_holm"] = holm(v.p)
+    v.to_csv(OUT / "biz14_vs.csv", index=False)
+    print(v.round(3).to_string())
 
 
 if __name__ == "__main__":

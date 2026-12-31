@@ -11,6 +11,8 @@
 import argparse
 import hashlib
 import json
+import os
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -34,7 +36,7 @@ def past_like(item: str, x: pd.DataFrame, k: int = 3) -> list[dict]:
     c = ["n1", "n2", "n3", "n4", "n5", "n6"]
     a = x[(x.grp == r.grp.iloc[0]) & x.y1.notna() & (x.t < r.t.iloc[0] - 8)]
     d = np.sqrt(((a[c].to_numpy() - r[c].to_numpy()) ** 2).sum(1))
-    a = a.assign(d=d).sort_values("d").drop_duplicates(["country", "item", a.t // 48])
+    a = a.assign(d=d, yr=a.t // 48).sort_values("d").drop_duplicates(["country", "item", "yr"])
     return [{"나라": z.country, "품목": z.item, "때": str(month_of([z.t])[0]), "뒤 한 달(%)": round(float(np.expm1(z.y1)) * 100, 1)} for z in a.head(k).itertuples()]
 
 
@@ -42,9 +44,7 @@ def main(issued: str) -> None:
     ver = sha(b"".join((HERE / f).read_bytes() for f in CODE))[:12]
     dv = sha((OUT / "table14.parquet").read_bytes())[:12]
     pick, led = json.load(open(FZ))["final"], []
-    for f in (W / "r12/live/forecasts.jsonl", W / "r13/live/forecasts.jsonl"):
-        if not f.exists():
-            f = W / f"base/w/{f.parts[-3]}/live/forecasts.jsonl"
+    for f in (Path(os.environ.get("FARMPRICE_R12_LEDGER", W / "r12/live/forecasts.jsonl")), Path(os.environ.get("FARMPRICE_R13_LEDGER", W / "r13/live/forecasts.jsonl"))):
         led.append([r for r in read(f) if r.get("kind") == "price" and r["target_name"] == "m1"])
     s = pd.read_parquet(W / "r13/series13.parquet")
     s["key"] = s.key.astype(str)

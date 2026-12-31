@@ -131,7 +131,7 @@ def synth(runs: int = 60) -> None:
     d, h = X.table(o, A, 1), X.table(o, C, 1)
     for r in d.itertuples():
         log("부10 가짜 자료", r.model, "A", "MAPE63", r.all63)
-    v = o[o.goal.between(*C) & o.actual.notna()]
+    v = o[o.goal.between(*C) & o.actual.notna()].dropna(subset=[c for c in o if c.startswith("P|")])
     h["개발 MAPE"] = h.model.map(d.set_index("model").all63)
     h["준 몫(%)"] = [judge(v[f"P|{m}"], v["P|sy|한국만"], v.actual, v.goal)["gain_pct"] if m not in ("now", "sy|한국만") else 0 for m in h.model]
     h["p"] = [judge(v[f"P|{m}"], v["P|sy|한국만"], v.actual, v.goal)["p"] if m not in ("now", "sy|한국만") else np.nan for m in h.model]

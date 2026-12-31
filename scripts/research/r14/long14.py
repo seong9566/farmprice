@@ -43,7 +43,7 @@ def quant(d: pd.DataFrame, c: str) -> pd.DataFrame:
 def score() -> None:
     L = pd.concat([pd.read_parquet(OUT / f"long_{h}.parquet") for h in range(1, 14)], ignore_index=True)
     L["goal"] = (month_of(L.t) + L.h).astype(str)
-    v = L[L.goal.between(*C) & L.y.notna()]
+    v = L[L.goal.between(*C) & L.y.notna()].dropna(subset=[f"tree|{k}" for k in KINDS])    # 특징이 빈 몇 줄은 모두 같이 뺌
     cols = {"지금 가격": None, "평년 계절": "계절", **{k: f"tree|{k}" for k in KINDS}}
     rows = []
     for h, g in v.groupby("h"):

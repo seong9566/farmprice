@@ -166,10 +166,17 @@ def supply(d: pd.DataFrame) -> pd.DataFrame:
 
 
 def errors(d: pd.DataFrame) -> pd.DataFrame:
-    """한국 사건: 공개 뒤 첫 예측(그 달 23일)이 다음 달을 얼마나 틀렸나. 9·12·13차."""
-    o = pd.read_parquet(W / "r13/final_NM.parquet")
-    o.to_parquet(OUT / "_nm.parquet")
-    return d
+    """한국 사건에 그때 모델들의 다음 달 예측과 오차를 붙인다(공개된 뒤 첫 23일 예측). 13차까지의 저장한 백테스트 예측을 읽기만 한다."""
+    p = pd.read_parquet(W / "r13/final_NM.parquet", columns=["item", "goal", "now", "actual", "r9", "r12", "r13"])
+    p["item"] = p["item"].astype(str).replace({"clove": "garlic"})
+    k = d[(d.나라 == "KR") & d.품목.isin(["onion", "garlic", "apple", "pear", "beef", "pork"])].copy()
+    pub = pd.to_datetime(k.공개일)
+    k["goal"] = (pub.dt.to_period("M") + 1 + (pub.dt.day > 22).astype(int)).astype(str)
+    k = k.merge(p.rename(columns={"item": "품목"}), on=["품목", "goal"], how="left")
+    out = pd.DataFrame({"번호": k.번호, "예측한 달": k.goal, "실제 움직임(%)": np.expm1(k.actual - k.now) * 100})
+    for c, n in (("r9", "9차"), ("r12", "12차"), ("r13", "13차")):
+        out[f"{n} 예측(%)"], out[f"{n} 오차(%)"] = np.expm1(k[c] - k.now) * 100, np.abs(np.expm1(k[c] - k.actual)) * 100
+    return d.merge(out, on="번호", how="left")
 
 
 def main() -> None:
@@ -187,6 +194,7 @@ def main() -> None:
     d["크기"] = d.크기.astype(str)
     d = supply(reactions(d))
     d.insert(0, "번호", [f"E{i:05d}" for i in range(len(d))])
+    d = errors(d)
     d.to_parquet(OUT / "events14.parquet")
     print(len(d), d.묶음.nunique(), d.groupby(["종류"]).agg(줄=("번호", "size"), 묶음=("묶음", "nunique"), 나라=("나라", "nunique"), 반응=("계절뺀3", "count"), 셋달=("계절뺀3", "median")).round(3).to_string())
     print(json.dumps({"나라": d.나라.value_counts().to_dict()}, ensure_ascii=False))
