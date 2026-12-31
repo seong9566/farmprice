@@ -1,0 +1,35 @@
+나라,지역,종류,품목,발생일,공개일,끝,크기,단위,출처,믿음,설명,묶음
+IN,마하라슈트라,수출 금지,onion,2010-12-20,2010-12-20,2011-01-15,100,%,https://www.ibtimes.co.in/,문서 확인,철 늦은 비로 양파가 상해 값이 뛰자 수출을 막음,IN_양파_2010
+IN,마하라슈트라,수출 최저가,onion,2013-08-14,2013-08-14,2013-12-26,650,$/t,https://www.ibtimes.co.in/,부분 확인,수출 최저 가격을 다시 매김(첫 시행일은 기사 기준),IN_양파_2013
+IN,마하라슈트라,수출 규제 완화,onion,2013-12-20,2013-12-20,,150,$/t,https://www.ibtimes.co.in/,부분 확인,수출 최저 가격을 350에서 150달러로 낮춤(12월 중순 기준),IN_양파_2013
+IN,,수출 최저가,onion,2014-06-17,2014-06-17,,300,$/t,https://www.ibtimes.co.in/,문서 확인,수출 최저 가격 부활,IN_양파_2014
+IN,,수출 최저가,onion,2019-09-13,2019-09-13,2019-09-29,850,$/t,https://globaltradealert.org/state-act/38550/india-temporary-ban-on-export-of-onions,문서 확인,수출 최저 가격,IN_양파_2019
+IN,,수출 금지,onion,2019-09-29,2019-09-29,2020-03-14,100,%,https://globaltradealert.org/state-act/38550/india-temporary-ban-on-export-of-onions,문서 확인,국내 값을 누르려고 수출 전면 금지,IN_양파_2019
+IN,,수출 규제 완화,onion,2020-03-02,2020-03-02,,100,%,https://globaltradealert.org/state-act/38550/india-temporary-ban-on-export-of-onions,문서 확인,수출 제한을 모두 풀겠다고 발표(시행 3월 15일),IN_양파_2020봄
+IN,,수출 금지,onion,2020-09-15,2020-09-15,2021-01-01,100,%,https://www.freshplaza.com/article/9280846/,문서 확인,겨울 작황이 나빠 국내 물량이 줄자 수출 금지,IN_양파_2020
+IN,,수출 규제 완화,onion,2021-01-01,2020-12-28,,100,%,https://www.freshplaza.com/article/9280846/,부분 확인,1월 1일부터 수출 재개(발표일은 기사 기준),IN_양파_2020
+IN,,수출세,onion,2023-08-19,2023-08-19,2023-10-28,40,%,https://globaltradealert.org/state-act/76914,문서 확인,수출세 40%,IN_양파_2023
+IN,,수출 금지,onion,2023-12-08,2023-12-07,2024-05-03,100,%,https://globaltradealert.org/intervention/82428,문서 확인,수출 전면 금지,IN_양파_2023
+IN,,수출 규제 완화,onion,2024-05-04,2024-05-03,,100,%,https://globaltradealert.org/intervention/82428,문서 확인,수출 재개,IN_양파_2024
+IN,,수출 규제 완화,onion,2025-04-01,2025-03-22,,20,%,https://pib.gov.in/PressReleasePage.aspx?PRID=2114060,문서 확인,수출세 20% 철회,IN_양파_2025
+RU,,수입 금지,apple;pear;tomato;onion;garlic;pork;beef;peach;cabbage;carrot;cucumber,2014-08-06,2014-08-07,,100,%,https://food.ec.europa.eu/,문서 확인,러시아가 유럽 농식품 수입을 막음. 수출국(폴란드 등)에는 수요 충격,RU_금수_2014
+PL,,수출길 막힘,apple;pear;tomato;onion;pork;beef;cabbage;carrot;cucumber,2014-08-06,2014-08-07,,,,https://food.ec.europa.eu/,문서 확인,러시아 금수로 수출길이 막힘,RU_금수_2014
+NL,,수출길 막힘,apple;pear;tomato;onion;pork;cabbage;carrot;cucumber,2014-08-06,2014-08-07,,,,https://food.ec.europa.eu/,문서 확인,러시아 금수로 수출길이 막힘,RU_금수_2014
+BE,,수출길 막힘,apple;pear;tomato;pork,2014-08-06,2014-08-07,,,,https://food.ec.europa.eu/,문서 확인,러시아 금수로 수출길이 막힘(배 수출이 특히 큼),RU_금수_2014
+ES,,수출길 막힘,peach;pork;apple;pear;tomato,2014-08-06,2014-08-07,,,,https://food.ec.europa.eu/,문서 확인,러시아 금수로 수출길이 막힘,RU_금수_2014
+EL,,수출길 막힘,peach;strawberry;kiwi,2014-08-06,2014-08-07,,,,https://food.ec.europa.eu/,문서 확인,러시아 금수로 수출길이 막힘,RU_금수_2014
+PL,,수출길 막힘,pork,2014-01-30,2014-01-31,,25,% (유럽 수출 가운데 러시아 몫),https://epthinktank.eu/2014/04/23/russias-import-ban-on-eu-pork-meat/,문서 확인,리투아니아 폴란드 멧돼지 돼지열병 뒤 러시아가 유럽 돼지고기 수입을 막음,RU_돼지_2014
+DE,,수출길 막힘,pork,2014-01-30,2014-01-31,,25,% (유럽 수출 가운데 러시아 몫),https://epthinktank.eu/2014/04/23/russias-import-ban-on-eu-pork-meat/,문서 확인,러시아가 유럽 돼지고기 수입을 막음,RU_돼지_2014
+DE,브란덴부르크,아프리카돼지열병,pork,2020-09-10,2020-09-10,,,,https://ahdb.org.uk/,문서 확인,독일 첫 멧돼지 확진 뒤 중국과 한국 등이 수입을 막음,DE_ASF_2020
+ES,카탈루냐,아프리카돼지열병,pork,2025-11-28,2025-11-28,,20,센트/kg (한 주 내림),https://www.producer.com/daily/spain-reports-first-swine-fever-case-in-three-decades-jeopardizing-exports-to-china/,문서 확인,1994년 뒤 처음으로 멧돼지 확진,ES_ASF_2025
+IT,,봄 서리,apple;pear;peach;apricot;kiwi;plum,2021-04-07,2021-04-15,,,,https://www.freshplaza.com/article/9334934/,부분 확인,4월 초 서리. 피해 규모는 6월 말에 알려짐,EU_서리_2021
+FR,,봄 서리,apple;pear;peach;apricot;cherry;plum,2021-04-07,2021-04-15,,-50,% (배 생산 전망),https://www.freshplaza.com/article/9334934/,문서 확인,4월 초 서리로 배 생산 절반 전망(6월 30일 발표),EU_서리_2021
+BE,,봄 서리,apple;pear,2017-04-20,2017-04-30,,,,https://www.freshplaza.com/article/2179626/,부분 확인,4월 하순 서리. 규모는 8월 전망에서 확인,EU_서리_2017
+NL,,봄 서리,apple;pear,2017-04-20,2017-04-30,,,,https://www.freshplaza.com/article/2179626/,부분 확인,4월 하순 서리. 규모는 8월 전망에서 확인,EU_서리_2017
+PL,,봄 서리,apple;pear;cherry;plum,2017-04-20,2017-04-30,,,,https://www.freshplaza.com/article/2179626/,부분 확인,4월 하순 서리. 규모는 8월 전망에서 확인,EU_서리_2017
+CN,산둥,작황 부진,garlic,2015-11-20,2016-06-15,,-15,% (수확량),https://www.freshplaza.com/article/164684/OVERVIEW-GLOBAL-MARKET-GARLIC/,부분 확인,겨울 추위로 2016년 수확이 10~20% 줄고 투기 저장이 겹침(공개일은 수확기로 잡음),CN_마늘_2016
+IN,,해외 수요 급증,garlic,2016-06-15,2016-10-07,,200,% (수출 늘어난 폭),https://www.freshplaza.com/article/164684/OVERVIEW-GLOBAL-MARKET-GARLIC/,문서 확인,중국 물량이 줄자 인도 마늘 수출이 세 배로 늘고 값이 두 배,CN_마늘_2016
+ES,,해외 수요 급증,garlic,2016-06-15,2016-10-07,,,,https://www.freshplaza.com/article/164684/OVERVIEW-GLOBAL-MARKET-GARLIC/,문서 확인,중국 물량이 줄어 스페인 수출이 늘어남,CN_마늘_2016
+FR,,작황 부진,garlic,2016-05-31,2016-10-07,,-29,% (면적당 수확),https://www.freshplaza.com/article/164684/OVERVIEW-GLOBAL-MARKET-GARLIC/,문서 확인,4~5월 비로 수확량 감소,CN_마늘_2016
+ES,안달루시아,작황 부진,garlic,2023-06-01,2023-12-22,,-45.5,% (안달루시아 생산),https://www.freshplaza.com/asia/article/9587776/global-market-overview-garlic/,문서 확인,가뭄으로 생산 감소,ES_마늘_2023
+KR,,봄 서리,apple;pear,2023-04-28,2024-04-25,,,,https://www.mafra.go.kr/,문서 확인,3월 말 저온과 4월 말 서리로 2023년 사과 배 생산이 크게 줄었다고 정부가 밝힘(원인 공개일 기준),KR_서리_2023
