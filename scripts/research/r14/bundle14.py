@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import io
 import shutil
@@ -110,20 +111,16 @@ def predictions(out: Path) -> None:
         z = pd.DataFrame({"target": f.stem.split("_")[1], "item": d["item"], "date": pd.to_datetime(d.date).dt.date, "goal": d.goal, "pick": d.pick14.astype(str)})
         for c in ("now", "r12", "r13", "r14"):
             z[f"won_{c}"], z[f"ape_{c}"] = np.exp(d[c]).round(1), ape(d[c], d.actual)
+        z.loc[(z["item"] == "pork") & (z["date"] >= datetime.date(2019, 7, 1)) & (z["date"] < datetime.date(2021, 11, 1)), "won_now"] = np.nan  # 협회 값 구간은 원값을 싣지 않는다
         z["won_actual"] = np.exp(d.actual).round(1)
         P.append(z)
     pd.concat(P).to_csv(out / "price.csv.gz", index=False)
-    Q = []
-    for h in (1, 3, 6, 12):
-        d = pd.read_parquet(OUT / f"tr_{h}.parquet")
-        Q.append((h, d))
-    from transfer14 import gapfix, truth
     R = []
-    for h, d in Q:
-        cs = [c for c in d if "|" in c]
-        d = gapfix(truth(d, h), cs)
+    for h in (1, 3, 6, 12):
+        d = pd.read_parquet(OUT / f"tr_{h}.parquet")                          # 정답과 마지막 가격이 이미 붙어 있다
+        cs = [c[2:] for c in d if c.startswith("P|")]
         d = d[d.goal.astype(str).between(*C) & d.actual.notna()]
-        R.append(pd.DataFrame({"h": h, "item": d["item"].astype(str), "goal": d.goal.astype(str)} | {c: ape(d[f"P|{c}"], d.actual) for c in cs if f"P|{c}" in d}))
+        R.append(pd.DataFrame({"h": h, "item": d["item"].astype(str), "goal": d.goal.astype(str)} | {c: ape(d[f"P|{c}"], d.actual) for c in cs}))
     pd.concat(R).to_csv(out / "transfer_errors.csv.gz", index=False)
     from common14 import month_of
     L = pd.concat([pd.read_parquet(OUT / f"long_{h}.parquet") for h in range(1, 14)])

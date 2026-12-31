@@ -81,6 +81,7 @@ def main() -> None:  # noqa: PLR0915
 
     # ───────── 04 자료
     c = fo.groupby("country").agg(품목=("item", "nunique"), 처음=("처음", "min"), 끝=("끝", "max"), 칸=("칸", "sum")).reset_index()
+    c["처음"], c["끝"] = c["처음"].astype(int).astype(str), c["끝"].astype(int).astype(str)
     c["나라"] = c.country.map(NAT)
     files["04_GLOBAL_DATA"] = f"""# 14차 국가별 수집 자료와 품질
 
@@ -109,7 +110,7 @@ def main() -> None:  # noqa: PLR0915
 | 기상 | 미국 해양대기청 GHCN-Daily | 공개 | 아니오. 사건으로 뽑은 결과만 |
 | 세계 지도 | Natural Earth(world-atlas 2.0.2) | 공공 영역 | 대시보드 안에 들어 있음 |
 
-다시 받는 순서는 `scripts/research/r14/global14.py` 앞머리와 묶음의 `reproduction/README.md`에 있습니다.
+다시 받는 순서는 `scripts/research/r14/global14.py` 앞머리와 묶음의 `reproduction/README.md`에 있습니다. 연구에 쓴 원본은 현성 님의 비공개 구글 드라이브 `팜프라이스 수집 데이터/해외 시장 자료 (14차)`에 나라와 제공처별로 보관했습니다. 인도는 양파·마늘·사과·배, FAOSTAT의 큰 표는 여섯 품목과 관련된 줄만 남겼습니다. 미국 자료는 사본의 조건을 확인하지 못해 받는 법만 적습니다. 스리랑카 원본은 비영리 조건이므로 다른 곳에 옮기거나 서비스에 쓰지 마세요.
 
 ## 접근을 시도했으나 받지 못한 곳
 
