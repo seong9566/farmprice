@@ -29,11 +29,11 @@
 2026-12-31 현성님이 승인했습니다. 한국 시간 매월 23일 오후 1시 17분에 돌고 첫 실행은 2027-01-23입니다. 규칙은 13차 [RESEARCH_STATE.md](https://github.com/seong9566/farmprice/blob/claude/project-thread-1ri41e/docs/research/round13/RESEARCH_STATE.md)의 "매월 기록"을 따릅니다.
 
 1. 그날의 `run`이 끝났는지 봅니다. `month`는 오늘의 12차 기록이 없으면 멈춥니다.
-2. 옛 전문가 표 `w/r7/mon7_pred.parquet`에 새 목표 달을 채웁니다. **이 과정은 13차 스레드가 만들고 있고 아직 없습니다.** 없으면 건너뜁니다. 빈 전문가가 절반을 넘으면 `record13`이 12차 값을 적고 `final`에 "R12(전문가 부족)"이라고 남기며, 보고에서도 그렇게 밝힙니다.
+2. `month`의 첫 단계가 13차의 `old13.py`를 불러 1~7차 모델의 새 기준일 값을 `w/r13/mon7_live.parquet`에 덧붙입니다(약 8분, 작업 폴더 `/home/user/old13`, 환경 `/home/user/fmenv/v`). 실패해도 멈추지 않습니다. 빈 전문가가 절반을 넘으면 `record13`이 12차 값을 적고 `final`에 "R12(전문가 부족)"이라고 남기며, 보고에서도 그렇게 밝힙니다.
 3. 기록하고 보관합니다.
 
    ```bash
-   python scripts/research/r12/daily12.py month --limit 60    # 끝 코드 3이면 다시. 모두 약 28분이고 한 단계가 7분까지 걸리므로 뒤에서 돌린다
+   python scripts/research/r12/daily12.py month --limit 60    # 끝 코드 3이면 다시. 모두 약 36분이고 한 단계가 7분까지 걸리므로 뒤에서 돌린다
    python scripts/research/r12/daily12.py save
    ```
 
@@ -44,7 +44,7 @@
 
 ## 성적으로 세는 것
 
-채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `9d5c5ac`)를 씁니다. 13차 원장(`w/r13/live/forecasts.jsonl`, 132줄)도 읽습니다. 13차 경보 가운데 발행일 당일이 기간에 든 것은 원장에 순수 미래로 적혀 있어도 `report`가 일부 관측으로 세고, 경보 성적은 날 기준으로 적습니다. 13차의 새 예측은 매월 23일에 적습니다(아래). `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
+채점은 13차의 통합 채점기 `scripts/research/r13/live13.py`(브랜치 `claude/project-thread-1ri41e`, 커밋 `cd95fec`)를 씁니다. 13차 원장(`w/r13/live/forecasts.jsonl`, 132줄)도 읽습니다. 13차 경보 가운데 발행일 당일이 기간에 든 것은 원장에 순수 미래로 적혀 있어도 `report`가 일부 관측으로 세고, 경보 성적은 날 기준으로 적습니다. 13차의 새 예측은 매월 23일에 적습니다(아래). `state`가 공식이고 `primary`가 참이며 `status`가 순수 미래인 줄만 성적입니다. 나머지는 잠정이거나 되짚기라서 보고에서 그렇게 밝힙니다. 같은 목표일의 예측은 서로 독립이 아니므로 목표 끝날의 가짓수를 함께 적습니다.
 
 `live12.py score`는 더 쓰지 않습니다. 4차의 7일·30일 평균 등을 하루 가격으로 채점했고, 행동과 위험을 채점하지 않았습니다. 그때 적은 `scores.jsonl` 58줄은 지우지 않고 남겨 두었습니다.
 
@@ -57,8 +57,9 @@
 ## 컴퓨터가 새로 만들어졌을 때
 
 1. 파이썬 3.13 가상환경 `/home/user/venv`, `/home/user/pfn`을 `live-daily/env/{venv,pfn}.txt`의 버전으로 만듭니다(farmprice는 이 저장소를 `-e`로). TabPFN 가중치는 처음 돌 때 huggingface.co에서 받습니다.
-2. `git worktree add --detach /home/user/r13wt 9d5c5ac`
+2. `git worktree add --detach /home/user/r13wt cd95fec`
 3. `python scripts/research/r12/daily12.py restore`
+4. 매월 23일 기록용: `/home/user/fmenv/v`를 `research-r13/old13/fmenv.txt`로 만들고(파이썬 3.13), `python /home/user/r13wt/scripts/research/r13/old13.py restore`. 기반 모델 가중치 약 2.5GB는 처음 돌 때 huggingface.co에서 받습니다.
 
 ## 알려진 한계
 

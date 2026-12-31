@@ -72,7 +72,7 @@ def setup() -> None:
 
 # ---------------------------------------------------------------- 보관(컴퓨터가 새로 만들어져도 이어서 돌 수 있게)
 SKIP = ("w/raw", "w/r4", "w/r5", "w/r6", "w/r7", "w/r8", "w/r9/before_audit", "w/r9/pred9*", "w/r9/experts9*", "w/r9/frame9*", "w/r11/parity*", "w/r11/pre_audit", "w/r11/audit", "w/r11/newdata", "w/r12/before_fix", "w/r10x/results", "raw/mafra_settlement", "raw/seoul_auction", "raw/at_auction", "raw/kamis_wholesale_all", "raw/isd", "raw/gsod", "raw/agri_weather*", "raw/r1*_newdata", "raw/krei_*", "raw/intl6", "raw/ekape_parts", "raw/livestock_farms", "raw/garak_volume", "raw/market_volume")
-DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "w/r13/live", "w/r7/mon7_pred.parquet", "w/r7/day7_pred.parquet", "w/r12/main12_final.parquet", "scores13", "log", "raw/ekape_auction_recent")
+DAILY = ("w/r10x/home/ledger", "w/r10x/home/store.sqlite", "w/r10x/home/history", "w/r10x/home/reports", "w/r10x/home/service", "w/r10x/home/models", "w/r12/live", "w/r13/live", "w/r13/mon7_live.parquet", "w/r7/mon7_pred.parquet", "w/r7/day7_pred.parquet", "w/r12/main12_final.parquet", "scores13", "log", "raw/ekape_auction_recent")
 
 
 def save(base: bool) -> None:
@@ -347,7 +347,19 @@ def month(limit: float, stale: bool) -> int:
                 return "표는 만듦. 11차 표와의 견줌은 건너뜀"
             raise
 
+    def old() -> str:
+        """1~7차 모델의 새 기준일 값(old13). 실패해도 멈추지 않는다. 그때는 빈 전문가가 절반을 넘어 record13이 12차 값을 적는다."""
+        try:
+            x = do("old13", "run", "--limit", "3000")
+        except RuntimeError as e:
+            return f"실패(전문가 부족으로 적힌다): {str(e)[-400:]}"
+        try:
+            return x + do("old13", "save")
+        except RuntimeError as e:
+            return x + f" 보관 실패: {str(e)[-200:]}"
+
     parts = {
+        "옛 전문가(old13)": old,
         "바탕 표(base13)": base,
         "릿지(learn13)": lambda: do("learn13", "ridge", "--t", "m1"),
         "나무(learn13)": lambda: do("learn13", "tree", "--t", "m1"),
