@@ -14,6 +14,7 @@ import lightgbm as lgb
 import numpy as np
 import pandas as pd
 from common14 import C, OUT, SIX, boot
+from numba import njit
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_score
 
@@ -139,13 +140,9 @@ def fit(h: int) -> None:
 
 # ---------------------------------------------------------------- 경보 규칙
 
-def alarms(g: pd.DataFrame, su: str, sd: str, cu: float, cd: float, h: int, gap: float = 0.0) -> list[tuple]:
-    """한 줄의 경보. 한 번 울리면 사건이 나거나 h일이 지날 때까지 어느 쪽도 다시 울리지 않는다. 둘 다 넘으면 더 크게 넘은 쪽, 차이가 gap보다 작으면 침묵."""
-    out, until = [], -10 ** 9
-    day = g.date.to_numpy().astype("datetime64[D]").astype(int)
-    u, d = g[su].to_numpy(), g[sd].to_numpy()
-    eu, ed = np.sort(day[g._eu.to_numpy()]), np.sort(day[g._ed.to_numpy()])
-    lu, ld = g.left_up.notna().to_numpy(), g.left_dn.notna().to_numpy()
+@njit(cache=True)
+def _walk(day, u, d, eu, ed, lu, ld, cu, cd, h, gap):
+    o, until = [], -10 ** 9
     for i in range(len(day)):
         if day[i] <= until:
             continue
@@ -160,7 +157,20 @@ def alarms(g: pd.DataFrame, su: str, sd: str, cu: float, cd: float, h: int, gap:
         j = np.searchsorted(e, day[i], side="right")
         hit = j < len(e) and e[j] - day[i] <= h
         until = e[j] if hit else day[i] + h
-        out.append((day[i], 1 if a else -1, bool(hit), int(e[j] - day[i]) if hit else np.nan))
+        o.append((float(day[i]), 1.0 if a else -1.0, 1.0 if hit else 0.0, float(e[j] - day[i]) if hit else np.nan))
+    return o
+
+
+def alarms(g: dict, su: str, sd: str, cu: float, cd: float, h: int, gap: float = 0.0) -> list[tuple]:
+    """한 줄의 경보. 한 번 울리면 사건이 나거나 h일이 지날 때까지 어느 쪽도 다시 울리지 않는다. 둘 다 넘으면 더 크게 넘은 쪽, 차이가 gap보다 작으면 침묵."""
+    return _walk(g["day"], g[su], g[sd], g["eu"], g["ed"], g["lu"], g["ld"], float(cu), float(cd), h, gap)
+
+
+def pack(d: pd.DataFrame) -> dict:
+    out = {}
+    for k, g in d.groupby("key", sort=False):
+        day = g.date.to_numpy().astype("datetime64[D]").astype(np.int64)
+        out[k] = {"day": day, "eu": np.sort(day[g._eu.to_numpy()]), "ed": np.sort(day[g._ed.to_numpy()]), "lu": g.left_up.notna().to_numpy(), "ld": g.left_dn.notna().to_numpy(), **{c: g[c].fillna(-9e9).to_numpy(float) for c in g if c[:2] in ("p_", "s_", "v_", "l_", "r_") and c[-2:] in ("up", "dn")}}
     return out
 
 
@@ -178,8 +188,10 @@ def mark(d: pd.DataFrame) -> pd.DataFrame:
 
 
 def collect(d: pd.DataFrame, su, sd, cu, cd, h, gap=0.0) -> pd.DataFrame:
-    r = [(k, *x) for k, g in d.groupby("key", sort=False) for x in alarms(g, su, sd, cu, cd, h, gap)]
-    return pd.DataFrame(r, columns=["key", "day", "dir", "hit", "lead"])
+    if "_pack" not in d.attrs or d.attrs["_n"] != len(d):
+        d.attrs["_pack"], d.attrs["_n"] = pack(d), len(d)
+    r = [(k, *x) for k, g in d.attrs["_pack"].items() for x in alarms(g, su, sd, cu, cd, h, gap)]
+    return pd.DataFrame(r, columns=["key", "day", "dir", "hit", "lead"]).astype({"day": int, "dir": int, "hit": bool})
 
 
 def evaluate(a: pd.DataFrame, d: pd.DataFrame, h: int, sign: int) -> dict:
@@ -188,7 +200,7 @@ def evaluate(a: pd.DataFrame, d: pd.DataFrame, h: int, sign: int) -> dict:
     last = d.groupby("key").date.max().to_numpy().astype("datetime64[D]").astype(int)
     last = dict(zip(d.groupby("key").date.max().index, last))
     q = a[a.dir == sign]
-    q = q[q.hit | (q.day + h <= q.key.map(last))]
+    q = q[q.hit | (q.day + h <= np.array([last[k] for k in q.key], dtype=float))]
     col = "_eu" if sign > 0 else "_ed"
     ev = d.loc[d[col].to_numpy(), ["key"]].assign(day=day[d[col].to_numpy()])
     det = 0
@@ -199,8 +211,9 @@ def evaluate(a: pd.DataFrame, d: pd.DataFrame, h: int, sign: int) -> dict:
         ok = ((x >= t - h) & (x < t)).any()
         det += ok
         got.append(ok)
+    mv = q[["key", "day"]].merge(pd.DataFrame({"key": d.key.to_numpy(), "day": day, "m": (d.hi if sign > 0 else -d.lo).to_numpy() / (d.tup if sign > 0 else d.tdn).to_numpy()}), on=["key", "day"], how="left").m
     yrs = d.groupby("key").date.agg(lambda s: s.dt.to_period("M").nunique()).sum() / 12
-    return {"경보": len(q), "정밀도": q.hit.mean() * 100 if len(q) else np.nan, "사건": len(ev), "탐지율": det / len(ev) * 100 if len(ev) else np.nan, "앞선 날(중앙)": q.lead.median(), "줄당 한 해 거짓 경보": (~q.hit).sum() / yrs, "_q": q, "_ev": ev.assign(got=got)}
+    return {"경보": len(q), "정밀도": q.hit.mean() * 100 if len(q) else np.nan, "사건": len(ev), "탐지율": det / len(ev) * 100 if len(ev) else np.nan, "앞선 날(중앙)": q.lead.median(), "경보 뒤 더 움직인 폭(문턱=100)": mv.median() * 100, "경보 뒤 문턱 절반 넘게 더 움직임(%)": (mv >= 0.5).mean() * 100, "한 달 경보": len(q) / max(yrs, 1e-9) / 12, "한 달 거짓 경보": (~q.hit).sum() / yrs / 12, "줄당 한 해 거짓 경보": (~q.hit).sum() / yrs, "_q": q, "_ev": ev.assign(got=got)}
 
 
 def cut_for(d: pd.DataFrame, su, sd, h: int, need: float, gap: float) -> tuple[float, float]:
@@ -241,9 +254,11 @@ def score_one(h: int, thr: str, need: float) -> tuple[list, list, pd.DataFrame]:
         d[f"v_{x}"] = d.vol30 / d[f"t{x}"]                                   # 변동성 규칙
         d[f"l_{x}"] = -d[f"left_{x}"] / (d.vol30.clip(lower=0.003))           # 문턱까지 남은 폭 규칙
         d[f"r_{x}"] = rng.random(len(d))
-    dev = d[(d.date >= "2018-01-01") & (d.date < "2021-12-01")]
+    dev = d[(d.date >= "2018-01-01") & (d.date < "2021-12-01")].copy()
+    dev.attrs = {}
     cu, cd = cut_for(dev, "p_zz_up", "p_zz_dn", h, need, 0.1)
     v = d[(d.date >= "2021-12-31") & (d.date <= "2026-11-30")].reset_index(drop=True)
+    v.attrs = {}
     a = collect(v, "p_zz_up", "p_zz_dn", cu, cd, h, 0.1)
     rows, items = [], []
     n_up, n_dn = (a.dir == 1).sum(), (a.dir == -1).sum()
@@ -303,6 +318,44 @@ def day_scores(h: int) -> list[dict]:
     return rows
 
 
+def stages(h: int, thr: str = "품목별") -> pd.DataFrame:
+    """다섯 단계(정상, 관심, 주의, 경계, 심각)의 실제 발생률. 확률 10, 25, 45, 65%에서 나눈다."""
+    d = pd.read_parquet(OUT / f"risk_{h}.parquet")
+    d = d[(d.thr == thr) & d.goal.between(*C)]
+    rows = []
+    for x, ko in (("up", "오름"), ("dn", "내림")):
+        q = d[d[f"left_{x}"].notna() & d[f"zz_{x}"].notna() & d[f"p_zz_{x}"].notna()]
+        s = pd.cut(q[f"p_zz_{x}"], [-1, 0.1, 0.25, 0.45, 0.65, 2], labels=["정상", "관심", "주의", "경계", "심각"])
+        g = q.groupby(s, observed=False).agg(날=(f"zz_{x}", "size"), 예상=(f"p_zz_{x}", "mean"), 실제=(f"zz_{x}", "mean"))
+        rows.append(g.reset_index(names="단계").assign(h=h, 방향=ko))
+    return pd.concat(rows)
+
+
+def pork_check() -> pd.DataFrame:
+    """R13 추가 검토 B: 돼지 30일 급락 경보를 옛 셈법과 새 사건 셈법으로 다시 셈."""
+    import spike13 as s
+    d = pd.read_parquet(OUT.parent / "r13/spike_30.parquet")
+    rows = []
+    r = mark(pd.read_parquet(OUT / "risk_30.parquet").query("thr == '품목별'"))
+    for k in SIX:
+        g = d[(d.key == k) & d.goal.between(*C)].sort_values("date").reset_index(drop=True)
+        z = r[(r.key == k) & (r.date >= g.date.min()) & (r.date <= g.date.max())]
+        ev = z.date[z._ed].sort_values().to_numpy()
+        for a in ("a50_in_dn", "a70_in_dn"):
+            v = g[g.in_dn.notna()]
+            on = v[v[a] == 1]
+            t = on.in_dn.astype(float)
+            old = [x for x in s.onsets(d[d.key == k].sort_values("date"), -1, 30) if x >= pd.Timestamp("2022-01-01")]
+            days = on.date.to_numpy()
+            det = [((days >= e - np.timedelta64(30, "D")) & (days < e)).any() for e in ev]
+            new = on[on.date.diff().dt.days.fillna(99) > 14]
+            rows.append({"item": k, "설정": "기본(50% 목표)" if a[1] == "5" else "강화(70% 목표)", "평가 날": len(v), "경보 날": len(on), "맞은 날": int(t.sum()), "날 정밀도": t.mean() * 100, "날 탐지율": t.sum() / v.in_dn.astype(float).sum() * 100, "급락 조건 날": int(v.in_dn.astype(float).sum()), "옛 셈법 사건": len(old), "새 셈법 사건": len(ev), "새 사건 탐지율": np.mean(det) * 100 if len(det) else np.nan, "이어진 경보 묶음": len(new), "묶음 첫날 정밀도": new.in_dn.astype(float).mean() * 100, "문턱(%)": (1 - np.exp(-g.cut.iloc[0])) * 100})
+    r = pd.DataFrame(rows)
+    r.to_csv(OUT / "risk14_pork.csv", index=False)
+    print(r.round(1).to_string())
+    return r
+
+
 def score() -> None:
     from joblib import Parallel, delayed
     pd.DataFrame(sum(Parallel(n_jobs=4)(delayed(day_scores)(h) for h in HS), [])).to_csv(OUT / "risk14_day.csv", index=False)
@@ -311,6 +364,9 @@ def score() -> None:
     e = pd.DataFrame(sum((x[0] for x in r), []))
     e.to_csv(OUT / "risk14_event.csv", index=False)
     pd.DataFrame(sum((x[1] for x in r), [])).to_csv(OUT / "risk14_item.csv", index=False)
+    st = pd.concat([stages(h) for h in HS])
+    st.to_csv(OUT / "risk14_stage.csv", index=False)
+    pork_check()
     pd.concat([x[2] for x in r]).to_parquet(OUT / "risk14_alarms.parquet")
     print(e[(e.문턱 == "품목별") & e.h.isin([7, 14, 30])].round(2).to_string())
 

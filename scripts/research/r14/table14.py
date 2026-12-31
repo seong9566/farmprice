@@ -48,7 +48,7 @@ def one(x: np.ndarray) -> pd.DataFrame:
     return pd.DataFrame(f)
 
 
-def main() -> None:
+def main(name: str = "table14.parquet") -> None:
     d, out = pd.read_parquet(OUT / "index14.parquet"), []
     for (c, i, _), g in d.groupby(["country", "item", "seg"]):
         g = g.set_index("t").p
@@ -63,7 +63,7 @@ def main() -> None:
         out.append(f[np.isfinite(f.p)])
     f = pd.concat(out, ignore_index=True)
     f["lag"] = f.country.map(LAG).fillna(2).astype(int)
-    f.to_parquet(OUT / "table14.parquet")
+    f.to_parquet(OUT / name)
     print(f.shape, f.groupby("country").size().to_dict())
 
 

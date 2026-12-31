@@ -28,8 +28,11 @@ KINDS = ("한국만", "해외만", "함께", "해외 먼저", "비슷한 나라"
 THREADS = int(os.environ.get("LGB_THREADS", 4))
 
 
+TABLE = "table14.parquet"
+
+
 def data(h: int) -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
-    f = pd.read_parquet(OUT / "table14.parquet")
+    f = pd.read_parquet(OUT / TABLE)
     f["grp"] = np.where(f.country == "KR", f["item"].map(GROUP), f["item"])
     f["vv"] = f.vol.clip(0.005, 0.5)
     s = f[f"s{h}"].fillna(f.vv * np.sqrt(H[h] + 2) * 0.8).clip(0.01, 1.0)
