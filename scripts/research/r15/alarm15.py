@@ -100,15 +100,16 @@ def fit(h, kind):
 @njit(cache=True)
 def walk(item, day, score, hit, done, cut, h):
     """경보 자리와 결과(며칠 뒤, 0이면 거짓)."""
-    n, A, Rz, busy, cur = len(day), [], [], -1, -1
+    n, busy, cur = len(day), -1, -1
+    A, Rz = [np.int64(0) for _ in range(0)], [np.int64(0) for _ in range(0)]
     for t in range(n):
         if item[t] != cur:
             cur, busy = item[t], -1
         if day[t] <= busy or not done[t]:
             continue
         if score[t] >= cut:
-            A.append(t)
-            Rz.append(hit[t])
+            A.append(np.int64(t))
+            Rz.append(np.int64(hit[t]))
             busy = day[t] + (hit[t] if hit[t] > 0 else h)
     return A, Rz
 
@@ -116,7 +117,8 @@ def walk(item, day, score, hit, done, cut, h):
 @njit(cache=True)
 def events(item, day, x, th, h, sg):
     """sg=1 오름. 지난 h일의 바닥에서 th 넘게 오른 첫날."""
-    out, cur, armed, ext, start = [], -1, True, 0.0, 0
+    out = [np.int64(0) for _ in range(0)]
+    cur, armed, ext, start = -1, True, 0.0, 0
     for t in range(len(day)):
         if item[t] != cur:
             cur, armed, start = item[t], True, t
@@ -129,7 +131,7 @@ def events(item, day, x, th, h, sg):
                 if sg * x[j] < b:
                     b = sg * x[j]
             if v - b >= th:
-                out.append(t)
+                out.append(np.int64(t))
                 armed, ext = False, v
         else:
             ext = max(ext, v)
@@ -140,7 +142,7 @@ def events(item, day, x, th, h, sg):
 
 def one(f, sc, nm, th, h, cut):
     k = f"{nm}{int(th * 100)}"
-    return walk(f.code.to_numpy(), f.day.to_numpy(), sc, f[k].to_numpy(), f.done.to_numpy(), cut, h)
+    return walk(f.code.to_numpy(np.int64), f.day.to_numpy(np.int64), sc.astype(float), f[k].to_numpy(np.int64), f.done.to_numpy(bool), float(cut), h)
 
 
 def stat(f, A, Rz, ev, h):
@@ -148,19 +150,19 @@ def stat(f, A, Rz, ev, h):
     if not len(A):
         return {"경보": 0, "정밀도": np.nan, "재현율": 0.0, "7일 앞 재현율": 0.0, "앞선 날(중앙)": np.nan}
     item, day = f.code.to_numpy(), f.day.to_numpy()
-    al = pd.DataFrame({"i": item[A], "d": day[A], "r": Rz})
+    ai, ad = item[A], day[A]
     got = got7 = 0
     for e in ev:
-        q = al[(al.i == item[e]) & (al.d < day[e]) & (al.d >= day[e] - h)]
+        q = ad[(ai == item[e]) & (ad < day[e]) & (ad >= day[e] - h)]
         got += len(q) > 0
-        got7 += (q.d <= day[e] - 7).any()
+        got7 += (q <= day[e] - 7).any()
     return {"경보": len(A), "정밀도": (Rz > 0).mean() * 100, "재현율": got / max(len(ev), 1) * 100, "7일 앞 재현율": got7 / max(len(ev), 1) * 100, "앞선 날(중앙)": float(np.median(Rz[Rz > 0])) if (Rz > 0).any() else np.nan}
 
 
-def score():
+def score(hs, tag):
     from sklearn.metrics import roc_auc_score
     rowsout, items, need = [], [], 0.8
-    for h in HS:
+    for h in hs:
         for kd, kind in (("day", "하루"), ("hold", "7일 평균·지속")):
             g = pd.read_parquet(OUT / f"alarm_{h}_{kd}.parquet").sort_values(["item", "date"]).reset_index(drop=True)
             g["code"], g["day"] = g["item"].astype("category").cat.codes.astype(np.int64), (g.date - pd.Timestamp("2010-01-01")).dt.days
@@ -214,9 +216,14 @@ def score():
                             sub = ev[ev["item"] == i]
                             s6 = stat(ev, [t for t in A if ev["item"].iat[t] == i], [r for t, r in zip(A, Rz) if ev["item"].iat[t] == i], e_, h)
                             items.append({**{x: base[x] for x in ("며칠 안", "문턱(%)", "방향", "가격")}, "품목": ko_i, "사건 수": len(e_), **s6})
-    r = pd.DataFrame(rowsout)
+    pd.DataFrame(rowsout).to_csv(OUT / f"alarm15_part{tag}.csv", index=False)
+    pd.DataFrame(items).to_csv(OUT / f"alarm15_item_part{tag}.csv", index=False)
+
+
+def merge():
+    r = pd.concat([pd.read_csv(OUT / f"alarm15_part{h}.csv") for h in HS])
     r.to_csv(OUT / "alarm15.csv", index=False)
-    pd.DataFrame(items).to_csv(OUT / "alarm15_item.csv", index=False)
+    pd.concat([pd.read_csv(OUT / f"alarm15_item_part{h}.csv") for h in HS]).to_csv(OUT / "alarm15_item.csv", index=False)
     print(r[(r.규칙 == "15차 모델")].drop(columns="규칙").round(2).to_string())
     b = r[r.규칙 != "15차 모델"].groupby(["며칠 안", "문턱(%)", "방향", "가격"]).정밀도.max()
     m = r[r.규칙 == "15차 모델"].set_index(["며칠 안", "문턱(%)", "방향", "가격"])
@@ -229,4 +236,4 @@ if __name__ == "__main__":
     ap.add_argument("--h", type=int, default=30)
     ap.add_argument("--kind", default="하루")
     a = ap.parse_args()
-    fit(a.h, a.kind) if a.cmd == "fit" else score()
+    fit(a.h, a.kind) if a.cmd == "fit" else score([a.h], a.h) if a.cmd == "score" else merge()

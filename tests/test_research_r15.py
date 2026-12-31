@@ -131,3 +131,26 @@ def test_no_hard_coded_dates_in_recorder():
 def test_frozen_rules_exist():
     z = json.loads((R15 / "frozen15.json").read_text(encoding="utf8"))
     assert {"crop", "herd", "price", "twin"} <= set(z)
+
+
+def test_partial_month_is_not_official(live):
+    led = put(live, [row()])
+    x = daily("2026-01-01", "2027-02-10")
+    live.load_series = lambda p=None: {"pork": x[(x.index < "2027-01-05") | (x.index > "2027-01-25")]}
+    assert live.score("2027-02-10", ledgers=led).state.eq("대기").all()
+    live.load_series = lambda p=None: {"pork": daily("2026-01-01", "2027-01-26")}
+    assert live.score("2027-02-10", ledgers=led).state.eq("대기").all()
+
+
+def test_deleted_tail_is_caught(live):
+    p = put(live, [row(), row(forecast_id="b")])["R15"]
+    p.write_text(p.read_text(encoding="utf8").splitlines()[0] + "\n", encoding="utf8")
+    with pytest.raises(SystemExit, match="줄 수"):
+        live.append(p, [row(forecast_id="c")], "forecast_id")
+
+
+def test_one_row_per_slot_and_no_backdating(live, monkeypatch):
+    assert "model_version']}\"" not in (R15 / "live15.py").read_text(encoding="utf8").split("def rows_now")[1].split("def record")[0]
+    monkeypatch.setattr(live, "rows_now", lambda issued: ([{"slot": s, "kind": "supply", "forecast_id": s} for s in live.expect()], {}))
+    with pytest.raises(SystemExit, match="발행 시각"):
+        live.record("2020-01-01T10:00:00+09:00")

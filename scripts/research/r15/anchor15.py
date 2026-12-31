@@ -39,11 +39,21 @@ def anchor(o, c, x):
     return v[c - 1] + a + b * (e + base - q[c - 1]), shape
 
 
-def main():
-    x = truth("onion")
+def monthly():
     s = pd.read_parquet(W / "r13/series13.parquet", columns=["key", "date", "x"])
     s = s[s.key.astype(str) == "onion"].set_index("date").x
-    full = np.log(np.exp(s).groupby(s.index.to_period("M")).mean()).asfreq("M")
+    return np.log(np.exp(s).groupby(s.index.to_period("M")).mean()).asfreq("M")
+
+
+def one(o, h):
+    """실전용: 기준 달 o에서 h달 뒤의 닻 값(로그). 걸리지 않는 달이면 None."""
+    g = o + h
+    z = anchor(o, g.year if g.month >= 7 else g.year - 1, monthly()) if g.month in (7, 8, 9, 10, 11, 12, 1, 2, 3) else None
+    return z[0] + z[1][g.month] if z else None
+
+
+def main():
+    x, full = truth("onion"), monthly()
     d = refs("onion")
     rows = []
     for r in d.itertuples():

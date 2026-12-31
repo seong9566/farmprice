@@ -56,6 +56,7 @@ def check(rows: list[dict], name="원장") -> None:
 def append(p: Path, new: list[dict], key: str) -> int:
     old = read(p)
     check(old, p.name)
+    tail_check(p, old)
     prev, ids, n = old[-1]["row_hash"] if old else "0" * 64, {r[key] for r in old}, 0
     p.parent.mkdir(parents=True, exist_ok=True)
     with p.open("a", encoding="utf8") as f:
@@ -67,7 +68,20 @@ def append(p: Path, new: list[dict], key: str) -> int:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
             ids.add(r[key])
             n += 1
+    head(p).write_text(json.dumps({"rows": len(old) + n, "last": prev}), encoding="utf8")
     return n
+
+
+def head(p: Path) -> Path:
+    return p.with_suffix(".head.json")
+
+
+def tail_check(p: Path, rows: list[dict]) -> None:
+    """끝줄이 지워진 것까지 잡는다: 줄 수와 마지막 해시를 따로 적어 둔 것과 견준다."""
+    if head(p).exists():
+        h = json.loads(head(p).read_text(encoding="utf8"))
+        if h["rows"] != len(rows) or (rows and rows[-1]["row_hash"] != h["last"]):
+            raise SystemExit(f"{p.name}: 적어 둔 줄 수나 마지막 해시와 다릅니다. 아무것도 쓰지 않습니다.")
 
 
 # ───────────────────── 정답 ─────────────────────
@@ -91,10 +105,11 @@ def last_open(t: pd.Timestamp) -> pd.Timestamp:
 
 def month_truth(s: pd.Series, a: pd.Timestamp, b: pd.Timestamp) -> tuple[float, str]:
     """목표 달의 날별 값의 평균(원). 달 끝까지 자료가 차 있어야 한다. 제철이 아니어서 값이 없는 달은 '값 없음'."""
-    if s.index[-1] < last_open(b) - 3 * D:
+    if s.index[-1] < last_open(b):
         return np.nan, f"가격 자료가 {s.index[-1].date()}까지만 있음"
     q = np.exp(s[a:b])
-    return (float(q.mean()), "") if len(q) >= 5 else (np.nan, "목표 달에 조사된 값이 닷새보다 적음")
+    need = sum(last_open(t) == t for t in pd.date_range(a, b))
+    return (float(q.mean()), "") if len(q) >= 0.8 * need else (np.nan, f"목표 달의 장날 {need}일 가운데 {len(q)}일만 있음(8할이 차야 채점)")
 
 
 def event_truth(s: pd.Series, obs: pd.Timestamp, end: pd.Timestamp, cut: float) -> tuple[bool | None, bool | None, str]:
@@ -141,7 +156,7 @@ def inspect() -> pd.DataFrame:
     add(3, "한 줄 안의 서로 다른 기준일", len(mix), "여섯 품목 다음 달 줄은 12·13차 값(12월 29일까지)과 해외 경험 값(12월 22일까지)을 함께 담고 기준일을 하나만 적음", "재료마다 observed_at을 적고 줄에는 가장 늦은 날과 가장 이른 날을 함께 적음")
     no = [x for x in pr if not x.get("interval")]
     add(4, "신뢰구간 누락", len(no), f"다음 달 줄 {len(m1)}개 가운데 {len(no)}개에 범위가 없음(여섯 품목 밖)", "모든 가격 줄에 지난 60달의 오차로 만든 80% 범위를 적음")
-    add(5, "백테스트와 실전의 모델이 다름", len(longs), "3·6개월 백테스트의 최종값은 12·13차 조합인데 실전 줄은 '해외 함께' 모델 값", "15차 원장은 표에 적은 최종 조합과 같은 함수(final15.build)의 값을 적고 model_id로 이름을 남김")
+    add(5, "백테스트와 실전의 모델이 다름", len(longs), "3·6개월 백테스트의 최종값은 12·13차 조합인데 실전 줄은 '해외 함께' 모델 값", "15차 원장은 표에 적은 최종 조합이 고른 모델의 값을 적음. 고른 모델의 실전 값이 없어 대신한 줄은 model_id에 그렇게 적고, 범위도 대신한 모델의 오차로 만듦")
     have, full = {x["series"] for x in m1}, set(s) - set(REP.values())
     add(6, "품목 누락", len(full - have), f"63개 가격 가운데 다음 달 줄이 없는 것 {len(full - have)}개: " + ", ".join(sorted(full - have)), "빠진 품목과 까닭을 기록 때 missing에 적고, 예상 밖의 빠짐이면 기록을 멈춤. 위 품목은 기준일에 철이 끝나 최근 값이 없는 품종")
     hard = []
@@ -190,36 +205,51 @@ def rows_now(issued: str) -> tuple[list[dict], dict]:
             missing[k] = "모델 값 없음"
             return
         e = lambda x: round(float(np.exp(x)), 1)
-        out.append({**base, "kind": "price", "slot": k, "series": i, "name": KO[i], "target_name": f"m{h}", "target_start": str(a.date()), "target_end": str(b.date()), "observed_at": str(max(d).date()), "oldest_observed_at": str(min(d).date()), "future_status": fut(a), "scoreable_from": str((b + 4 * D).date()), "unit": "원/kg", "basis": "축산물품질평가원 도매시장 경락가 월평균" if i in ("pork", "beef") else "aT 5개 도시 중도매인 판매가격 월평균, 그달의 조사 품종", "current_price": e(s[i][: max(d)].iloc[-1]), "prediction": e(val), "interval80": [e(val - w), e(val + w)] if w == w else None, "interval_note": "" if w == w else "지난 오차가 24달보다 적음", "components": comp, "model_id": mid, "forecast_id": f"r15:{o}:{k}:{ver['model_version']}"})
+        out.append({**base, "kind": "price", "slot": k, "series": i, "name": KO[i], "target_name": f"m{h}", "target_start": str(a.date()), "target_end": str(b.date()), "observed_at": str(max(d).date()), "oldest_observed_at": str(min(d).date()), "future_status": fut(a), "scoreable_from": str((b + 4 * D).date()), "unit": "원/kg", "basis": "축산물품질평가원 도매시장 경락가 월평균" if i in ("pork", "beef") else "aT 5개 도시 중도매인 판매가격 월평균, 그달의 조사 품종", "current_price": e(s[i][: max(d)].iloc[-1]), "prediction": e(val), "interval80": [e(val - w), e(val + w)] if w == w else None, "interval_note": "" if w == w else "지난 오차가 24달보다 적음", "components": comp, "model_id": mid, "forecast_id": f"r15:{o}:{k}"})
 
+    pk14 = json.loads((R / "r14/frozen14.json").read_text(encoding="utf8"))["final"]
+    old14 = [x for x in read(R14L) if x["kind"] == "price" and x["issued_at"][:19] <= issued[:19]]
+    pr = pd.read_parquet(OUT / "price15_pred.parquet")
+    wk = json.loads((HERE / "frozen15.json").read_text(encoding="utf8"))["price"]["pick"]
     for i in SIX:
         for h in (1, 2, 3, 6, 9, 12):
             g = str(o + h)
-            r = f[(f["item"] == i) & (f.h == h) & (f.goal == g)]
-            q = f[(f["item"] == i) & (f.h == h) & f.y.notna()].sort_values("goal").tail(60)
-            pick = f[(f["item"] == i) & (f.h == h)]["고른 것"].iloc[0]
-            v12 = [x for x in old12 if x.get("series") == i and x["kind"] == "price" and x["target_name"] == f"m{h}" and x["target_start"] == g + "-01" and x["issued_at"][:19] <= issued[:19]]
-            comp, val = [], np.nan
-            if len(r) and np.isfinite(r.R15.iloc[0]):
+            z = f[(f["item"] == i) & (f.h == h)]
+            r, pick = z[z.goal == g], z["고른 것"].iloc[0]
+            got = lambda L: next((x for x in reversed(L) if x.get("series") == i and x["kind"] == "price" and x["target_name"] == f"m{h}" and x["target_start"] == g + "-01"), None)
+            v12, v14 = got([x for x in old12 if x["issued_at"][:19] <= issued[:19]]), got(old14)
+            part = lambda n, v, d: {"name": n, "value": round(float(v), 1), "observed_at": str(d)[:10]}
+            c12 = part("12차", v12["prices"]["r12"], v12["observed_at"]) if v12 else None
+            comp, val, mid, err = [], np.nan, pick, "R15"
+            if len(r) and np.isfinite(r.R15.iloc[0]):                                # 백테스트와 같은 코드가 새 기준 달까지 낸 값
                 val = float(r.R15.iloc[0])
-                comp = [{"name": pick, "value": round(float(np.exp(val)), 1), "observed_at": str(seen[i].date())}]
-            elif v12:
-                x12 = np.log(v12[-1]["prices"]["r12"])
-                c12 = {"name": "12차", "value": v12[-1]["prices"]["r12"], "observed_at": str(v12[-1]["observed_at"])[:10]}
-                pr = pd.read_parquet(OUT / "price15_pred.parquet")
-                z = pr[(pr["item"] == i) & (pr.h == h) & (pr.goal == g)]
-                own = {"component_note": "가격 식"}
-                if pick.startswith("15차 가격 식") and len(z):
-                    kind = {"15차 가격 식": "없음", "15차 가격 식+12차": "없음"}[pick]
-                    v = float(z[kind].iloc[0])
-                    c15 = {"name": "15차 가격 식", "value": round(float(np.exp(v)), 1), "observed_at": str(seen[i].date())}
-                    val, comp = ((v + x12) / 2, [c15, c12]) if pick.endswith("+12차") else (v, [c15])
-                else:                                                            # 12차 그대로이거나, 생산량 닻이 걸리지 않는 달
-                    val, comp = x12, [c12]
-                del own
-            e = np.sort((q.R15 - q.y).abs().to_numpy())
-            w = float(e[min(len(e) - 1, int(np.ceil(0.8 * (len(e) + 1))) - 1)]) if len(e) >= 24 else np.nan
-            price(i, h, val, w, comp or [{"name": "없음", "observed_at": str(cut.date())}], pick)
+                comp = [part(pick, np.exp(val), seen[i].date())]
+            elif pick.startswith("15차 가격 식"):
+                q = pr[(pr["item"] == i) & (pr.h == h) & (pr.goal == g)]
+                v = float(q[wk[f"{i}|{h}"].removesuffix("+12차")].iloc[0]) if len(q) else np.nan
+                if pick.endswith("+12차") and c12:
+                    val, comp = (v + np.log(c12["value"])) / 2, [part("15차 가격 식", np.exp(v), seen[i].date()), c12]
+                elif not pick.endswith("+12차"):
+                    val, comp = v, [part(pick, np.exp(v), seen[i].date())]
+            elif pick.startswith("생산량 닻") and c12:
+                import anchor15
+                k, w = anchor15.one(o, h), float(pick.split()[-1])
+                val, comp = np.log(c12["value"]), [c12]
+                if k is not None:
+                    val, comp = (1 - w) * val + w * k, [c12, part(f"생산량 닻(무게 {w})", np.exp(k), cut.date())]
+            else:                                                                    # 14차 그대로: 14차가 백테스트에서 고른 모델의 실전 값
+                n14 = pk14[f"{dict(zip((1, 3, 6), ('NM', 'M3', 'M6')))[h]}|{i}"]
+                if n14 == "12차" and c12:
+                    comp = [c12]
+                elif v14 and v14["prices"].get(n14):
+                    comp = [part(f"14차가 고른 {n14}", v14["prices"][n14], v14["observed_at"])]
+                elif c12:                                                            # 고른 모델의 실전 값이 어느 원장에도 없음
+                    comp, mid, err = [c12], f"12차로 대신함(14차가 고른 {n14}의 실전 값이 없음)", "r12"
+                val = np.log(comp[0]["value"]) if comp else np.nan
+            q = z[z.y.notna()].sort_values("goal").tail(60)
+            e = np.sort((q[err] - q.y).abs().dropna().to_numpy())
+            w80 = float(e[min(len(e) - 1, int(np.ceil(0.8 * (len(e) + 1))) - 1)]) if len(e) >= 24 else np.nan
+            price(i, h, val, w80, comp or [{"name": "없음", "observed_at": str(cut.date())}], mid)
     # H4: 돼지 6개월 해외 전이 후보(14차에서 고정한 식). 국내 셋과 12차를 나란히 적는다
     t = pd.read_parquet(W / "r14/tr_6.parquet")
     t = t[t["item"].astype(str) == "pork"]
@@ -228,7 +258,7 @@ def rows_now(issued: str) -> tuple[list[dict], dict]:
         a = t[t.actual.notna()].tail(60)
         e = np.sort((a["P|tree|전이 셋"] - a.actual).abs().to_numpy())
         d6 = str(seen["pork"].date())
-        c12 = [x for x in out if x["slot"] == "pork:m6"][0]["components"][-1]
+        c12 = next(c for x in out if x["slot"] == "pork:m6" for c in x["components"] if c["name"] == "12차")
         price("pork", 6, float(r["P|tree|전이 셋"].iloc[0]), float(e[int(np.ceil(0.8 * (len(e) + 1))) - 1]), [{"name": "해외 전이 셋", "value": round(float(np.exp(r["P|tree|전이 셋"].iloc[0])), 1), "observed_at": d6}], "H4 해외 전이 셋(14차 frozen14)", ":H4")
         out[-1]["compare"] = {"국내 셋": round(float(np.exp(r["P|tree|한국만 셋"].iloc[0])), 1), "12차": c12["value"]}
         out[-1]["trial"] = {"rule": "2027년 1월 발행부터 12건: 12차보다 평균 오차 5% 넘게 작고 7건 이상 이기면 통과. 6건 시점에 10% 넘게 나쁘면 중단", "counts": str(o) >= "2027-01"}
@@ -248,7 +278,7 @@ def rows_now(issued: str) -> tuple[list[dict], dict]:
             e = np.sort((q.m - q.y).abs().to_numpy())
             w = float(e[min(len(e) - 1, int(np.ceil(0.8 * (len(e) + 1))) - 1)]) if len(e) >= 24 else np.nan
             v = lambda z: float(np.round(np.exp(z)))
-            out.append({**base, "kind": "supply", "slot": f"{x.item}_{tail}:s{x.h}", "series": f"{x.item}_{tail}", "name": KO.get(x.item, x.item) + {"slaughter": " 도축", "inflow": " 가락 반입"}[tail], "target_name": f"s{x.h}", "target_start": str(a.date()), "target_end": str(b.date()), "observed_at": str(cut.date()), "oldest_observed_at": str((o - 1).end_time.date()), "future_status": fut(a), "scoreable_from": str((b + wait * D).date()), "unit": unit, "basis": "도축 마릿수(전국)" if tail == "slaughter" else "가락시장 월 반입량", "prediction": v(x.m), "interval80": [v(x.m - w), v(x.m + w)] if w == w else None, "interval_note": "" if w == w else "지난 오차가 24달보다 적음", "compare": {"작년 같은 달×영업일": v(x.naive_cal)}, "components": [{"name": "15차 공급 식", "observed_at": str((o - 1).end_time.date())}], "model_id": "herd15" if tail == "slaughter" else "crop15", "forecast_id": f"r15:{o}:{x.item}_{tail}:s{x.h}:{ver['model_version']}"})
+            out.append({**base, "kind": "supply", "slot": f"{x.item}_{tail}:s{x.h}", "series": f"{x.item}_{tail}", "name": KO.get(x.item, x.item) + {"slaughter": " 도축", "inflow": " 가락 반입"}[tail], "target_name": f"s{x.h}", "target_start": str(a.date()), "target_end": str(b.date()), "observed_at": str(cut.date()), "oldest_observed_at": str((o - 1).end_time.date()), "future_status": fut(a), "scoreable_from": str((b + wait * D).date()), "unit": unit, "basis": "도축 마릿수(전국)" if tail == "slaughter" else "가락시장 월 반입량", "prediction": v(x.m), "interval80": [v(x.m - w), v(x.m + w)] if w == w else None, "interval_note": "" if w == w else "지난 오차가 24달보다 적음", "compare": {"작년 같은 달×영업일": v(x.naive_cal)}, "components": [{"name": "15차 공급 식", "observed_at": str((o - 1).end_time.date())}], "model_id": "herd15" if tail == "slaughter" else "crop15", "forecast_id": f"r15:{o}:{x.item}_{tail}:s{x.h}"})
     return out, missing
 
 
@@ -259,6 +289,8 @@ def record(issued: str, allow: bool = False) -> None:
         raise SystemExit(f"예정된 줄 {len(lack)}개가 비어 기록하지 않습니다: {lack[:10]} 까닭 {dict(list(missing.items())[:5])}")
     for r in out:
         r["missing"] = lack
+    if abs((pd.Timestamp(issued) - pd.Timestamp.now(tz="Asia/Seoul")).total_seconds()) > 3600 and not os.environ.get("FARMPRICE_R15_TEST"):
+        raise SystemExit("발행 시각이 지금 시각과 한 시간 넘게 다릅니다. 거슬러 적거나 앞당겨 적을 수 없습니다.")
     n = append(LIVE / "forecasts.jsonl", out, "forecast_id")
     print("새로 적은 줄", n, "/", len(out), "| 빠진 예정 줄", lack, "| 값을 못 만든 것", len(missing))
     for r in out:
@@ -310,6 +342,7 @@ def score(today: str, series: Path | None = None, ledgers: dict | None = None) -
     for rnd, p in (ledgers or {"R14": R14L, "R15": LIVE / "forecasts.jsonl"}).items():
         L = read(p)
         check(L, f"{rnd} 원장")
+        tail_check(Path(p), L)
         for r in L:
             for z in judge_row(r, s, sup, t):
                 state.append({"round": rnd, "kind": r["kind"], "series": r["series"], "target": r["target_name"], "slot": r.get("slot", ""), "scoreable_from": r["scoreable_from"], "status": r["future_status"], **z})
@@ -355,7 +388,7 @@ def fresh(today: str, series: Path | None = None) -> list[str]:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cmd", choices=("inspect", "record", "score", "verify", "fresh"))
-    ap.add_argument("--issued", default="")
+    ap.add_argument("--issued", default=str(pd.Timestamp.now(tz="Asia/Seoul").floor("s").isoformat()))
     ap.add_argument("--today", default="")
     ap.add_argument("--series", type=Path)
     a = ap.parse_args()
@@ -371,4 +404,5 @@ if __name__ == "__main__":
         for n in ("forecasts.jsonl", "scores15.jsonl"):
             r = read(LIVE / n)
             check(r, n)
+            tail_check(LIVE / n, r)
             print(n, len(r), "줄, 해시 사슬 정상")
