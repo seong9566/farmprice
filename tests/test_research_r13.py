@@ -105,3 +105,22 @@ def test_record_rules(tmp_path, monkeypatch):
     got = R.past("onion", pd.Timestamp("2027-04-22"))
     assert [r["goal"] for r in got] == ["2027-02"] and got[0]["known"] == pd.Timestamp("2027-03-04")
     assert R.past("onion", pd.Timestamp("2027-01-22")) == []
+
+
+def test_old13_drops_today_and_builds_months(tmp_path):
+    import json
+
+    pytest.importorskip("holidays")
+    import old13 as O
+
+    for i, amt, tag in (("beef", "CTotAmt", "Cnt"), ("pork", "c_1101eTotAmt", "Cnt")):
+        a, m = tmp_path / "ekape_auction_recent" / i, tmp_path / "ekape_auction_month" / i
+        a.mkdir(parents=True)
+        m.mkdir(parents=True)
+        (m / "2026-11_all.jsonl").write_text("{}\n")
+        rows = [{"gradeNm": "등외제외", "auctYmd": d, amt: p, amt.replace("Amt", "Cnt"): n} for d, p, n in (("20261201", "100", "1"), ("20261202", "200", "3"), ("20270104", "999", "5"))]
+        (a / "x.jsonl").write_text("\n".join(map(json.dumps, rows)) + "\n")
+    got = O.livestock(tmp_path)
+    assert got["beef"]["만든 달"] == ["202612"]                       # 끝나지 않은 1월은 만들지 않는다
+    r = json.loads((tmp_path / "ekape_auction_month/pork/zz_live.jsonl").read_text())
+    assert r["c_1101eTotAmt"] == "175" and r["reqStartYmd"] == "20261201"
