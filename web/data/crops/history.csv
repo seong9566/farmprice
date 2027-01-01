@@ -34,6 +34,7 @@ month,item,wholesale,retail,bulb,bulb_carried
 2026-09,onion,1251.0,1992.0,,
 2026-10,onion,1255.0,2231.0,,
 2026-11,onion,1326.0,2098.0,,
+2026-12,onion,1473.0,2457.0,,
 2024-01,garlic,6700.0,9755.0,4419.0,False
 2024-02,garlic,6697.0,9781.0,4418.0,False
 2024-03,garlic,6695.0,9591.0,4418.0,False
@@ -69,3 +70,4 @@ month,item,wholesale,retail,bulb,bulb_carried
 2026-09,garlic,8418.0,10720.0,5756.0,False
 2026-10,garlic,8650.0,10720.0,5773.0,False
 2026-11,garlic,9054.0,11067.0,5904.0,False
+2026-12,garlic,9201.0,10903.0,5973.0,False
