@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>팜프라이스 13차 과거 시장 재생</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f8;--card:#fff;--ink:#191919;--sub:#666;--line:#e4e6ea;--s1:#257de0;--s2:#f47230;--s3:#00b894;--gray:#9aa0a8;--band:rgba(37,125,224,.14);--good:#0a7d33;--bad:#c63232}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111;--card:#191919;--ink:#efefef;--sub:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--s3:#00a888;--gray:#777;--band:rgba(51,140,237,.22);--good:#3fbf63;--bad:#eb6263}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;word-break:keep-all}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0 0 8px}
+p{margin:0 0 8px}.sub{color:var(--sub);font-size:13.5px}
+.bar{position:sticky;top:0;z-index:5;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:14px 0;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar label{display:flex;gap:6px;align-items:center;font-size:14px}
+select,input,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-height:38px}
+button{cursor:pointer}button.main{background:var(--s1);border-color:var(--s1);color:#fff;min-width:84px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+input[type=range]{flex:1 1 100%;padding:0;min-height:28px;accent-color:var(--s1)}input[type=checkbox]{min-height:0;width:18px;height:18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.wide{grid-column:1/-1}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.tile b{display:block;font-size:21px;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:first-child,td:first-child{text-align:left}th{color:var(--sub);font-weight:500}
+.scroll{overflow-x:auto}.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--sub);margin:4px 0}
+.legend i{display:inline-block;width:18px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--sub);font-size:12px}
+.chart{position:relative}.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:nowrap;z-index:4}
+.wbar{display:grid;grid-template-columns:minmax(110px,150px) 1fr 52px;gap:8px;align-items:center;font-size:13.5px;margin:5px 0}.wbar span:last-child{text-align:right}
+.wtrack{position:relative;height:12px}.wtrack u{position:absolute;top:0;height:12px;border-radius:3px;background:var(--s1)}.wtrack em{position:absolute;top:-3px;width:1px;height:18px;background:var(--gray)}
+@media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.bar{position:static}}
+</style>
+</head>
+<body><main>
+<h1>과거 시장 재생</h1>
+<p class="sub">날짜를 하루씩 넘기며 그날 알 수 있던 정보로 낸 예측과 그 뒤의 실제 가격을 견줍니다. 과거 자료로 한 시험이며 실전 성적이 아닙니다. 투자·매입 조언이 아닙니다.</p>
+<div class="bar" role="group" aria-label="재생 조작">
+<label>품목 <select id="item"></select></label>
+<label>며칠 뒤 <select id="tg"><option value="D1">1일</option><option value="D3">3일</option><option value="D7">7일</option><option value="D14">14일</option><option value="D30" selected>30일</option></select></label>
+<label>날짜 <input type="date" id="date"></label>
+<button id="prev" aria-label="하루 앞으로">◀ 하루</button><button id="play" class="main">재생</button><button id="next" aria-label="하루 뒤로">하루 ▶</button>
+<label>빠르기 <select id="speed"><option value="600">느리게</option><option value="250" selected>보통</option><option value="80">빠르게</option></select></label>
+<label><input type="checkbox" id="hide" checked> 미래 가격 숨기기</label>
+<input type="range" id="range" aria-label="날짜 옮기기">
+</div>
+<div class="tiles" id="tiles"></div>
+<div class="grid">
+<section class="card wide"><h2 id="t1"></h2><div class="legend"><span><i style="border-color:var(--ink)"></i>실제 가격</span><span><i style="border-color:var(--s1)"></i>13차 예측과 80% 범위</span><span><i style="border-color:var(--s2);border-top-style:dashed"></i>12차 예측</span><span id="lgf"><i style="border-color:var(--gray)"></i>아직 오지 않은 날의 실제 가격</span></div><div class="chart" id="c1"></div></section>
+<section class="card"><h2>그날 낸 예측</h2><div class="scroll"><table id="fc"></table></div><p class="sub" id="fcn"></p></section>
+<section class="card"><h2>오늘 가격을 앞서 언제 얼마로 봤나</h2><div class="scroll"><table id="bk"></table></div><p class="sub">같은 날의 가격을 30일 전부터 1일 전까지 내다본 예측을 나란히 놓았습니다.</p></section>
+<section class="card"><h2>이날까지 쌓인 평균 오차</h2><div class="legend"><span><i style="border-color:var(--s1)"></i>13차</span><span><i style="border-color:var(--s2);border-top-style:dashed"></i>12차</span><span><i style="border-color:var(--gray)"></i>오늘 값 그대로</span></div><div class="chart" id="c2"></div><p class="sub" id="cum"></p></section>
+<section class="card"><h2>전문가 무게 (30일 예측)</h2><div id="w"></div><p class="sub" id="wn"></p></section>
+<section class="card"><h2>닮은 과거</h2><div class="scroll"><table id="near"></table></div><p class="sub">그날까지 정답이 나온 때 가운데 가격 움직임이 가장 닮은 다섯 번입니다.</p></section>
+<section class="card"><h2>최근에 크게 틀린 30일 예측과 원인 표시</h2><div class="scroll"><table id="fails"></table></div><p class="sub">원인은 정답을 본 뒤 붙인 표시이고, 시기가 겹친 것을 포함하므로 인과로 확정된 것은 아닙니다.</p></section>
+<section class="card"><h2>그날 공개돼 있던 자료</h2><div class="scroll"><table id="info"></table></div></section>
+<section class="card"><h2>이날 새로 배운 것</h2><div id="learn"></div></section>
+<section class="card"><h2>돼지 부분육 구매 비용 (가상 실험)</h2><div class="scroll"><table id="buy"></table></div><p class="sub" id="buyn"></p></section>
+<section class="card"><h2>가상 시장 참여자의 변화</h2><p class="sub">양파와 돼지의 가상 시장을 20년 돌린 결과입니다. 위 날짜와는 이어지지 않습니다.</p><label class="sub">시장 <select id="am"><option value="onion">양파</option><option value="pork">돼지</option></select></label><div class="legend"><span><i style="border-color:var(--s1)"></i>물건 쥐고 버티기</span><span><i style="border-color:var(--s2);border-top-style:dashed"></i>추세 믿기</span><span><i style="border-color:var(--s3)"></i>재고 넉넉히 두기</span></div><div class="chart" id="c3"></div><div class="scroll"><table id="fit"></table></div></section>
+</div>
+</main>
+<script>
+const D=/*DATA*/null,$=s=>document.getElementById(s),T=["D1","D3","D7","D14","D30"],HD={D1:1,D3:3,D7:7,D14:14,D30:30};
+let it="onion",k=0,timer=null;
+const NS="http://www.w3.org/2000/svg",el=(n,a={},t)=>{const e=document.createElementNS(NS,n);for(const x in a)e.setAttribute(x,a[x]);if(t!=null)e.textContent=t;return e};
+const won=v=>v==null?"-":Math.round(v).toLocaleString("ko-KR")+"원",pct=v=>v==null?"-":v.toFixed(1)+"%",day=s=>Date.parse(s+"T00:00:00Z")/864e5,iso=n=>new Date(n*864e5).toISOString().slice(0,10);
+const cls=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e};
+function table(id,head,rows,none){const t=$(id);t.replaceChildren();if(!rows.length){const r=t.insertRow().insertCell();r.textContent=none||"보여 줄 것이 없습니다.";return}const h=t.createTHead().insertRow();head.forEach(x=>{const c=document.createElement("th");c.scope="col";c.textContent=x;h.append(c)});const b=t.createTBody();rows.forEach(r=>{const q=b.insertRow();r.forEach(x=>q.insertCell().textContent=x)})}
+function upto(a,d){let l=0,h=a.length;while(l<h){const m=(l+h)>>1;a[m]<=d?l=m+1:h=m}return l-1}
+function chart(box,series,o){const W=Math.max(300,$(box).clientWidth),Hh=o.h||320,L=58,R=16,Tt=12,Bb=26,b=$(box);b.replaceChildren();const xs=series.flatMap(s=>s.p.map(p=>p[0])),ys=series.flatMap(s=>s.p.flatMap(p=>p.slice(1))).filter(v=>v!=null);if(!ys.length){b.textContent="아직 채점된 예측이 없습니다.";return}
+let x0=o.x0??Math.min(...xs),x1=o.x1??Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);if(o.zero)y0=Math.min(0,y0);const pd=(y1-y0||1)*.08;y1+=pd;if(!o.zero)y0-=pd;if(x1===x0)x1++;const X=v=>L+(v-x0)/(x1-x0)*(W-L-R),Y=v=>Hh-Bb-(v-y0)/(y1-y0)*(Hh-Tt-Bb);
+const s=el("svg",{viewBox:`0 0 ${W} ${Hh}`,role:"img","aria-label":o.label});for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4;s.append(el("line",{x1:L,x2:W-R,y1:Y(v),y2:Y(v),stroke:"var(--line)"}),el("text",{x:L-8,y:Y(v)+4,"text-anchor":"end"},o.fy(v)))}
+const nT=W>800?6:W>450?3:2;for(let i=0;i<=nT;i++){const v=Math.round(x0+(x1-x0)*i/nT);s.append(el("text",{x:X(v),y:Hh-6,"text-anchor":i===0?"start":i===nT?"end":"middle"},o.fx(v)))}
+if(o.today!=null)s.append(el("line",{x1:X(o.today),x2:X(o.today),y1:Tt,y2:Hh-Bb,stroke:"var(--gray)","stroke-dasharray":"3 3"}),el("text",{x:X(o.today)-6,y:Tt+10,"text-anchor":"end"},"이날"));
+series.forEach(q=>{const p=q.p.filter(z=>z[1]!=null);if(!p.length)return;if(q.area){s.append(el("path",{d:"M"+p.map(z=>X(z[0])+","+Y(z[2])).join("L")+"L"+[...p].reverse().map(z=>X(z[0])+","+Y(z[1])).join("L")+"Z",fill:"var(--band)"}));return}
+s.append(el("path",{d:"M"+p.map(z=>X(z[0])+","+Y(z[1])).join("L"),fill:"none",stroke:q.c,"stroke-width":2,"stroke-linejoin":"round","stroke-dasharray":q.dash?"6 5":"none"}));if(q.dot)p.forEach((z,i)=>i&&s.append(el("circle",{cx:X(z[0]),cy:Y(z[1]),r:4.5,fill:q.c,stroke:"var(--card)","stroke-width":2})))});
+const hair=el("line",{y1:Tt,y2:Hh-Bb,stroke:"var(--gray)",visibility:"hidden"});s.append(hair);b.append(s);const tip=cls("div","tip");tip.hidden=true;b.append(tip);
+const all=[...new Set(xs)].sort((a,c)=>a-c);const mv=e=>{const r=s.getBoundingClientRect(),v=x0+((e.clientX-r.left)/r.width*W-L)/(W-L-R)*(x1-x0);const n=all.reduce((a,c)=>Math.abs(c-v)<Math.abs(a-v)?c:a,all[0]);hair.setAttribute("x1",X(n));hair.setAttribute("x2",X(n));hair.setAttribute("visibility","visible");tip.replaceChildren(o.fx(n));series.forEach(q=>{const z=q.p.find(p=>p[0]===n);if(z&&z[1]!=null){const l=cls("div");const g=cls("b");g.textContent=q.area?`${o.ft(z[1])} ~ ${o.ft(z[2])}`:o.ft(z[1]);l.append(g," "+q.n);tip.append(l)}});tip.hidden=false;const px=X(n)/W*r.width;tip.style.top="10px";tip.style.left=Math.max(0,Math.min(px+12,r.width-tip.offsetWidth-4))+"px"};s.addEventListener("pointermove",mv);s.addEventListener("pointerleave",()=>{tip.hidden=true;hair.setAttribute("visibility","hidden")})}
+function draw(){const q=D.items[it],d=q.days[k],n=day(d),hide=$("hide").checked,tg=$("tg").value,F=q[tg];$("date").value=d;$("range").value=k;$("lgf").hidden=hide;
+const st=["차분함","보통","거침"][q.state[k]]||"-",ch=k>=5?(q.price[k]/q.price[k-5]-1)*100:null;const tiles=[["이날 가격",won(q.price[k]),(ch==null?"":(ch>=0?"다섯 거래일 전보다 +":"다섯 거래일 전보다 ")+ch.toFixed(1)+"%")],["시장 상태",st,"그날까지의 값만으로 판단"],[`30일 안 급등 확률`,q.up30[k]==null?"-":(q.up30[k]*100).toFixed(0)+"%",(q.aup30[k]?"경보 켜짐, ":"")+`한 번이라도 ${q.cut}% 넘게 오름`],[`30일 안 급락 확률`,q.dn30[k]==null?"-":(q.dn30[k]*100).toFixed(0)+"%",(q.adn30[k]?"경보 켜짐, ":"")+`한 번이라도 ${q.cut}% 넘게 내림`]];
+$("tiles").replaceChildren(...tiles.map(t=>{const c=cls("div","card tile");const a=cls("span","sub");a.textContent=t[0];const b=cls("b");b.textContent=t[1];const e=cls("span","sub");e.textContent=t[2];c.append(a,b,e);return c}));
+$("t1").textContent=`${D.ko[it]} 가격과 예측, ${d}`;
+const a=[];for(let i=Math.max(0,k-110);i<=k;i++)a.push([day(q.days[i]),q.price[i]]);const mk=c=>[[n,q.price[k]],...T.filter(t=>q[t][c][k]!=null).map(t=>[n+HD[t],q[t][c][k]])];const bd=[[n,q.price[k],q.price[k]],...T.filter(t=>q[t].lo[k]!=null).map(t=>[n+HD[t],q[t].lo[k],q[t].hi[k]])];const S=[{n:"80% 범위",area:1,p:bd},{n:"실제",c:"var(--ink)",p:a}];if(!hide){const f=[];for(let i=k;i<q.days.length&&day(q.days[i])<=n+31;i++)f.push([day(q.days[i]),q.price[i]]);S.push({n:"뒤에 나온 실제",c:"var(--gray)",p:f})}S.push({n:"12차 예측",c:"var(--s2)",dash:1,dot:1,p:mk("r12")},{n:"13차 예측",c:"var(--s1)",dot:1,p:mk("r13")});
+chart("c1",S,{x1:n+31,today:n,fy:v=>Math.round(v).toLocaleString("ko-KR"),fx:v=>iso(v).slice(2).replaceAll("-","."),ft:won,label:"가격과 예측"});
+table("fc",["언제","13차","12차","80% 범위",hide?"실제":"실제","13차 오차"],T.map(t=>{const z=q[t];return[`${HD[t]}일 뒤`,won(z.r13[k]),won(z.r12[k]),z.lo[k]==null?"-":`${won(z.lo[k])} ~ ${won(z.hi[k])}`,hide?"숨김":won(z.act[k]),hide?"숨김":pct(z.e_r13[k])]}));$("fcn").textContent=q.D1.r13[k]==null&&q.D30.r13[k]==null?"이날은 저장된 예측이 없습니다(햇과일로 바뀌는 때이거나 채점 기간 밖).":"";
+const back=[];[...T].reverse().forEach(t=>{const o=iso(n-HD[t]),i=upto(q.days,o);if(i>=0&&q.days[i]===o&&q[t].r13[i]!=null)back.push([`${HD[t]}일 전 (${o})`,won(q[t].r13[i]),pct(Math.abs(q[t].r13[i]/q.price[k]-1)*100),pct(Math.abs(q[t].r12[i]/q.price[k]-1)*100)])});table("bk",["예측한 날","13차 예측","13차 오차","12차 오차"],back,"딱 그만큼 앞선 거래일의 예측이 없습니다.");
+let s1=0,s2=0,s0=0,c=0,worst=0;const P1=[],P2=[],P0=[];const from=day("2022-01-01");for(let i=0;i<=k;i++){const g=day(q.days[i])+HD[tg];if(day(q.days[i])<from||F.e_r13[i]==null||F.e_r12[i]==null)continue;if(g>n)break;s1+=F.e_r13[i];s2+=F.e_r12[i];s0+=F.e_now[i];c++;worst=Math.max(worst,F.e_r13[i]);if(c%5===0||c<20){P1.push([g,s1/c]);P2.push([g,s2/c]);P0.push([g,s0/c])}}
+chart("c2",[{n:"오늘 값 그대로",c:"var(--gray)",p:P0},{n:"12차",c:"var(--s2)",dash:1,p:P2},{n:"13차",c:"var(--s1)",p:P1}],{w:540,h:230,zero:1,fy:v=>v.toFixed(1)+"%",fx:v=>iso(v).slice(2,7).replace("-","."),ft:v=>v.toFixed(2)+"%",label:"누적 평균 오차"});$("cum").textContent=c?`2022년부터 이날까지 정답이 나온 ${tg.slice(1)}일 예측 ${c}건: 13차 ${(s1/c).toFixed(2)}%, 12차 ${(s2/c).toFixed(2)}%, 오늘 값 그대로 ${(s0/c).toFixed(2)}%`:"";
+const wi=upto(q.w.days,d),W=$("w");W.replaceChildren();if(wi>=0){const v=q.w.names.map((m,i)=>[m,q.w.v[wi][i]]).filter(z=>z[1]!=null).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1])).slice(0,8),mx=Math.max(.05,...v.map(z=>Math.abs(z[1])));v.forEach(z=>{const r=cls("div","wbar"),l=cls("span"),t=cls("div","wtrack"),u=cls("u"),m=cls("em"),e=cls("span");l.textContent=z[0];m.style.left="50%";u.style.width=Math.abs(z[1])/mx*48+"%";u.style.left=z[1]>=0?"50%":50-Math.abs(z[1])/mx*48+"%";t.append(u,m);e.textContent=(z[1]>=0?"+":"")+z[1].toFixed(2);r.append(l,t,e);W.append(r)})}
+$("wn").textContent="전문가들의 가운데 값에서 어느 쪽 의견을 얼마나 더 듣는지입니다. 가운데가 0이고 왼쪽은 반대로 듣는다는 뜻입니다.";
+table("near",["닮은 때","그 뒤 30일의 움직임"],(q.near[k]||[]).map(z=>[z[0],(z[1]>0?"+":"")+z[1]+"%"]),"이날은 찾은 기록이 없습니다.");
+table("fails",["예측한 날","오차","실제는","원인 표시"],q.fails.filter(z=>z[1]<=d).slice(-6).reverse().map(z=>[z[0],z[2]+"%",z[3]+"갔음",z[4]]),"아직 정답이 나온 큰 오차가 없습니다.");
+table("info",["자료","공개된 가장 최근 달","1년 전보다"],q.info.map(z=>{const i=upto(z[1].map(y=>y[0]),d);return i<0?null:[z[0],z[1][i][1],z[1][i][2]==null?"값은 싣지 않음":(z[1][i][2]>0?"+":"")+z[1][i][2]+"%"]}).filter(Boolean),"날마다의 가격 말고 쓰는 달 자료가 없습니다.");
+const L=$("learn"),ls=[];T.forEach(t=>{const lo=k?n-(day(q.days[k])-day(q.days[k-1])):n-1;let m=0,e=0;for(let i=upto(q.days,iso(n-HD[t]-4));i>=0;i--){const g=day(q.days[i])+HD[t]+4;if(g<=lo)break;if(g<=n&&q[t].e_r13[i]!=null){m++;e+=q[t].e_r13[i]}}if(m)ls.push(`${HD[t]}일 예측 ${m}건의 정답이 공개됐습니다. 평균 오차 ${(e/m).toFixed(1)}%`)});if(wi>0){const v=q.w.names.map((m,i)=>[m,(q.w.v[wi][i]??0)-(q.w.v[wi-1][i]??0)]).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1]))[0];if(v&&Math.abs(v[1])>=.001)ls.push(`30일 예측의 전문가 무게에서 가장 크게 바뀐 것: ${v[0]} ${v[1]>0?"+":""}${v[1].toFixed(3)} (다섯 거래일 전보다)`)}q.alarms.filter(z=>z===d).forEach(()=>ls.push("시장 구조가 바뀌었다는 경보가 이날 울렸습니다."));if(q.state[k]!==q.state[k-1]&&k)ls.push(`시장 상태 판단이 ${["차분함","보통","거침"][q.state[k-1]]||"-"}에서 ${st}으로 바뀌었습니다.`);L.replaceChildren(...(ls.length?ls:["이날 새로 공개된 정답이 없습니다."]).map(z=>{const p=document.createElement("p");p.textContent=z;return p}));
+const bi=upto(D.buy.days,d);table("buy",["방법","주 1회 고정보다 아낀 비율"],bi<0?[]:Object.entries(D.buy.ways).map(z=>[z[0],(z[1][bi]>0?"+":"")+z[1][bi].toFixed(2)+"%"]),"구매 실험은 2024년 1월부터입니다. 날짜를 뒤로 옮기면 나옵니다.");$("buyn").textContent=bi<0?"":`가격이 15일쯤 늦게 공개되어, 이날까지 값이 공개된 주만 쌓았습니다. 도매가격으로 한 계산이며 실제 매장의 절감액이 아닙니다.`}
+function agents(){const m=$("am").value,g=D.agents[m]["태도까지 경험으로 배움(13차)"],p=c=>g[c].map((v,i)=>[i+1,v]);chart("c3",[{n:"버티기",c:"var(--s1)",p:p("hold")},{n:"추세 믿기",c:"var(--s2)",dash:1,p:p("trend")},{n:"재고 폭",c:"var(--s3)",p:p("buffer")}],{w:540,h:210,fy:v=>v.toFixed(2),fx:v=>v+"년째",ft:v=>v.toFixed(3),label:"참여자 태도의 변화"});const f=D.fit.filter(z=>z.item===m),w=[...new Set(f.map(z=>z.way))];table("fit",["참여자","행동이 실제와 먼 정도","가격이 먼 정도"],w.map(x=>[x,...["행동","가격"].map(t=>{const z=f.find(y=>y.way===x&&y.part===t);return z?z.distance.toFixed(2):"-"})]))}
+function pick(i){$("item").value=i;const d=k?D.items[it].days[k]:"2022-01-03";it=i;const a=D.items[i].days;$("range").max=a.length-1;$("date").min=a[0];$("date").max=a.at(-1);k=Math.max(0,upto(a,d));draw()}
+function stop(){clearInterval(timer);timer=null;$("play").textContent="재생"}
+function go(n){k=Math.min(Math.max(n,0),D.items[it].days.length-1);draw();if(k===D.items[it].days.length-1&&timer)stop()}
+function play(){if(timer)return stop();$("play").textContent="멈춤";timer=setInterval(()=>go(k+1),+$("speed").value)}
+Object.entries(D.ko).forEach(([a,b])=>$("item").append(new Option(b,a)));$("item").onchange=e=>pick(e.target.value);$("tg").onchange=$("hide").onchange=draw;$("date").onchange=e=>e.target.value&&go(upto(D.items[it].days,e.target.value));$("prev").onclick=()=>{stop();go(k-1)};$("next").onclick=()=>{stop();go(k+1)};$("play").onclick=play;$("speed").onchange=()=>{if(timer){stop();play()}};$("range").oninput=e=>go(+e.target.value);$("am").onchange=agents;
+const h=new URLSearchParams(location.hash.slice(1));k=upto(D.items.onion.days,h.get("d")||"2022-06-15");pick(D.items[h.get("i")]?h.get("i"):"onion");agents();let rz;addEventListener("resize",()=>{clearTimeout(rz);rz=setTimeout(()=>{draw();agents()},150)});
+</script></body></html>
