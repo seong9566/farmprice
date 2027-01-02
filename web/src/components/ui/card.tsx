@@ -4,7 +4,7 @@ export function Card({ className, ...props }: React.ComponentProps<"section">) {
   return (
     <section
       data-slot="card"
-      className={cn("min-w-0 rounded-xl bg-card px-[26px] py-6 shadow-card", className)}
+      className={cn("min-w-0 rounded-xl bg-card px-4 py-5 sm:px-[26px] sm:py-6 shadow-card", className)}
       {...props}
     />
   );

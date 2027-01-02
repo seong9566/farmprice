@@ -186,6 +186,16 @@ def test_livestock_must_beat_every_baseline_and_the_unseen_years():
     assert set(LF.decide(g.assign(**{LF.SIMPLE: actual + 0.01}), "d14", "beef").final) == {"REJECT"}  # 단순한 방법이 나으면 탈락
 
 
+def test_pork_needs_seven_of_eight_years():
+    dates = pd.bdate_range("2019-10-01", "2026-12-01")
+    actual = 10 + np.random.default_rng(0).normal(0, 0.01, len(dates))
+    g = pd.DataFrame({"date": dates, "actual": actual, "goal": dates.to_period("M").astype(str), LF.MAIN: actual + 0.02, LF.SIMPLE: actual + 0.03,
+                      "B0_last": actual + 0.04, "B1_ma7": actual + 0.04, "B5_oper": actual + 0.05})
+    worse = lambda *years: g.assign(B0_last=np.where(dates.year.isin(years), actual + 0.015, g.B0_last))  # noqa: E731
+    assert set(LF.decide(worse(2025), "d14", "pork").final) == {"PASS"}
+    assert set(LF.decide(worse(2024, 2025), "d14", "pork").final) == {"REJECT"}
+
+
 def test_livestock_shadow_never_rewrites(tmp_path):
     p = pd.DataFrame({"date": pd.to_datetime(["2026-12-21", "2026-12-22"]), "target": "d30", LF.MAIN: 10.0, "B0_last": 10.1, "B1_ma7": 10.2})
     path = tmp_path / "s.jsonl"

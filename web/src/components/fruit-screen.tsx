@@ -5,6 +5,7 @@ import { chartRows, monthLabels, type ChartRow } from "@/lib/chart";
 import { fmt, pct, won } from "@/lib/format";
 import { FRUIT_NAME, type FruitMarket } from "@/lib/fruit";
 import { monthOf, yearOf } from "@/lib/types";
+import { FeedbackCard } from "./feedback-card";
 import { Legend, Panel, PeriodButtons, TooltipBox } from "./price-chart";
 import { Columns } from "./price-screen";
 import { ScorecardCard } from "./scorecard-card";
@@ -24,10 +25,10 @@ export function FruitScreen({ market }: { market: FruitMarket }) {
   return (
     <div className="min-h-screen">
       <SiteHeader item={market.item} role="farm" hold={false} latest={now.month} />
-      <main className="mx-auto max-w-[1280px] px-8 pt-8 pb-14">
+      <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-14 sm:px-8 sm:pt-8">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-5 border-b pb-5">
           <div className="flex flex-col gap-2">
-            <div className="flex gap-2 text-[15px] leading-[22px]">
+            <div className="flex flex-wrap gap-2 text-[15px] leading-[22px]">
               <span className="rounded bg-[#f4f4f4] px-2 py-[3px] font-medium text-[#555555]">
                 농산물 · 좋은 등급(상품) 1kg
               </span>
@@ -35,7 +36,9 @@ export function FruitScreen({ market }: { market: FruitMarket }) {
                 시험 중인 예측
               </span>
             </div>
-            <h1 className="text-[32px] leading-10 font-bold tracking-[-0.7px] text-[#111111]">{name} 도매가 예측</h1>
+            <h1 className="text-[26px] leading-9 sm:text-[32px] sm:leading-10 font-bold tracking-[-0.7px] text-[#111111]">
+              {name} 도매가 예측
+            </h1>
             <p className="text-base text-[#555555]">
               지난 도매가와 앞으로의 도매가를 봐요. {name} 소매가 예측과 계산기는 아직 없어요.
             </p>
@@ -70,6 +73,7 @@ export function FruitScreen({ market }: { market: FruitMarket }) {
             </CardDescription>
           </Card>
         </Columns>
+        <FeedbackCard screen={`farm/${market.item}`} />
       </main>
     </div>
   );

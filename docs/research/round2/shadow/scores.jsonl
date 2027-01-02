@@ -1,0 +1,28 @@
+{"forecast_id": "2026-12-22:apple:d7:last:e185574bcbab", "actual_price": 6605.6, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 2.8748334746275916, "inside": true}
+{"forecast_id": "2026-12-22:apple:d7:lgbm:e185574bcbab", "actual_price": 6605.6, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 1.8802228412256428, "inside": true}
+{"forecast_id": "2026-12-22:garlic:d7:last:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.0, "inside": true}
+{"forecast_id": "2026-12-22:garlic:d7:lgbm:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.020627286643293274, "inside": true}
+{"forecast_id": "2026-12-22:onion:d7:last:adb67e70de3f", "actual_price": 1495.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.6751788221137867, "inside": true}
+{"forecast_id": "2026-12-22:onion:d7:blend:adb67e70de3f", "actual_price": 1495.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.12701383782336428, "inside": true}
+{"forecast_id": "2026-12-22:pear:d7:last:c89f45594f63", "actual_price": 4269.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 2.897430492118147, "inside": true}
+{"forecast_id": "2026-12-22:pear:d7:lgbm:c89f45594f63", "actual_price": 4269.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 3.686787061110719, "inside": true}
+{"forecast_id": "2026-12-22:apple:avg7:last:e185574bcbab", "actual_price": 6397.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.27821628972006796, "inside": true}
+{"forecast_id": "2026-12-22:apple:avg7:lgbm:e185574bcbab", "actual_price": 6397.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.8987323965676142, "inside": true}
+{"forecast_id": "2026-12-22:garlic:avg7:last:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.0, "inside": true}
+{"forecast_id": "2026-12-22:garlic:avg7:lgbm:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.005428233327176013, "inside": true}
+{"forecast_id": "2026-12-22:onion:avg7:last:adb67e70de3f", "actual_price": 1489.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.23500973611764175, "inside": true}
+{"forecast_id": "2026-12-22:onion:avg7:blend:adb67e70de3f", "actual_price": 1489.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 0.18129322500504141, "inside": true}
+{"forecast_id": "2026-12-22:pear:avg7:last:c89f45594f63", "actual_price": 4274.2, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 2.779467502690558, "inside": false}
+{"forecast_id": "2026-12-22:pear:avg7:lgbm:c89f45594f63", "actual_price": 4274.2, "evaluated_at": "2026-12-30T00:38:58+00:00", "ape": 3.020448271021481, "inside": false}
+{"forecast_id": "2026-12-22:apple:direction_d7:direction_base:e185574bcbab", "actual_price": 6605.6, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.14643362000000001}
+{"forecast_id": "2026-12-22:apple:direction_d7:direction_lgbm_temp:e185574bcbab", "actual_price": 6605.6, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.34532862}
+{"forecast_id": "2026-12-22:garlic:direction_d7:direction_base:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.005380220000000001}
+{"forecast_id": "2026-12-22:garlic:direction_d7:direction_logit:ca419d9438f1", "actual_price": 9211.1, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.0014371499999999982}
+{"forecast_id": "2026-12-22:onion:direction_d7:direction_base:adb67e70de3f", "actual_price": 1495.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.09191713999999998}
+{"forecast_id": "2026-12-22:onion:direction_d7:direction_lgbm_temp:adb67e70de3f", "actual_price": 1495.9, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.11282426}
+{"forecast_id": "2026-12-22:pear:direction_d7:direction_base:c89f45594f63", "actual_price": 4269.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.03841975999999999}
+{"forecast_id": "2026-12-22:pear:direction_d7:direction_mean_shrink:c89f45594f63", "actual_price": 4269.3, "evaluated_at": "2026-12-30T00:38:58+00:00", "direction": "flat", "brier": 0.08762225}
+{"forecast_id": "2026-12-22:apple:shock_up7:shock_base:e185574bcbab", "actual_price": 0.0, "evaluated_at": "2026-12-30T00:38:58+00:00", "brier": 0.021112090000000003}
+{"forecast_id": "2026-12-22:apple:shock_up7:shock_lgbm:e185574bcbab", "actual_price": 0.0, "evaluated_at": "2026-12-30T00:38:58+00:00", "brier": 0.05621641}
+{"forecast_id": "2026-12-22:pear:shock_down7:shock_base:c89f45594f63", "actual_price": 0.0, "evaluated_at": "2026-12-30T00:38:58+00:00", "brier": 1.69e-06}
+{"forecast_id": "2026-12-22:pear:shock_down7:shock_mean:c89f45594f63", "actual_price": 0.0, "evaluated_at": "2026-12-30T00:38:58+00:00", "brier": 0.00075625}

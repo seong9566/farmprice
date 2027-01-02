@@ -4,7 +4,11 @@ import { cn } from "@/lib/utils";
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div data-slot="table-container" className="relative w-full overflow-x-auto">
-      <table data-slot="table" className={cn("w-full caption-bottom text-base tabular-nums", className)} {...props} />
+      <table
+        data-slot="table"
+        className={cn("w-full caption-bottom text-[15px] sm:text-base tabular-nums", className)}
+        {...props}
+      />
     </div>
   );
 }
@@ -43,7 +47,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       className={cn(
         // 첫 칸은 이름이라 왼쪽, 나머지는 숫자라 오른쪽으로 맞춘다.
-        "h-11 px-2 text-right align-middle text-[15px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
+        "h-11 px-1.5 text-right sm:px-2 align-middle text-[15px] font-medium whitespace-nowrap text-muted-foreground first:text-left",
         className,
       )}
       {...props}
@@ -55,7 +59,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("px-2 py-[9px] text-right align-middle whitespace-nowrap", className)}
+      className={cn("px-1.5 py-[9px] text-right sm:px-2 align-middle whitespace-nowrap", className)}
       {...props}
     />
   );
@@ -67,7 +71,7 @@ function TableRowName({ className, ...props }: React.ComponentProps<"th">) {
     <th
       scope="row"
       data-slot="table-row-name"
-      className={cn("px-2 py-[9px] text-left align-middle font-semibold whitespace-nowrap", className)}
+      className={cn("px-1.5 py-[9px] text-left sm:px-2 align-middle font-semibold whitespace-nowrap", className)}
       {...props}
     />
   );
